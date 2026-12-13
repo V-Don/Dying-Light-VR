@@ -114,6 +114,8 @@ In the launcher's Config tab, or in game in the mod menu's Anti-Aliasing tab (re
 
 Quest / Touch layout, default buttons, Dominant Hand set to Right. Valve Index: X = left A, Y = left B, Menu = press down on the left trackpad.
 
+![Default controls and holsters](assets/branding/controls.png)
+
 ### Left controller
 
 | Input | Action |
