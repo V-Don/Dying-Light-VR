@@ -12,6 +12,8 @@
 //   else = the game's own call, counted by reason.
 // COST: WeaponFxNote per hand per update ~12 guarded reads, one accessor call (the one [ITEMREL] already makes on the same element), one
 //   3x3 inverse + one 3x4 multiply; no RTTI walk, no WatchExec. FxCreateHook runs only when the game creates an effect.
+// MID-SWAP (the 1.2 crashes, trace 20261215_1301): an in-place mesh swap re-creates the effects while buffer 1 still holds the OLD mesh;
+//   such a create is deferred (SwapDeferOk) until buffer 1 holds the new one, or left to the game after 400 ms - never linked to the old.
 #include "weaponfx.h"
 
 #include <windows.h>
@@ -85,10 +87,10 @@ struct Latch {
 Latch g_latch[2] = {};
 
 // ---- counts (the 5 s line) ----
-enum Why { kRelinked, kOtherMgr, kArgs, kNoLatch, kStale, kRootMismatch, kDescMismatch, kNoRuntime, kFault, kWhyN };
+enum Why { kRelinked, kOtherMgr, kArgs, kNoLatch, kStale, kRootMismatch, kDescMismatch, kNoRuntime, kFault, kMidSwap, kWhyN };
 const char* const kWhyName[kWhyN] = { "relinked", "other manager", "args not (def, ctrl, no pos/dir, -1)", "no latch (not a held weapon)",
                                       "latch stale > 500 ms", "root desc != obj+232", "holder desc != buffer 1", "no FX runtime",
-                                      "fault in an engine call" };
+                                      "fault in an engine call", "buffer 1 still holds the pre-swap mesh (> 400 ms)" };
 volatile LONG g_why[kWhyN] = {};
 volatile LONG g_whyLogged[kWhyN] = {};
 volatile LONG g_noteOk = 0, g_noteRootDirty = 0, g_noteBadRead = 0, g_noteSingular = 0;
@@ -118,6 +120,35 @@ bool DeferOk(uintptr_t obj)
         ok = true;
     }
     InterlockedExchange(&g_seenLock, 0);
+    return ok;
+}
+
+// MID-SWAP DEFERRAL (the 1.2 crashes, trace 20261215_1301). An in-place mesh swap (wear stage / repair) reloads the mesh and re-creates
+// the elemental effects in ONE update; until the flip, buffer 1 still holds the OLD CMesh, whose descriptors the flip frees - a link to
+// one dangles (engine +1D2A30's `+432` resolve faulted at +1D301D / +1D304A). Keyed on (obj, buffer-0 CMesh): every reload makes a new
+// buffer-0 CMesh (+14F920), so its first sighting is the swap - DeferOk's per-obj key dates from the draw. `open` = a kMidSwap may start a
+// window; a kDescMismatch only uses one already open. 8 entries, oldest replaced; a busy table = no deferral (never a wait).
+struct Swap { uintptr_t obj, mesh0; ULONGLONG first; };
+Swap g_swap[8] = {};
+LONG g_swapNext = 0;
+volatile LONG g_swapLock = 0;
+volatile LONG g_midSwapLogged = 0;
+
+bool SwapDeferOk(uintptr_t obj, uintptr_t mesh0, bool open)
+{
+    if (!obj || !mesh0) { return false; }
+    if (InterlockedCompareExchange(&g_swapLock, 1, 0) != 0) { return false; }
+    const ULONGLONG now = GetTickCount64();
+    bool ok = false, found = false;
+    for (Swap& s : g_swap) {
+        if (s.obj == obj && s.mesh0 == mesh0) { found = true; ok = now - s.first < kDeferMs; break; }
+    }
+    if (!found && open) {
+        g_swap[g_swapNext] = Swap{ obj, mesh0, now };
+        g_swapNext = (g_swapNext + 1) % 8;
+        ok = true;
+    }
+    InterlockedExchange(&g_swapLock, 0);
     return ok;
 }
 
@@ -195,6 +226,30 @@ uint64_t __fastcall FxCreateHook(void* mgr, void* def, void* pos, void* dir, voi
             const uintptr_t arr = DescArrayBuf1(obj);
             if (!arr || arr + 48 * static_cast<uintptr_t>(L.hid) != L.holderDesc) { w = kDescMismatch; }
         }
+    }
+    // HAS BUFFER 1 CAUGHT UP WITH THE RELOAD? CMesh+0x38 is MeshMgr's ONE AddRef'd object per mesh name (+488F60 stores +746690's
+    // return; +130140 = AddRef, return this), so two CMesh of one name agree and the old / new mesh of a swap do not. mesh1 == 0 keeps
+    // the path above (DescArrayBuf1 is 0 there). COST: 4 guarded reads, per create call only.
+    uintptr_t mesh0 = 0;
+    uintptr_t file0 = 0, file1 = 0;
+    if (w == kRelinked || w == kDescMismatch) {
+        mesh0 = Rp(obj + 0x398);
+        const uintptr_t mesh1 = Rp(obj + 0x3A8);
+        file0 = mesh0 ? Rp(mesh0 + 0x38) : 0;
+        file1 = mesh1 ? Rp(mesh1 + 0x38) : 0;
+        if (mesh1 && file0 != file1) { w = kMidSwap; }
+    }
+    if ((w == kMidSwap || w == kDescMismatch) && SwapDeferOk(obj, mesh0, w == kMidSwap)) {
+        InterlockedIncrement(&g_deferred);
+        if (InterlockedCompareExchange(&g_midSwapLogged, 1, 0) == 0) {
+            // [PROBE: WEAPONFX] gate=item_place_rel  site=HEADSET  log-only=yes
+            LOG("boneblend: [WEAPONFX] first MID-SWAP deferral: obj %p - buffer 0 mesh file %p, buffer 1 %p (%s); returned 0, the game asks "
+                "again next update, up to %llu ms, then it is left to the game.", reinterpret_cast<void*>(obj),
+                reinterpret_cast<void*>(file0), reinterpret_cast<void*>(file1),
+                w == kMidSwap ? "the old mesh" : "the same mesh - the latch has not re-read buffer 1 yet",
+                static_cast<unsigned long long>(kDeferMs));
+        }
+        return 0;
     }
     void* rt = nullptr;
     if (w == kRelinked) {
