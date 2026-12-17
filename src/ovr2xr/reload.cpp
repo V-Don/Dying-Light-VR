@@ -46,6 +46,8 @@
 #include "bownock.h"        // BowNockCatchM / HoldM / SeatM / CatchDeg / CatchLenM - the crossbow's lay / seat tolerances (no new key)
 #include "camhook.h"        // BoneProbeCapturedEntity
 #include "controllers.h"    // GetControllerSqueeze / PulseController
+#include "fistswap.h"       // FistSwapHandVelocity - a dropped mag leaves with the hand's velocity (Tier 2)
+#include "physworld.h"      // PhysWorldRay - the dropped mag's floor (Tier 2)
 #include "handcarry.h"      // the crossbow's bolt on the rendered l_hand (HandCarryTakeAs - crossbow plan Task 3 / 5)
 #include "handcarry_logic.h"   // handcarry::Decide / SameObject - the bow nock's single-owner carry rule
 #include "gunshape.h"       // GunShapeMagClearM - the held-mag well rail's clear distance per gun (Jay 2026-11-02 (4))
@@ -86,6 +88,7 @@ namespace reload {
 
 #define LOG(...) ::dlvr::LogTo("dlvr_ovr2xr.log", __VA_ARGS__)
 #include "periodic_log.h"   // LOG_PERIODIC - diag_periodic_logs (the crossbow's 5 s counts line only)
+#include "handover_logic.h"   // WEAPONS P2 item 3: FlickStep (the one-handed pump flick; racks one-handed since test 32)
 
 // The Epic (EGL) build: every gamedll rva below is on tools/egl_allowlist.tsv (family 15, translated exactly by
 // tools/egl_rva_table.py). The DEV tree has no buildrva.h: Steam rvas only. The two DETOUR targets are handed to
@@ -139,6 +142,17 @@ namespace dlvr {
 //      FLAT: [PUMP] ARMED / DRAW / REFUSED / SHOT are structural; every hand step is HEADSET.
 //      SHIPS ON since 2026-11-03 (Jay: "New tester package, with manual reload on"; was "Ship OFF for now", 11-01).
 bool ManualReload = true;
+bool ReloadMagButton = true;   // reload_mag_button (test vest-22): B drops the mag of a right-hand pistol / SMG / rifle
+// Tier 2 guns (test vest-26; the Cyberpunk VR port's catchable mags / physical wells / slide lock as design references, our own code):
+bool  ReloadCatchMags = true;     // reload_catch_mags: a dropped mag falls in the world and can be caught / picked up and seated again
+float ReloadWellLetGoM = 0.06f;   // reload_well_letgo_m: a mag let go on the well's line within this = seated (it rests in the well)
+bool  ReloadBoltLock = true;      // reload_bolt_lock: an empty SMG / rifle's bolt is drawn locked back until a rack
+bool ReloadAutoRack = true; 
+bool ReloadRackAfterSeat = true;   // reload_rack_after_seat (test vest-23b): a fresh mag waits for its rack - B / Y or the slide pull   // reload_auto_rack (test vest-21): a fresh mag seated chambers a round - no rack step
+volatile LONG g_ejectSeq = 0;
+volatile LONG g_rackSeq = 0;        // test vest-23b: the rack button (Y), pad thread -> the reload update
+volatile LONG g_needsRackV = 0;     // the right gun is waiting for its rack (NeedsRack / Racking) - Y belongs to the rack then
+volatile LONG64 g_magGunMs = 0;   // the last update a table gun / pistol ran its steps (the stick click is the mag release then)
 // [DEP: reload_snap_m] required-for=the seat (reload_logic.h FreshInHand -> Seat / Done). Claude's start 0.05 m (spec goal 4
 //      "generous"), Tier D. tree=INERT at manual_reload=0.
 float ReloadSnapM = 0.05f;
@@ -1161,6 +1175,7 @@ const char* EventName(reload::Event e)
     case reload::Event::RackPull: return "RackPull";
     case reload::Event::RackDone: return "RackDone";
     case reload::Event::Done: return "Done";
+    case reload::Event::Catch: return "Catch";
     }
     return "?";
 }
@@ -2472,6 +2487,56 @@ const char* DrivePump(uintptr_t ctrl, ItemState* st, void* playerModel, int lHan
     if (gripped && strokeFrac > d.strokeMaxFrac) { d.strokeMaxFrac = strokeFrac; }
     in.grippedPump = gripped;
     in.strokeFrac = strokeFrac;
+    // WEAPONS P2 item 3 / test 32 plan P2.5: the ONE-handed pump flick (handover_logic.h FlickStep) on the LEFT controller's speed along
+    // the pump axis, on pump rows that rack. MAIN, test 32 (the hand-over is live): a flick with the right hand OFF the gun drives the
+    // SAME rack machine as the two-hand stroke - 80 ms fully back, then forward (RackBack, then Chambered / RackForward: the game's own
+    // add and sounds). Two-handed, the real stroke racks and the flick is only logged. COST on a racking pump: one SRW read + a few
+    // multiplies per update.
+    if (row.racks && haveAxis) {
+        static handover::Flick s_flick;
+        static float s_prevS = 0.0f;
+        static ULONGLONG s_prevMs = 0, s_flickMs = 0;
+        static long s_flickLines = 0, s_rackAtFlick = 0;
+        static ULONGLONG s_synthAt = 0;   // the flick's synthetic stroke started (GetTickCount64), 0 = none
+        float lp[3];
+        ULONGLONG lms;
+        AcquireSRWLockShared(&g_lcLock);
+        memcpy(lp, g_lcPos[1], sizeof(lp));
+        lms = g_lcMs[1];
+        ReleaseSRWLockShared(&g_lcLock);
+        const float sL = -(lp[0] * axisW[0] + lp[1] * axisW[1] + lp[2] * axisW[2]);   // + = toward the muzzle (axisW is the BACK axis)
+        const long racksNow = g_pumpCounts[static_cast<int>(PEvent::RackBack)] + g_pumpCounts[static_cast<int>(PEvent::RackForward)];
+        if (lms && s_prevMs && lms > s_prevMs && lms - s_prevMs < 100) {
+            const float dt = static_cast<float>(lms - s_prevMs) * 0.001f;
+            const handover::FlickHit fh = handover::FlickStep(s_flick, (sL - s_prevS) / dt, static_cast<float>(lms) * 0.001f);
+            const bool oneHanded = !TwoHandGripping();
+            if (fh.rack && oneHanded && !s_synthAt) { s_synthAt = GetTickCount64(); }
+            if (fh.rack && s_flickLines < 60) {
+                ++s_flickLines;
+                s_flickMs = lms;
+                s_rackAtFlick = racksNow;
+                // [PROBE: PUMP] gate=manual_reload  site=HEADSET  log-only=no
+                LOG("reload: [PUMP] FLICK | hand L | flick %.2f m/s (%s first) | the right hand %s | flick #%d", fh.speed,
+                    fh.fwdFirst ? "forward" : "back", oneHanded ? "was OFF the gun -> ONE-HANDED RACK driven" :
+                    "was ALSO on the gun (two-handed: the real stroke racks)", s_flick.racks);
+            }
+        }
+        if (s_flickMs && lms > s_flickMs + 400) {
+            // [PROBE: PUMP] gate=manual_reload  site=HEADSET  log-only=no
+            LOG("reload: [PUMP] FLICK RESULT - the game's own rack %s within 0.4 s of the flick", racksNow > s_rackAtFlick ? "FIRED" : "did not fire");
+            s_flickMs = 0;
+        }
+        if (lms != s_prevMs) { s_prevS = sL; s_prevMs = lms; }
+        if (s_synthAt) {
+            const ULONGLONG age = GetTickCount64() - s_synthAt;
+            if (age <= 160 && !in.grippedPump) {
+                in.grippedPump = true;
+                in.strokeFrac = age < 80 ? 1.0f : 0.0f;
+            } else {
+                s_synthAt = 0;
+            }
+        }
+    }
     // PS1 fixes (Jay: "0.3 s per shell (4x)"): one 36-frame cycle in kPumpCycleS (pump_logic.h PumpFrameAt; the add-bullet at frame
     // 23 = 0.183 s after the push). PS2 smoothing: the clock is PumpClockQ (1 ms steps into PumpFrameAt, not ~15.6 ms), and the
     // fraction past frameNow is kept for the blended draw (frameFrac). COST: a few multiplies and a divide.
@@ -4846,6 +4911,77 @@ void StateLine(uintptr_t player, uintptr_t ctrl, const ItemState* st, const floa
         static_cast<long>(InterlockedExchange(&g_cntFingerNoRow, 0)));
 }
 
+// ===== Tier 2: THE DROPPED MAG IN THE WORLD (test vest-26) =====
+// A mag let go (or released by B) is not hidden any more: bone_magazine is drawn where a small ballistic body of our own is - gravity,
+// the hand's velocity at the let-go, a slow tumble, and the engine's ray against the world (physworld's) for the floor / walls (a
+// bounce at 0.25, then it slides to rest). The left grip catches it within reload_catch_m (mid-air or off the floor); it rests 20 s,
+// then is gone (the gun's own mag bone shrinks, as before). One mag per gun (the bone is the gun's). COST: nothing while none is out;
+// else per update a few multiplies and one engine ray.
+struct LooseMag {
+    bool on = false, resting = false;
+    uintptr_t item = 0;
+    float W[12] = {};
+    float v[3] = {};
+    float spin = 0.0f;
+    ULONGLONG at = 0, restAt = 0, lastMs = 0;
+};
+LooseMag g_loose;
+constexpr float kLooseCatchM = 0.15f;
+
+void LooseSpawn(uintptr_t item, const float W[12], const float v[3], const char* how)
+{
+    g_loose = LooseMag{};
+    g_loose.on = true;
+    g_loose.item = item;
+    memcpy(g_loose.W, W, sizeof(g_loose.W));
+    for (int i = 0; i < 3; ++i) { g_loose.v[i] = std::isfinite(v[i]) ? std::fmax(std::fmin(v[i], 12.0f), -12.0f) : 0.0f; }
+    g_loose.spin = 4.0f + 0.6f * Len3(g_loose.v[0], g_loose.v[1], g_loose.v[2]);
+    g_loose.at = g_loose.lastMs = GetTickCount64();
+    if (EventLine()) {
+        LOG("reload: [MAGDROP] a mag is OUT in the world (%s) at (%.2f %.2f %.2f) moving (%.2f %.2f %.2f) m/s - catch it with the left grip "
+            "within %.2f m, or let it fall", how, W[3], W[7], W[11], g_loose.v[0], g_loose.v[1], g_loose.v[2], kLooseCatchM);
+    }
+}
+
+void LooseStep(uintptr_t player)
+{
+    if (!g_loose.on) { return; }
+    const ULONGLONG now = GetTickCount64();
+    const float dt = std::fmin(static_cast<float>(now - g_loose.lastMs) / 1000.0f, 0.05f);
+    g_loose.lastMs = now;
+    if ((g_loose.resting && now - g_loose.restAt > 20000) || now - g_loose.at > 60000) {
+        g_loose.on = false;
+        LOG("reload: [MAGDROP] the dropped mag is gone (%s)", g_loose.resting ? "rested 20 s" : "60 s");
+        return;
+    }
+    if (g_loose.resting || dt <= 0.0f) { return; }
+    g_loose.v[1] -= 9.8f * dt;
+    const float from[3] = { g_loose.W[3], g_loose.W[7], g_loose.W[11] };
+    const float to[3] = { from[0] + g_loose.v[0] * dt, from[1] + g_loose.v[1] * dt, from[2] + g_loose.v[2] * dt };
+    float hp[3], hn[3];
+    if (player && PhysWorldRay(player, from, to, hp, hn)) {
+        const float vn = g_loose.v[0] * hn[0] + g_loose.v[1] * hn[1] + g_loose.v[2] * hn[2];
+        for (int i = 0; i < 3; ++i) { g_loose.v[i] = (g_loose.v[i] - hn[i] * vn * 1.25f) * 0.6f; }   // bounce 0.25, friction
+        g_loose.W[3] = hp[0] + hn[0] * 0.02f; g_loose.W[7] = hp[1] + hn[1] * 0.02f; g_loose.W[11] = hp[2] + hn[2] * 0.02f;
+        g_loose.spin *= 0.4f;
+        if (hn[1] > 0.6f && Len3(g_loose.v[0], g_loose.v[1], g_loose.v[2]) < 0.6f) {
+            g_loose.resting = true;
+            g_loose.restAt = now;
+            LOG("reload: [MAGDROP] the mag came to rest at (%.2f %.2f %.2f) after %.1f s - pick it up with the left grip", hp[0], hp[1],
+                hp[2], static_cast<float>(now - g_loose.at) / 1000.0f);
+        }
+        return;
+    }
+    g_loose.W[3] = to[0]; g_loose.W[7] = to[1]; g_loose.W[11] = to[2];
+    // the tumble: about the mag's own X, scale kept
+    const float a = g_loose.spin * dt, c = std::cos(a), s = std::sin(a);
+    for (int r = 0; r < 3; ++r) {
+        const float y = g_loose.W[4 * r + 1], z = g_loose.W[4 * r + 2];
+        g_loose.W[4 * r + 1] = c * y + s * z;
+        g_loose.W[4 * r + 2] = -s * y + c * z;
+    }
+}
+
 // Task 5: one step of the machine for the held pistol, and what it draws. Returns what was drawn (for the STATE line).
 const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const float* handR9, bool achieved, const float* cmdPos,
                        const float* holderT, ULONGLONG now)
@@ -4876,6 +5012,25 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
 
     reload::Input in{};
     in.family = g_gun.family;
+    {
+        static LONG s_seenEject = 0;
+        const LONG q = g_ejectSeq;
+        in.ejectPress = ReloadMagButton && q != s_seenEject;
+        s_seenEject = q;
+        static LONG s_seenRack = 0;
+        const LONG rq = g_rackSeq;
+        in.rackPress = rq != s_seenRack;
+        s_seenRack = rq;
+        in.autoRack = ReloadAutoRack;
+        in.rackAfterSeat = ReloadRackAfterSeat;
+        if (in.rackPress) { LOG("reload: [RELOAD] RACK pressed (Y)"); }
+        InterlockedExchange64(&g_magGunMs, static_cast<LONG64>(GetTickCount64()));
+        if (in.ejectPress) {
+            const reload::Step sb = st->machine.step();
+            LOG("reload: [RELOAD] B pressed - %s", sb == reload::Step::NeedsRack || sb == reload::Step::Racking ? "a fresh mag is in: RACK"
+                                                                                                                 : "the mag drops");
+        }
+    }
     in.racks = g_gun.fx && g_gun.fx->racks;   // racking is the gun's ROW (Jay 2026-11-02), never the family
     // The grab spots: Jay's (SMG, carried on their bones) or the joints themselves (pistol - zero spots, exactly RL2C's measure).
     // COST: two 3x4-by-point products per update.
@@ -4884,6 +5039,16 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     const reload::Vec3& rackSpot = g_gun.row ? g_gun.row->rackSpot : kZero;
     in.manualOn = ManualReload;
     in.gripDown = g_gripDown != 0;
+    in.catchMags = ReloadCatchMags;
+    in.wellLetGoM = ReloadWellLetGoM;
+    in.catchM = kLooseCatchM;
+    if (g_loose.on && g_loose.item != st->item) { g_loose.on = false; }   // another gun: its mag bone is not this one
+    LooseStep(g_curPlayer);
+    in.looseMag = g_loose.on;
+    if (g_loose.on && hand) {
+        in.handToLooseMagM = Len3(hand[0] - g_loose.W[3], hand[1] - g_loose.W[7], hand[2] - g_loose.W[11]);
+        if (cmdPos) { in.handToLooseMagM = std::fmin(in.handToLooseMagM, Len3(cmdPos[0] - g_loose.W[3], cmdPos[1] - g_loose.W[7], cmdPos[2] - g_loose.W[11])); }
+    }
     in.leftInPouch = HolsterLeftPouchHeld();
     int rounds = 0, maxR = 0;
     CallCtlInt(g_rounds, ctrl, &rounds);
@@ -4962,7 +5127,7 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
             in.pullFromGrabM = Len3(hand[0] - st->grabHand[0], hand[1] - st->grabHand[1], hand[2] - st->grabHand[2]);
         }
     }
-    if (before == reload::Step::FreshInHand && haveDrawn && haveSeat) {
+    if ((before == reload::Step::FreshInHand || (before == reload::Step::MagInHand && ReloadCatchMags)) && haveDrawn && haveSeat) {
         if (railGun && railHand) {
             float lat = 0.0f, ang = 180.0f;
             if (st->rail.onRail) {
@@ -5054,10 +5219,12 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     p.grabM = ReloadGrabM + reload::kGrabWidenM;
     p.rackGrabM = reload::RackGrabFor(g_gun.family, ReloadGrabM) + reload::kGrabWidenM;   // pistol slide: 0.12 + 0.04 m
     const reload::Out o = st->machine.Update(in, p);
+    InterlockedExchange(&g_needsRackV, (o.step == reload::Step::NeedsRack || o.step == reload::Step::Racking) ? 1 : 0);
 
     // Events: latch what the next steps need.
     // The rail lives only through Pulling / FreshInHand; the grabbed mag starts ON it, seated (no jump into the fingers at the grab).
-    if (o.step != reload::Step::Pulling && o.step != reload::Step::FreshInHand) { st->rail = reload::rail::State{}; }
+    if ((o.step != reload::Step::Pulling && o.step != reload::Step::FreshInHand && !(o.step == reload::Step::MagInHand && ReloadCatchMags)) ||
+        o.ev == reload::Event::PullOut || o.ev == reload::Event::Catch) { st->rail = reload::rail::State{}; }
     if (o.ev == reload::Event::PouchTake) { st->rail = reload::rail::State{}; railKind = reload::rail::Kind::Free; }
     if (o.ev == reload::Event::Grab) {
         st->rail.onRail = railGun && railHand;
@@ -5086,6 +5253,38 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     // PullOut: the mag is already in the hand - nothing to re-latch. The fresh mag from the pouch takes the HOLD row at once.
     if (o.ev == reload::Event::PouchTake) {
         SetRelRow(st, reload::MagHoldRow(reload::Step::FreshInHand, g_gun.pullRow, g_gun.magRow), achieved, holderT, haveSeat, seat);
+    }
+    // Tier 2: where the dropped mag goes into the world - from the hand (its drawn place, the left hand's velocity) or out of the well
+    // (B: from the seat, falling out along the well's out axis).
+    if (o.spawnLoose) {
+        float Wm[12], v[3] = { 0.0f, 0.0f, 0.0f };
+        bool okW = false;
+        if (before == reload::Step::Idle && haveSeat) {
+            memcpy(Wm, seat, sizeof(Wm));
+            if (haveWell) { for (int i = 0; i < 3; ++i) { v[i] = well[i] * 1.0f; } }
+            okW = true;
+        } else if (haveH && st->haveRel) {
+            Mul34(H, st->rel, Wm);
+            FistSwapHandVelocity(1, v);
+            okW = true;
+        } else if (haveMw) {
+            memcpy(Wm, mw, sizeof(Wm));
+            okW = true;
+        }
+        if (okW) { LooseSpawn(st->item, Wm, v, before == reload::Step::Idle ? "the mag release" : o.looseFresh ? "a fresh mag let go" : "the gun's own mag let go"); }
+    }
+    if (o.clearLoose) { g_loose.on = false; }
+    if (o.ev == reload::Event::Catch) {
+        st->haveRel = false;
+        st->relRow = nullptr;
+        if (!SetRelRow(st, reload::MagHoldRow(o.step, g_gun.pullRow, g_gun.magRow), achieved, holderT, haveSeat, seat) && haveH) {
+            float Hi[12];
+            RigidInv(H, Hi);
+            Mul34(Hi, g_loose.W, st->rel);
+            st->haveRel = true;
+        }
+        LOG("reload: [MAGDROP] CAUGHT the %s mag (%.2f m from the hand) - seat it in the well%s", o.looseFresh ? "fresh" : "gun's own",
+            in.handToLooseMagM, o.looseFresh ? "" : " (its rounds are kept - no refill)");
     }
     if (o.ev == reload::Event::RackPull && pullHand) { memcpy(st->grabHand, pullHand, sizeof(st->grabHand)); }
     if (o.ev == reload::Event::RackPull) {
@@ -5147,7 +5346,8 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     bool railLock = false;     // the drawn hand locked to the mag on the well's line this update (RUN MR1)
     float railPart[12] = {};   // the mag as drawn - the lock's part
     float w[12];
-    if (railGun && (o.step == reload::Step::Pulling || o.step == reload::Step::FreshInHand) && haveH && st->haveRel) {
+    if (railGun && (o.step == reload::Step::Pulling || o.step == reload::Step::FreshInHand ||
+                    (o.step == reload::Step::MagInHand && ReloadCatchMags && st->rail.onRail)) && haveH && st->haveRel) {
         // THE WELL RAIL (Jay 2026-11-02 (4)): on the well's line / easing to the fingers / stopped at the lip / in the fingers.
         float inHand[12];
         Mul34(H, st->rel, inHand);
@@ -5193,6 +5393,8 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
         Mul34(H, st->rel, w);
         HeldDrawn(haveSeat ? seat : nullptr, g_fl.c, g_fl.Win, w);
         drew = SetWorld(g_gun.model, g_gun.magId, w) ? "mag in the hand" : "mag in the hand - WRITE FAULTED";
+    } else if (o.step == reload::Step::Empty && g_loose.on && g_loose.item == st->item) {
+        drew = SetWorld(g_gun.model, g_gun.magId, g_loose.W) ? (g_loose.resting ? "mag on the floor" : "mag falling") : "loose mag - WRITE FAULTED";
     } else if (o.step == reload::Step::Empty && haveSeat) {
         memcpy(w, seat, sizeof(w));
         for (int r = 0; r < 3; ++r) {
@@ -5242,6 +5444,24 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
         drew = o.slideFollowsHand ? (ok ? "bolt with the hand" : "bolt with the hand - WRITE FAULTED")
              : o.slideAtRest ? (ok ? "bolt at rest (settle)" : "bolt at rest - WRITE FAULTED")
              : (ok ? "bolt at the grab (settle)" : "bolt at the grab - WRITE FAULTED");
+    } else if (ReloadBoltLock && reload::IsTableGun(g_gun.family) && g_gun.row && g_gun.fx && g_gun.fx->racks && haveCpw && g_gun.haveRest &&
+               rounds == 0 && o.step != reload::Step::Racking && g_gun.row->boltTravelM > 0.0f) {
+        // Tier 2 (test vest-26): SLIDE / BOLT LOCK - an empty SMG / rifle is drawn with its bolt LOCKED BACK (rest + the gun's own
+        // travel along its rack axis) until a rack chambers a round; the rack grab then starts from the locked bolt. (A pistol's slide
+        // already locks: the game draws it back at 0 rounds.)
+        const reload::Vec3 latched{ g_gun.restChamber[3], g_gun.restChamber[7], g_gun.restChamber[11] };
+        const reload::Vec3& ax = g_gun.row->rackAxis;
+        const reload::Vec3 t = reload::BoltPointAt(latched, ax, reload::Dot3(latched, ax) + g_gun.row->boltTravelM);
+        float local[12];
+        memcpy(local, g_gun.restChamber, sizeof(local));
+        local[3] = t.x; local[7] = t.y; local[11] = t.z;
+        float bw[12];
+        Mul34(cpw, local, bw);
+        if (SetWorld(g_gun.model, g_gun.chamberId, bw)) {
+            memcpy(cw, bw, sizeof(cw));
+            static uintptr_t s_lockSaid = 0;
+            if (s_lockSaid != st->item) { s_lockSaid = st->item; LOG("reload: [BOLTLOCK] item %p is EMPTY - bolt drawn LOCKED BACK (%.3f m) until a rack", reinterpret_cast<void*>(st->item), g_gun.row->boltTravelM); }
+        }
     }
 
     // Solid guns plan Task 5 (G2): the mag IN THE HAND, for the solve's mag stop (gunshape.cpp GunShapeMagStop) - the drawn mag is
@@ -5879,6 +6099,15 @@ bool ReloadWithholdsL1()
     const bool fresh = static_cast<LONG64>(GetTickCount64()) - g_xbL1Ms <= static_cast<LONG64>(kPublishFreshMs);
     return fresh && g_xbL1Block != 0;
 }
+
+bool ReloadMagButtonOwnsB()
+{
+    return ManualReload && ReloadMagButton &&
+           static_cast<LONG64>(GetTickCount64()) - g_magGunMs <= static_cast<LONG64>(kPublishFreshMs);
+}
+void ReloadMagButtonPress() { InterlockedIncrement(&g_ejectSeq); }
+bool ReloadRackOwnsY() { return ReloadMagButtonOwnsB() && InterlockedCompareExchange(&g_needsRackV, 0, 0) != 0; }
+void ReloadRackPress() { InterlockedIncrement(&g_rackSeq); }
 
 bool ReloadHandRight()
 {

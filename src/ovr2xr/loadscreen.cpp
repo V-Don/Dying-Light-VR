@@ -1,6 +1,8 @@
 // LOADING SCREEN VOID - see loadscreen.h (what, why, cost) and docs/superpowers/specs/2026-10-20-loading-screen-void-design.md.
 // Decisions: loadscreen_logic.h (offline test tests/loadscreen_logic_test.cpp).
 #include "loadscreen.h"
+#include "clip.h"
+#include "shot.h"
 
 #include <cmath>
 #include <cstring>
@@ -285,6 +287,10 @@ void NoteEyeChain(int eye, XrSwapchain chain, int64_t dxgiFormat)
 
 void CaptureBeforeRelease(XrSwapchain chain, ID3D11Texture2D* image)
 {
+    if (image && chain != XR_NULL_HANDLE && (chain == g_eyeChain[0] || chain == g_eyeChain[1])) {   // shot.h. Nothing asked for: one read
+        ::dlvr::ClipImage(reinterpret_cast<void*>(chain), image);   // clip.h: a 10 s video
+        ::dlvr::ShotImage(reinterpret_cast<void*>(chain), image, g_eyeChain[0] != g_eyeChain[1] && g_eyeChain[0] && g_eyeChain[1]);
+    }
     if (!g_st.loading || g_st.fault || !image || chain == XR_NULL_HANDLE) { return; }
     if (chain != g_eyeChain[0] && chain != g_eyeChain[1]) { return; }
     Cap* c = FindCap(chain, true);

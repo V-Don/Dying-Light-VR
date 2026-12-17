@@ -19,12 +19,16 @@ static void match_is_ours()
 }
 static void case_is_ignored()
 {
-    CHECK(Data3Verdict(true, "B546FA2A6010271551ADC98929F5085C") == kData3Ours);
+    CHECK(Data3Verdict(true, "EC2395C85CA37E2E3FB972B10BBD1982") == kData3Ours);
 }
 static void other_md5_is_not_ours()
 {
     CHECK(Data3Verdict(true, "00000000000000000000000000000000") == kData3NotOurs);
-    CHECK(Data3Verdict(true, "b546fa2a6010271551adc98929f5085") == kData3NotOurs);   // one hex digit short
+    CHECK(Data3Verdict(true, "ec2395c85ca37e2e3fb972b10bbd198") == kData3NotOurs);   // one hex digit short
+    CHECK(Data3Verdict(true, "5afafe8404322a53c255127b1ed5230a") == kData3NotOurs);  // the previous pin (tests 43 - 47, without the shopping cart)
+    CHECK(Data3Verdict(true, "25031c30f12d90b0fa9a100b5eecb497") == kData3NotOurs);  // the previous pin (tests 41 and 42)
+    CHECK(Data3Verdict(true, "28611d5d308889cd69258a69e650421b") == kData3NotOurs);  // the previous pin (tests 32-40, with the 15 loot containers)
+    CHECK(Data3Verdict(true, "b546fa2a6010271551adc98929f5085c") == kData3NotOurs);  // the previous pin (1.2 release, before the test-32 clutter)
     CHECK(Data3Verdict(true, "bb4bf4c2d49ecd761bdf11a0077cd112") == kData3NotOurs);  // the previous pin (tutorial popup + PRSZM test, 12-13; trace 20261213_2030)
     CHECK(Data3Verdict(true, "d3b4b111b181e21c9bbed972f3305cfc") == kData3NotOurs);  // the previous pin (PRSZM test, 12-09; trace 20261213_1950)
     CHECK(Data3Verdict(true, "a1c9e41f541bce1cc833f6fc983c2a6d") == kData3NotOurs);  // the previous pin (AFW storm-flash, 12-07; trace 20261209_1730)

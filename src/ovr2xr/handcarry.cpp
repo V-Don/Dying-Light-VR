@@ -375,6 +375,14 @@ bool HandCarryTakeWorld(HandCarry& c, void* obj, void* onModel, int onElem, cons
 
 bool HandCarryWorldTakeReady() { return HandCarryReady() && WorldReady(); }
 
+bool HandCarrySetWorldLocal(HandCarry& c, const float drawn[12])
+{
+    if (!c.active || !c.world || !c.obj || !drawn) { return false; }
+    if (!CallSetLocal(c.obj, drawn)) { Faulted(c, "world carry SetLocalXform"); return false; }
+    std::memcpy(c.appliedRel, drawn, sizeof(c.appliedRel));
+    return true;
+}
+
 bool HandCarryReleaseWorld(HandCarry& c, const float* world, const char* why, bool* detached)
 {
     if (detached) { *detached = false; }
@@ -398,6 +406,39 @@ bool HandCarryReleaseWorld(HandCarry& c, const float* world, const char* why, bo
     (void)why;
     return true;
 }
+
+bool HandCarryParentElemOf(void* obj, int* elem)
+{
+    if (!obj || !elem || !HandCarryWorldTakeReady()) { return false; }
+    int p = -2;
+    if (!CallParentElem(obj, &p)) { return false; }
+    *elem = p;
+    return true;
+}
+bool HandCarryObjWorld(void* obj, float m[12]) { return obj && m && HandCarryWorldTakeReady() && CallGetWorld(obj, m); }
+bool HandCarryAdoptAttached(HandCarry& c, void* obj, void* onModel, int onElem)
+{
+    int p = -2;
+    if (!obj || !onModel || onElem < 0 || !HandCarryParentElemOf(obj, &p) || p != onElem) { return false; }
+    float home[12];
+    if (!CallGetWorld(obj, home)) { return false; }
+    int id = -1;
+    const bool idOk = CallGsoId(obj, &id);
+    c = HandCarry{};
+    std::memcpy(c.homeWorld, home, sizeof(home));
+    c.obj = obj;
+    c.homeElem = -1;
+    c.onModel = onModel;
+    c.onElem = onElem;
+    c.world = true;
+    c.gsoId = id;
+    c.idOk = idOk;
+    c.active = true;
+    ++c.takes;
+    return true;
+}
+bool HandCarryObjIdOf(void* obj, int* id) { return obj && id && HandCarryWorldTakeReady() && g_gsoId && CallGsoId(obj, id); }
+bool HandCarryObjLive(void* player, void* obj, int id) { return obj && player && g_findById && CallStillLive(player, obj, id); }
 
 bool HandCarryObjectGone(const HandCarry& c, void* player)
 {
