@@ -113,6 +113,17 @@ void ReloadPadPoll(bool vrGripOn, bool& withholdL1, bool& withholdR1);
 // Pad thread, after the throwable / loot rules: true while the held manual pistol must not fire (a reload step is live). Then the
 // R2 byte is zeroed. COST: one bool test + two volatile reads. The crossbow: true in every step but Idle (xbow_logic.h withholdR2).
 bool ReloadWithholdsR2();
+// Test vest-22: while the right hand holds a manual-reload pistol / SMG / rifle, B is the MAG RELEASE.
+extern bool ReloadMagButton;
+extern bool ReloadAutoRack;
+extern bool  ReloadCatchMags;    // reload_catch_mags (Tier 2, test vest-26)
+extern float ReloadWellLetGoM;   // reload_well_letgo_m
+extern bool  ReloadBoltLock;     // reload_bolt_lock
+bool ReloadMagButtonOwnsB();    // pad thread
+void ReloadMagButtonPress();    // pad thread: one press
+extern bool ReloadRackAfterSeat;   // reload_rack_after_seat
+bool ReloadRackOwnsY();         // pad thread: the right gun waits for its rack - Y racks it (and is not sent to the game)
+void ReloadRackPress();         // pad thread: one rack press
 // WRIST HUD stage B (trace docs/traces/20261113_1420_wrist_stageB_gun.md): the right hand's gun family name ("None", "Pistol", "Smg",
 // "Rifle", "Crossbow", "Pump", "DBarrel", "Break6", "Gate", "Fuel" ...) as read for the held model *model (0 = nothing held), whatever
 // manual_reload is. Read only while the wrist HUD is on this launch. *type = the item type read with it (18 Pistol, 21 Rifle, 24 Shotgun,

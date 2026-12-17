@@ -90,6 +90,8 @@ extern int g_holsterShowZone;
 // (ruling R11: the panel draws on top); it starts no ImGui frame, so its order against OverlayRender / OverlayRenderToMirror
 // does not matter to them. Same frame. False = nothing to submit. COST when no zone is selected: one int test.
 bool OverlayRenderHolsterSphere(XrSpace appSpace, XrCompositionLayerQuad* out);
+// PHYSICS N3: a bucket over the player's head (headwear.h HeadWearDark): a dark sheet before the eyes, lighter at the bottom, where the opening is.
+bool OverlayRenderHeadDark(XrSpace viewSpace, XrCompositionLayerQuad* out);
 // The visible holster rings (plan 2026-11-20-holster-pivot-posture-rings Task 5): up to maxOut (<= 3) quads in `appSpace` - each
 // holster its hand comes near, option B, fading in over 0.30 m (holster.cpp HolsterRingTargets). None while holster_rings is off,
 // the panel is open / a placement sphere shows, or in a menu / pause / calibration / vehicle / cutscene. STARTS AN IMGUI FRAME per

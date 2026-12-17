@@ -163,8 +163,25 @@ inline const LogModulePath* LogModulePathGet(LogModulePath& scratch)
     char* slash = strrchr(path, '\\');
     if (!slash) { return nullptr; }
     strncpy_s(scratch.module, sizeof(scratch.module), slash + 1, _TRUNCATE);
+#if defined(DLVR_PHYSICS_PLUGIN)
+    // the physics plugin lives in DW\dlx\plugins: its logs go to the GAME folder like every other dlvr_*.log (the launcher collects
+    // them there - test 28's crash run lost the plugin's log)
+    {
+        char exe[MAX_PATH];
+        const DWORD m = GetModuleFileNameA(nullptr, exe, MAX_PATH);
+        char* es = (m && m < MAX_PATH) ? strrchr(exe, '\\') : nullptr;
+        if (es) {
+            es[1] = '\0';
+            strncpy_s(scratch.dir, sizeof(scratch.dir), exe, _TRUNCATE);
+        } else {
+            slash[1] = '\0';
+            strncpy_s(scratch.dir, sizeof(scratch.dir), path, _TRUNCATE);
+        }
+    }
+#else
     slash[1] = '\0';
     strncpy_s(scratch.dir, sizeof(scratch.dir), path, _TRUNCATE);
+#endif
     if (InterlockedCompareExchange(&s_state, 1, 0) == 0) {
         s_cached = scratch;
         InterlockedExchange(&s_state, 2);
@@ -294,10 +311,13 @@ inline void LogWriteV(const char* filename, const char* fmt, va_list ap)
     }
 
     if (first) {
+#ifndef DLVR_LOCAL_TAG
+#define DLVR_LOCAL_TAG "physics-fork-test-1"   // the local test package this build belongs to (blend-1.2 branch)
+#endif
         char banner[512];
         const int bn = _snprintf_s(banner, sizeof(banner), _TRUNCATE,
                                    "==== dlvr  %04d-%02d-%02d %02d:%02d:%02d  pid %lu  %s  "
-                                   "built " __DATE__ " " __TIME__ " ====\n",
+                                   "built " __DATE__ " " __TIME__ "  tag " DLVR_LOCAL_TAG " ====\n",
                                    t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond,
                                    GetCurrentProcessId(), mp->module);
         if (bn > 0) { LogWriteCrlf(h, banner, static_cast<size_t>(bn)); }
@@ -312,6 +332,10 @@ inline void LogWriteV(const char* filename, const char* fmt, va_list ap)
 
 inline void LogTo(const char* filename, _Printf_format_string_ const char* fmt, ...)
 {
+#if defined(DLVR_PHYSICS_PLUGIN)
+    // the plugin's lines get their own file: two DLLs must never write one log (each starts it empty on its first line of a launch)
+    if (filename && strcmp(filename, "dlvr_ovr2xr.log") == 0) { filename = "dlvr_physics.log"; }
+#endif
     va_list ap;
     va_start(ap, fmt);
     LogWriteV(filename, fmt, ap);

@@ -182,8 +182,29 @@ static void a_long_lift_is_a_stall()
     CHECK(climbup::Tick(s, { 0, y + 0.03f, 0.3f }, { 0, y + 0.96f, 0.3f }, true, 2000) == climbup::Verdict::Stall);
 }
 
+// test 51: a pole with a 0.22 m top - the lift ends over its middle from any side, never past it; an ordinary ledge keeps its 0.45 m
+static void a_narrow_top_ends_over_its_middle()
+{
+    for (const float side : { -0.2f, 0.0f, 0.25f }) {
+        climbup::State s;
+        const Vec3 lip{ side * 0.3f, 10.0f, 0.1f }, mid{ 0, 10.0f, 0 };
+        Vec3 feet{ side, 8.6f, 0.5f };
+        climbup::Start(s, lip, { 0, 0, -1 }, false, 1000);
+        climbup::SetMid(s, mid, feet);
+        s.speedMps = climbup::LiftSpeed(s, feet, feet);
+        climbup::Verdict v = climbup::Verdict::Continue;
+        uint64_t t = 1000;
+        for (; t < 4000 && v == climbup::Verdict::Continue; t += 11) {
+            feet = Add(feet, Mul(climbup::LiftVelocity(s, feet), 0.011f));
+            v = climbup::Tick(s, feet, feet, true, t);
+            CHECK(feet.y > 10.1f || std::fabs(feet.x - side) < 1e-5f);   // straight up first
+        }
+        CHECK(v == climbup::Verdict::Done && t < 2300 && climbup::MidDist(s, feet) <= climbup::kMidDoneM && feet.y > 10.1f);
+    }
+}
 int main()
 {
+    a_narrow_top_ends_over_its_middle();
     starts_on_a_fixed_pull_from_the_grab();
     stall_falls_back_only_in_the_finish_pose();
     lift_speed_from_the_path();

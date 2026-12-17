@@ -74,7 +74,15 @@ struct State {
     float progressM = -1e9f;
     bool haveBaseline = false;
     float speedMps = 0.0f;   // trace 20261129_1945: set at the start (LiftSpeed), used for the whole lift
+    // test 51: the lip belongs to a narrow leap point (a pole's 0.22 m top) - the lift ends over its MIDDLE, not kOnTopInM past the edge (over the far side).
+    bool haveMid = false;
+    Vec3 mid{};
+    float midFrom = 0.0f;   // how far the body was from it at the start (the progress)
 };
+constexpr float kMidOverLipM = 0.12f;   // a narrow top: the feet this far over it before the body goes in (what hangs on the pole is in the way)
+constexpr float kMidDoneM = 0.06f;      // ... and this close to the middle = on it
+inline float OverLip(const State& s) { return s.haveMid ? kMidOverLipM : kOverLipFeetM; }
+inline float MidDist(const State& s, Vec3 p) { const float x = s.mid.x - p.x, z = s.mid.z - p.z; return std::sqrt(x * x + z * z); }
 enum class Verdict { Continue, Done, Stall };
 
 inline void Start(State& s, Vec3 lip, Vec3 into, bool crouch, uint64_t nowMs)
@@ -89,6 +97,14 @@ inline void Start(State& s, Vec3 lip, Vec3 into, bool crouch, uint64_t nowMs)
     s.startMs = s.progressMs = nowMs;
 }
 
+// A narrow top: call after Start, before LiftSpeed.
+inline void SetMid(State& s, Vec3 mid, Vec3 bodyCentre)
+{
+    s.haveMid = true;
+    s.mid = mid;
+    const float x = mid.x - bodyCentre.x, z = mid.z - bodyCentre.z;
+    s.midFrom = std::sqrt(x * x + z * z);
+}
 // The body's signed horizontal distance past the lip line, along into (negative = still out from the wall).
 inline float PastLip(const State& s, Vec3 bodyCentre)
 {
@@ -100,9 +116,9 @@ inline float PastLip(const State& s, Vec3 bodyCentre)
 // kLiftDurationS, clamped kLiftMinMps..kLiftMaxMps. Call after Start (it reads s.lip / s.into).
 inline float LiftSpeed(const State& s, Vec3 feet, Vec3 bodyCentre)
 {
-    float up = s.lip.y + kOverLipFeetM - feet.y;
+    float up = s.lip.y + OverLip(s) - feet.y;
     if (!(up > 0.0f)) up = 0.0f;
-    float in = kOnTopInM - PastLip(s, bodyCentre);
+    float in = s.haveMid ? MidDist(s, bodyCentre) : kOnTopInM - PastLip(s, bodyCentre);
     if (!(in > 0.0f)) in = 0.0f;
     const float v = (up + in) / kLiftDurationS;
     if (!std::isfinite(v)) return kLiftMinMps;
@@ -113,7 +129,13 @@ inline float LiftSpeed(const State& s, Vec3 feet, Vec3 bodyCentre)
 inline Vec3 LiftVelocity(const State& s, Vec3 feet)
 {
     if (!s.active || !(s.speedMps > 0.0f) || !std::isfinite(s.speedMps)) return {};
-    if (!s.overLip && feet.y < s.lip.y + kOverLipFeetM) return { 0.0f, s.speedMps, 0.0f };
+    if (!s.overLip && feet.y < s.lip.y + OverLip(s)) return { 0.0f, s.speedMps, 0.0f };
+    if (s.haveMid) {
+        const float d = MidDist(s, feet);
+        if (d < 0.01f) return {};
+        const float v = d * 10.0f < s.speedMps ? d * 10.0f : s.speedMps;   // slower as it gets there
+        return { (s.mid.x - feet.x) / d * v, 0.0f, (s.mid.z - feet.z) / d * v };
+    }
     return Mul(s.into, s.speedMps);
 }
 
@@ -121,9 +143,9 @@ inline Vec3 LiftVelocity(const State& s, Vec3 feet)
 inline Verdict Tick(State& s, Vec3 feet, Vec3 bodyCentre, bool commanded, uint64_t nowMs)
 {
     if (!s.active) return Verdict::Continue;
-    if (feet.y >= s.lip.y + kOverLipFeetM) s.overLip = true;
-    const float in = PastLip(s, bodyCentre);
-    if (s.overLip && in >= kOnTopInM) return Verdict::Done;
+    if (feet.y >= s.lip.y + OverLip(s)) s.overLip = true;
+    const float in = s.haveMid ? s.midFrom - MidDist(s, bodyCentre) : PastLip(s, bodyCentre);
+    if (s.overLip && (s.haveMid ? MidDist(s, bodyCentre) <= kMidDoneM : in >= kOnTopInM)) return Verdict::Done;
     if (nowMs - s.startMs >= kMaxLiftMs) return Verdict::Stall;   // trace 20261129_1945: the lift never crawls on
     const float rise = feet.y - s.lip.y;
     const float progress = rise + (in > 0.0f ? in : 0.0f);   // up, then in past the lip line

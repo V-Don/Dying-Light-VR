@@ -14,6 +14,13 @@ extern float PhysicalCrouchOnDropM;    // physical_crouch_on_drop_m
 extern float PhysicalCrouchOffDropM;   // physical_crouch_off_drop_m
 extern bool  PhysicalCrouchSlide;      // physical_crouch_slide - a physical crouch during a sprint is sent (the game slides)
 extern bool  DiagPhyscrouchCycle;      // diag_physcrouch_cycle - the FLAT test's synthetic head
+extern bool  PhysicalCrouchOnly;       // physical_crouch_only - B never crouches on foot (it is free); a sprinting duck slides
+extern bool  PhysicalCrouchNoGamePose; // physical_crouch_no_game_pose - test 36: the game's crouch pose skipped, its state kept
+extern bool  PhysicalCrouchRealView;   // physical_crouch_real_view - while crouched the view sits at the real head
+
+// Game thread (EyePointApply): metres to lift the VIEW and the hand anchor while the game is crouched - the game's drop minus the
+// real head drop (0 when not crouched, the switch off, or the real drop already deeper).
+float PhysCrouchViewLiftY();
 
 // scePad poll (the engine's pad-delivery thread). gameMenu = the in-game menu pass-through is on (no new crouch edge then).
 void PhysCrouchPoll(bool gameMenu);

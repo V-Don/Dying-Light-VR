@@ -157,6 +157,34 @@ void CheatGodTick(bool allowed)
     __except (EXCEPTION_EXECUTE_HANDLER) { Refuse("god", g_godWhy, "SetHealth faulted"); }
 }
 
+// --- PHYSICS S3: a sharp tip hurts the player (cheats.h CheatsHurtPlayer) ---------------------------------------------------
+bool HurtPlayerImpl(float amount, float* before, float* after, const char** why)
+{
+    const char* w = nullptr;
+    if (before) { *before = -1.0f; }
+    if (after) { *after = -1.0f; }
+    const uintptr_t pl = cg::LocalPlayer();
+    uintptr_t pcVt = 0, setFn = 0;
+    float health = 0.0f;
+    if (!(amount > 0.0f) || !std::isfinite(amount)) { w = "no damage"; }
+    else if (CheatGodMode) { w = "god mode is on"; }
+    else if (!pl) { w = "no local player"; }
+    else if (!cg::ReadPtr(pl + kPcOff, pcVt) || !cg::ReadPtr(pcVt + 8 * kSlotSetHealth, setFn) || setFn != Gd(kSetHealthRva)) {
+        w = "IPlayerCheat slot 4 is not SetHealth";
+    } else if (!cg::ReadF32(pl + kHealthOff, health) || !std::isfinite(health)) {
+        w = "health unreadable";
+    } else if (health <= 1.0f) {
+        w = "health already at 1";
+    }
+    if (w) { if (why) { *why = w; } return false; }
+    const float next = health - amount > 1.0f ? health - amount : 1.0f;
+    __try { reinterpret_cast<SetHealthFn>(setFn)(reinterpret_cast<void*>(pl + kPcOff), next, 0); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { if (why) { *why = "SetHealth faulted"; } return false; }
+    if (before) { *before = health; }
+    if (after) { float h2 = next; cg::ReadF32(pl + kHealthOff, h2); *after = h2; }
+    return true;
+}
+
 // --- B2 / B3: a game byte held at 1 -------------------------------------------------------------------------------------------
 // COST while ON: one guarded byte read per update (+ a write when the game changed it). Off: one bool.
 struct ByteRow {
@@ -613,10 +641,15 @@ HiddenFn g_hiddenOrig = nullptr;
 volatile uintptr_t g_invisPlayer = 0;   // the local player while ON, else 0 (written on the game thread, read by AI queries)
 long g_invisInstall = 0;                // 0 not tried, 1 installed, -1 refused
 const char* g_invisWhy = nullptr;
+void* volatile g_blind[8] = {};         // PHYSICS N3: the AIs with something over their head; 0 = free
+volatile LONG g_nBlind = 0, g_blindAsked = 0;
 char __fastcall CheatHiddenFromAi(void* player, void* ai, char flag)
 {
     const char orig = g_hiddenOrig ? g_hiddenOrig(player, ai, flag) : 0;
     const uintptr_t me = g_invisPlayer;
+    if (g_nBlind && ai) {
+        for (void* b : g_blind) { if (b == ai) { InterlockedIncrement(&g_blindAsked); return 1; } }
+    }
     return cheats::HiddenAnswer(me != 0, reinterpret_cast<uintptr_t>(player) == me, orig != 0) ? 1 : 0;
 }
 bool InstallHidden()
@@ -668,6 +701,25 @@ void CheatInvisibleTick(bool allowed)
     g_invisPlayer = pl;
     g_invisSt = next;
 }
+
+}  // namespace
+bool CheatBlindAi(void* ai, bool blind)
+{
+    if (!ai) { return false; }
+    for (void* volatile& b : g_blind) {
+        if (b != ai) { continue; }
+        if (blind) { return true; }
+        b = nullptr;
+        const LONG left = InterlockedDecrement(&g_nBlind), asked = InterlockedExchange(&g_blindAsked, 0);
+        LOG("cheats: [HEAD] AI %p sees again - the game asked %ld times whether a blind one sees the player%s (%ld still blind)", ai, asked,
+            asked ? "" : " *** NEVER: the question has another AI pointer, or it was not looking ***", left);
+        return true;
+    }
+    if (!blind || !CheatsAllowedNow() || !InstallHidden()) { return false; }
+    for (void* volatile& b : g_blind) { if (!b) { b = ai; InterlockedIncrement(&g_nBlind); return true; } }
+    return false;
+}
+namespace {
 
 // --- B10 kick ----------------------------------------------------------------------------------------------------------------
 // RUN CH4 fix (trace 20261205_1430) - Jay: "Still the same issues for both" + "Read through the mod ... with IDA and find the
@@ -965,6 +1017,11 @@ static int CheatSessionSolo()
         return *reinterpret_cast<const int*>(s + kSessionSoloOff) == 0 ? 1 : 0;
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+
+bool CheatsHurtPlayer(float amount, float* before, float* after, const char** why)
+{
+    return HurtPlayerImpl(amount, before, after, why);
 }
 
 bool CheatsAllowedNow()
