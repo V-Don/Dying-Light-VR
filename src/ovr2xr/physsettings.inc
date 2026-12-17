@@ -81,3 +81,4 @@ PHYS_SET(bool, GunBash, true)   // weaponbody.cpp (2026-12-16, M5: a held gun's 
 PHYS_SET(bool, GunClub, true)   // weaponbody.cpp (2026-12-16, W4: a swung gun does blunt damage by its weight and where it is held; under 3 m/s it shoves as before; [CLUB])
 PHYS_SET(bool, WeaponOwnBody, true)   // weaponbody.cpp (2026-12-16, W4: a held weapon rests on the player's own body, not on the way to a holster; [WBODY])
 PHYS_SET(bool, PropBoxLimit, true)   // propopen.cpp (2026-12-17, test 53: 240 boxes on running props at most, far and resting ones go back to their plain shape; [OPEN])
+PHYS_SET(bool, BatMagnet, true)   // fistswap.cpp LiveTick (2026-12-17: a swung bat, axe or shovel sends a tossed grenade at the enemies, as the kick does; [BAT])

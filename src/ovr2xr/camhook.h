@@ -528,6 +528,7 @@ void RigStage4Tick();
 // probe can say WHICH of the skeletons being blended is the player - every
 // human NPC shares this rig, so segment lengths alone cannot tell them apart.
 const void* BoneProbeCapturedModel();
+void BoneProbeOfferVis(const void* vis);   // the local player's PlayerFppVis, every update (game thread): the capture takes the body from it
 
 // Drop that captured model and re-arm the capture. For ONE caller: the solve
 // path, when the model has stopped answering its accessors - which is what a

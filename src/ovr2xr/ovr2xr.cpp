@@ -2354,6 +2354,8 @@ const Setting kSettings[] = {
            "K1: the game's kick, dropkick and slide hit props, items, live charges and bodies on the ground. DEFAULT ON."),
     S_BOOL("kick_magnet", dlvr::KickMagnet, "Kicks find what is near the foot", "VR Comfort",
            "N1: the game's kick takes the best thing in a zone before the feet, also out of the air. DEFAULT ON."),
+    S_BOOL("bat_magnet", dlvr::BatMagnet, "Bats find a tossed grenade", "VR Comfort",
+           "A swung bat, axe, shovel or hammer takes a tossed throwable out of the air and sends it at the enemy you look at. DEFAULT ON."),
     S_BOOL("prop_shape_fit", dlvr::PropShapeFit, "Objects have their true shape", "VR Comfort",
            "N2: hands, weapons, the body and the physics all use the shape that is drawn. Changes a running body's shape. DEFAULT ON."),
     S_BOOL("prop_box_limit", dlvr::PropBoxLimit, "Limit detailed shapes", "VR Comfort",

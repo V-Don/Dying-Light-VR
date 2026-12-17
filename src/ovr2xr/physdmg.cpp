@@ -15,6 +15,7 @@
 #include "twohand_logic.h" // twohand::NormMesh
 #include "physbody_logic.h"   // P1: the adapter over WEAPONS' / PROPS' inventories
 #include "weaponphys_table.inc"
+#include "batmagnet_logic.h"
 #include "weaponbody.h"    // W1: WeaponBodyRealHolder; W2: WeaponBodyDecides
 #include "pushgrab.h"      // W2: PushGrabImpactHit - a contact without a swing
 #include "../common/log.h"
@@ -861,6 +862,12 @@ void PhysDmgEndHit(int hand)
     }
 }
 
+int WeaponBats(int hand)
+{
+    if (hand < 0 || hand > 1 || !g_tr[hand].prof) { return 0; }
+    const int b = dlvr::weaponphys::FindBody(g_tr[hand].prof->mesh, kWt.body, kWt.nBody);
+    return b >= 0 && batmag::Bats(kWt.body[b].family) ? 1 : 0;
+}
 int PhysDmgHeldSharp(int hand)
 {
     if (hand < 0 || hand > 1 || !g_tr[hand].prof || !g_tr[hand].prof->built) { return -1; }

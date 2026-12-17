@@ -9,6 +9,11 @@ namespace dlvr {
 extern bool PropKick;   // prop_kick - DEFAULT ON (off = no kick of ours at all; heavy_kick off = foot trackers kick nothing)
 extern bool KickMagnet; // kick_magnet - N1: a kick takes the best thing in a zone before the feet, also out of the air. DEFAULT ON (needs prop_kick)
 
+extern bool BatMagnet;  // bat_magnet - a swung bat, axe, shovel, hammer takes a tossed throwable out of the air and sends it as a kick does. DEFAULT ON
+// The kick's own aim for whatever else sends something off (fistswap.cpp, the bat): from this point at this speed, at whoever the player looks at. out = the
+// velocity, *said = what it aims at. from = null: only looks round (call it as the thing comes into reach: the enemies are led) and answers the level look.
+bool KickAimFrom(uintptr_t player, const float* from, float mps, float* out, char* said, int n);
+
 void PropKickTick(uintptr_t player);          // before the player's run is looked at
 bool PropKickedJust(const void* obj);         // within the last 0.7 s: the body that follows the leg does not hit it a second time
 

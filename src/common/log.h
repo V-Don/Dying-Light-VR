@@ -312,7 +312,7 @@ inline void LogWriteV(const char* filename, const char* fmt, va_list ap)
 
     if (first) {
 #ifndef DLVR_LOCAL_TAG
-#define DLVR_LOCAL_TAG "physics-fork-test-1b"   // the local test package this build belongs to (blend-1.2 branch)
+#define DLVR_LOCAL_TAG "physics-fork-test-2"   // the local test package this build belongs to (blend-1.2 branch)
 #endif
         char banner[512];
         const int bn = _snprintf_s(banner, sizeof(banner), _TRUNCATE,

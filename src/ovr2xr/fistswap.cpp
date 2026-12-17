@@ -48,6 +48,11 @@
 #include "vest.h"
 #include "weaponflight.h"   // F2: what flies
 #include "xray_logic.h"     // xray::By
+#include "batmagnet_logic.h"
+#include "wield_logic.h"   // LeftThrowable
+#include "physdmg.h"       // WeaponBats
+#include "propkick.h"      // KickAimFrom
+#include "camhook.h"       // BoneProbeOfferVis
 #include "weaponholster_logic.h"
 #include "../common/log.h"
 
@@ -764,7 +769,7 @@ void GripThrowTick(uintptr_t player, ULONGLONG now)
 letgo::Hand g_letGo[2];   // what each hand let go of in the last 300 ms (letgo_logic.h); read by LiveTick
 struct Airborne { void* obj = nullptr; int id = -1; ULONGLONG at = 0; ULONGLONG lastHit = 0; float wf = 1.0f; int type = -1; bool sharp = false; };
 Airborne g_air[8];
-float g_tipPrev[2][3] = {};
+float g_tipPrev[2][3] = {}, g_handPrev[2][3] = {};
 ULONGLONG g_tipPrevMs[2] = {};
 bool g_tipPrevOk[2] = {};
 
@@ -996,6 +1001,38 @@ void LivePinTick(uintptr_t player, const bool empty[2], ULONGLONG now)
 int FistSwapDroppedType(void* dropped) { return DroppedType(reinterpret_cast<uintptr_t>(dropped)); }
 bool FistSwapLiveObject(uintptr_t o) { return o && LiveKind(o) != 0; }
 namespace {
+// A tossed throwable and a swing with something to bat with (batmagnet_logic.h): it leaves as a kicked one does - same aim, same x-ray, same slow motion.
+// 1 = batted, -1 = in reach, not passed yet, 0 = not for the bat (the plain contact decides).
+int BatMeets(uintptr_t player, int h, uintptr_t o, int type, const batmag::Line& was, const batmag::Line& line, float dt, const float hv[3], const float tipV[3], const float p[3],
+             float touchM, ULONGLONG now)
+{
+    float v[3];
+    if (!LidObjGetVel(reinterpret_cast<void*>(o), v) || !batmag::Tossed({ v[0], v[1], v[2] })) { return 0; }
+    const batmag::V3 p1 = { p[0], p[1], p[2] }, p0 = { p[0] - v[0] * dt, p[1] - v[1] * dt, p[2] - v[2] * dt };
+    batmag::Near n;
+    const bool hit = batmag::Meets(was, line, p0, p1, touchM, &n);
+    if (n.d > batmag::kReachM) { return 0; }
+    if (g_letGo[0].Quiet(o, type, now) || g_letGo[1].Quiet(o, type, now)) { return 0; }    // it is only just leaving a hand
+    const batmag::V3 c = { hv[0] + (tipV[0] - hv[0]) * n.t, hv[1] + (tipV[1] - hv[1]) * n.t, hv[2] + (tipV[2] - hv[2]) * n.t };
+    if (batmag::Len(c) < batmag::kSwingMps) { return 0; }
+    const float a[3] = { p[0], p[1] - 0.08f, p[2] }, b[3] = { p[0], p[1] - batmag::kGroundM, p[2] };
+    float at[3], nrm[3], look[3], out[3];
+    if (PhysWorldRay(player, a, b, at, nrm)) { return 0; }                             // on the ground
+    if (!KickAimFrom(player, nullptr, 0.0f, look, nullptr, 0) || !batmag::Forward(c, { look[0], look[1], look[2] })) { return 0; }
+    if (!hit) { return -1; }
+    char said[260] = "";
+    const float leaves = batmag::Leaves(batmag::Len(c));
+    if (!KickAimFrom(player, p, leaves, out, said, sizeof(said)) || !LidObjSetVel(reinterpret_cast<void*>(o), out)) {
+        LOG("[BAT] *** %p was met by the %s hand's swing but could not be sent off ***", reinterpret_cast<void*>(o), h ? "LEFT" : "RIGHT");
+        return 0;
+    }
+    WeaponFlightNote(reinterpret_cast<void*>(o), xray::kKicked, false, 1);
+    ImpactNoteTouch(reinterpret_cast<void*>(o));
+    LOG("[BAT] BATTED by the %s hand's swing at %.1f m/s: %s %p (type %d), %.2f m from the weapon at %.0f%% of it, it moved at %.1f m/s -> leaves at %.1f m/s%s", h ? "LEFT" : "RIGHT",
+        batmag::Len(c), ThrowableCharge(reinterpret_cast<void*>(o)) > 0 ? "a LIVE charge" : "a throwable", reinterpret_cast<void*>(o), type, n.d, n.t * 100.0f,
+        sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), leaves, said);
+    return 1;
+}
 void LiveTick(uintptr_t player, uintptr_t fists, const bool empty[2])
 {
     const ULONGLONG now = GetTickCount64();
@@ -1034,7 +1071,9 @@ void LiveTick(uintptr_t player, uintptr_t fists, const bool empty[2])
         const float dt = g_tipPrevOk[h] ? static_cast<float>(now - g_tipPrevMs[h]) / 1000.0f : 0.0f;
         const bool tipVOk = dt > 0.004f && dt < 0.1f;
         if (tipVOk) { for (int k = 0; k < 3; ++k) { tipV[k] = (tip[k] - g_tipPrev[h][k]) / dt; } }
-        for (int k = 0; k < 3; ++k) { g_tipPrev[h][k] = tip[k]; }
+        const batmag::Line lineWas = { { g_handPrev[h][0], g_handPrev[h][1], g_handPrev[h][2] }, { g_tipPrev[h][0], g_tipPrev[h][1], g_tipPrev[h][2] } };
+        const batmag::Line lineNow = { { hand[0], hand[1], hand[2] }, { tip[0], tip[1], tip[2] } };
+        for (int k = 0; k < 3; ++k) { g_tipPrev[h][k] = tip[k]; g_handPrev[h][k] = hand[k]; }
         g_tipPrevMs[h] = now;
         g_tipPrevOk[h] = true;
         if (!tipVOk) { continue; }
@@ -1047,7 +1086,8 @@ void LiveTick(uintptr_t player, uintptr_t fists, const bool empty[2])
         const float half = 0.5f * sqrtf((tip[0] - hand[0]) * (tip[0] - hand[0]) + (tip[1] - hand[1]) * (tip[1] - hand[1]) +
                                         (tip[2] - hand[2]) * (tip[2] - hand[2]));
         uintptr_t objs[32];
-        const int n = BodyGrabObjectsNear(mid, half + radius + 0.15f, objs, 32);
+        const bool bat = weapon && BatMagnet && tipV[0] * tipV[0] + tipV[1] * tipV[1] + tipV[2] * tipV[2] > batmag::kSwingMps * batmag::kSwingMps && WeaponBats(h) == 1;
+        const int n = BodyGrabObjectsNear(mid, half + (bat ? fmaxf(radius, batmag::kReachM) + 0.35f : radius + 0.15f), objs, 32);
         int cls = 0;
         const float batWf = weapon ? WeightFactor(ItemType(held), &cls) : 1.0f;
         for (int i = 0; i < n; ++i) {
@@ -1058,10 +1098,15 @@ void LiveTick(uintptr_t player, uintptr_t fists, const bool empty[2])
             float M[12];
             if (!LidObjWorld(reinterpret_cast<void*>(o), M)) { continue; }
             const float p[3] = { M[3], M[7], M[11] };
+            const int type = kind == 1 ? DroppedType(o) : 25;
+            if (bat && wield::LeftThrowable(type)) {       // the game's own list: grenades, molotovs, mines, firecrackers, stars
+                const int b = BatMeets(player, h, o, type, lineWas, lineNow, dt, hv, tipV, p, radius, now);
+                if (b < 0) { continue; }                 // it hangs in reach, the swing is still coming: not touched before the blow
+                if (b > 0) { LiveNoteHit(o, now); PulseController(h ? kLeftHand : kRightHand, 1.0f, 70); continue; }
+            }
             float t = 0.0f;
             const float d = SegPoint(p, hand, tip, &t);
             if (d > radius) { continue; }
-            const int type = kind == 1 ? DroppedType(o) : 25;
             if (g_letGo[h].Quiet(o, type, now)) {   // this hand has just let go of it: it passes
                 static ULONGLONG s_said[2] = {};
                 if (now - s_said[h] > letgo::kQuietMs) {
@@ -1645,6 +1690,7 @@ void FistSwapGameTick(void* vis)
         ReleaseSRWLockExclusive(&g_tickLock);   // another entity's tail, or no local player: not ours
         return;
     }
+    BoneProbeOfferVis(vis);
     const int a = Availability(local);
     HeldKeepTick(local, vis, a == 0, static_cast<ULONGLONG>(g_userSwitchMs), HandsStayEmpty);   // first: the slots say what the hands hold
     SampleHands();                 // test vest-21: the drawn hands' positions for a let-go's velocity (TossHand)

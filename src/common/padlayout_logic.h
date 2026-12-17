@@ -64,7 +64,7 @@ inline Guess FromHeadset(const std::string& maker, const std::string& model)
     std::string t;
     for (char c : maker + " " + model) { t += static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
     const auto has = [&t](const char* w) { return t.find(w) != std::string::npos; };
-    if (has("frame")) { return { kFrame, true }; }
+    if (has("frame") || has("deckard")) { return { kFrame, true }; }   // SteamVR also calls the Steam Frame "Deckard MP"
     if (has("index")) { return { kIndex, true }; }
     if (has("quest") || has("oculus") || has("meta") || has("rift") || has("pico") || has("playstation") || has("sony")) { return { kTouch, true }; }
     if (has("bigscreen") || has("beyond") || has("vive") || has("htc")) { return { kIndex, false }; }   // base stations: mostly Index controllers

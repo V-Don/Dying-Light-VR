@@ -48,6 +48,8 @@ float PhysDmgHealth(void* ai);            // the least of its body's and its hea
 
 // The held weapon's / a mesh's sharpness from its profile: 1 has an edge or a point, 0 blunt only, -1 no profile yet.
 int PhysDmgHeldSharp(int hand);
+// 1 = the weapon in this hand has something to bat a grenade with (batmagnet_logic.h Bats, by its catalogue family), 0 = not, or not known.
+int WeaponBats(int hand);
 int PhysDmgMeshSharp(const char* normMesh);
 // A profile by mesh (null = none built yet) - the prop index's weapons.
 const physdmg::Profile* PhysDmgProfileOfMesh(const char* normMesh);

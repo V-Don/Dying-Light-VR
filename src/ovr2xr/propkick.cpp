@@ -69,9 +69,11 @@ bool Line() { return g_lines < 300 ? (++g_lines, true) : false; }
 struct Seen { void* ai = nullptr; int id = -1; V3 at; double t = 0.0; bool down = false; };
 Seen g_seen[32];
 int g_nSeen = 0;
+ULONGLONG g_lookedAt = 0;
 void LookRound(uintptr_t player, const float feet[3])
 {
     g_nSeen = 0;
+    g_lookedAt = GetTickCount64();
     void* ais[32];
     const int n = BodyGrabAisNear(feet, throwaim::kMaxM, ais, 32);
     const double t = Clock();
@@ -494,6 +496,24 @@ void MagnetTick(uintptr_t player, const RigLegs& legs, V3 feet, V3 facing, ULONG
 }
 
 }  // namespace
+
+bool KickAimFrom(uintptr_t player, const float* from, float mps, float* out, char* said, int n)
+{
+    float feet[3];
+    if (!player || !out || !HandCollisionWorldPos(reinterpret_cast<void*>(player), feet)) { return false; }
+    const PlayerBodyNow& me = PlayerBodyGet();
+    float anchor[3], head[3], cby = 1.0f, sby = 0.0f;
+    const V3 facing = me.n ? me.fwd : RigTrackingFrameRead(anchor, &cby, &sby, head, nullptr) ? V3{ -sby, 0.0f, -cby } : V3{};
+    Blow k;
+    k.facing = facing;
+    k.look = LookWay(facing);
+    k.feet = ToV(feet);
+    if (!(Len(k.look) > 0.5f)) { return false; }
+    if (!kick::On(g_state) && GetTickCount64() - g_lookedAt > 600) { LookRound(player, feet); }   // a kick that runs keeps its own look (who lay on the ground before it)
+    const V3 v = from ? LookAim(player, k, ToV(from), mps, said, static_cast<size_t>(n)) : k.look;
+    out[0] = v.x; out[1] = v.y; out[2] = v.z;
+    return true;
+}
 
 bool PropKickedJust(const void* obj) { return PropKick && obj && (Coming(obj) || kick::Had(g_hits, obj, kick::kNoBlow, GetTickCount64(), 700)); }
 

@@ -18,6 +18,7 @@ int main()
     CHECK(GrappleOnBumper(kFrame, true) && !GrappleOnBumper(kFrame, false) && !GrappleOnBumper(kTouch, true) && !GrappleOnBumper(kIndex, false));
     CHECK(!LeftJobOnY(kFrame, true) && LeftJobOnY(kFrame, false) && LeftJobOnY(kTouch, false) && LeftJobOnY(kIndex, false));
     CHECK(FromHeadset("Valve", "Steam Frame").layout == kFrame && FromHeadset("Valve", "Steam Frame").sure);
+    CHECK(FromHeadset("Valve", "Deckard MP").layout == kFrame && FromHeadset("Valve", "Deckard MP").sure);
     CHECK(FromHeadset("Valve", "Index").layout == kIndex && FromHeadset("Oculus", "Oculus Quest2").layout == kTouch);
     CHECK(FromHeadset("Bigscreen", "Beyond").layout == kIndex && !FromHeadset("Bigscreen", "Beyond").sure);
     CHECK(FromHeadset("Pimax", "Pimax Crystal").layout == kTouch && !FromHeadset("Pimax", "Pimax Crystal").sure && !FromHeadset("", "").sure);
