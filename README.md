@@ -1,3 +1,38 @@
+The Physics Fork - NOT READY YET, nearly there.
+My goal here was to provide realism with props, weapons, and bodies. But, I still wanted to keep the fast paced arcade style action. It's still a dangerous world. And because of all the additional interactions, there are so many more opportunities to have fun, or die.
+
+Both hands are...hands. No more dominant left or right. You choose in game, naturally. This means dual wielding...anything.
+
+Grip to hold ~ optionable toggle. But I highly recommend you leave it on, so you more easily use the other fun interactions, like kicking live grenades at enemies. Comes with gravity gloves. 
+
+Weapons no longer clip through zombies or objects. They react to their bodies. Some in world props do that same. You can now place a bucket on top of a zombies head, or a tire. 
+
+You can pick up and throw props at zombies. WWE smackdown style, pick up that chair and smash some heads. 
+
+Zombies bodies still have weight, and inertia, even when they are dead. Chop off a leg, or an arm, use it as a weapon. 
+
+Props have weight and inertia. Roll a barrel down the hill and it will knock zombies down. Drop something heavy off a ledge and it can crush and kill enemies. Think...The most creative kill award from Zombieland.
+
+Your weapons, grenades, and throwables are props. Activate a grenade in either hand, drop it, and kick it to fling it towards enemies. Providing a very, very nice xray explosion. Same for your melee weapons. Throw or drop and kick. 
+
+Explosives - Click to activate. In either hand, you will activate the explosive before throwing or dropping it, if you want it to explode. Because the gripping can get a bit..wonky, I thought this was a safer handling. And it turned out more fun! When I have the right setup of room and zombies, I can grab the grenade off my chest holster, activate it, and drop it to kick with my foot. Launching it into the pile of zombies to provide awesome clips ;).
+
+Accidently drop a weapon on the ground? Kick it towards the enemies and it should still impale and damage them. 
+
+Throw hands b***ch. Your fist are weapons. Both of em. Drop or holster your weapons and get personal with the zombie who looked at you sideways, or with half his face missing. I had fun knocking a zombie in the head, and when the slow-mo xray activated, shooting that same zombie in the head with my pistol in the other hand. 
+
+Armory - a cheats menu option to spawn all the weapons, matrix style in front of you. This was mainly for testing purposes. But I decided to leave it in. Toggleable on/off in the VR menu if you want to avoid that ingame itch to open the armory and grab whatever you want.
+
+Holsters updates ~ chest, belt, leg, and shoulder holsters are a bit easier to use and more consistent. Configurable holster options. Toggle the option within the ingame VR menu to grab and hold, and move your holsters around your body however you wish. 4 Chest holster, that can hold utilities, throwables, health, boosters, and pistols. A Pistol takes up two chest slots though. There are two belt holsters, just above the leg holsters, that also hold pistols or other throwables only. This keeps the holsters from getting too confused. 
+
+Parkour - in VR this is actually hard. In the original game, your body would naturally swing or jump from pole to pole/ledge while in a heated chase. In VR, this was basically gone. We tried to bring this back in a slight manner. On poles, or ledges, that your 2 version would naturally cling to, so long as you jumped towards it, we are now magnetizing towards in VR. This should make parkour feel better in VR. 
+
+Steam Frame compatibility - All buttons have use now, no buttons overlap, and because it is a controller, it opened up alot of accessibility options. 
+
+This should be co-op friendly....but, be warned, even claude is unsure how the props and new physics will work in the world with multiple players. We tried to set it up so that a heavier prop can be carrier be two players. I highly doubt this will work, but it's a fun idea. You could try tossing live grenades at each other like baseball practice though. 
+
+Notes - props has been the most difficult to implement, along with true body physics. I implemented an in game screenshot feature and video feature, within the VR menu. This designates a button to automatically screenshot or record a 10 second clip, instead of having to go back to your keyboard or open a menu. If you run into any issues you can replicate, please switch the screenshot or video option on within the VR menu, and provide them with the log so we can try to make adjustments. Claude spent easily over 24 hours building out the props meshes and physics so far. And I have not been able to run through a full game yet. So please do send in details on where you are, and what props you think should be "alive", moveable, and able to damage enemies. After gaming, within the launcher, go to the "support" tab, click collect logs, and it will provide a file you can send over. Keep in mind, some props are stuck in the ground or in the world somehow. While they may move from the current deployment, I want to put them back in the ground and keep them fixed. These props popping in and out of the world can begin to cause lots of instability, because there is a TON of them. I simply want a prop you see in the open world, to be a real prop. Grab it to move it, knock it over, etc.. Nothing crazy...right? 
+
 ![Dying Light VR](assets/branding/banner.png)
 # Dying Light VR
 
