@@ -46,8 +46,10 @@ static std::vector<Pt> surf;           // dense
 static std::vector<V> thin;            // thinned: what must be covered
 
 static float keep[7]; static bool kept = false;
+static float ground = -1e9f;            // the mesh's lowest point: a box below it lifts the thing off the floor, or tilts it
 static float field(V p)                // how far p is from being allowed: 0 in the closed inside, else the distance to the surface
 {
+    if (p.y < ground - 0.002f) { return kMost - 0.001f + (ground - p.y); }
     if (kept && p.y > keep[4] && p.y < keep[5]) {
         const float u = std::fabs(p.x - keep[0]) / keep[2], v = std::fabs(p.z - keep[1]) / keep[3], q = keep[6] > 0 ? std::sqrt(u * u + v * v) : std::pow(u * u * u * u + v * v * v * v, 0.25f);   // a square one's corners may be round, or have posts
         if (q < 1) { return kMost - 0.001f + (1 - q) * std::min(keep[2], keep[3]); }
@@ -348,6 +350,8 @@ int main(int argc, char** argv)
     if (std::fread(vtx.data(), 12, n[0], f) != n[0] || std::fread(tri.data(), 12, n[1], f) != n[1]) { return 2; }
     std::fclose(f);
     const int most = std::atoi(argv[2]);
+    ground = 1e9f;
+    for (V p : vtx) { ground = std::min(ground, p.y); }
     prepare();
     kept = argc > 4 && std::sscanf(argv[4], "%f,%f,%f,%f,%f,%f,%f", &keep[0], &keep[1], &keep[2], &keep[3], &keep[4], &keep[5], &keep[6]) == 7;
     if (argc > 5) { kMost = static_cast<float>(std::atof(argv[5])); }

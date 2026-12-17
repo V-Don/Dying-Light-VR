@@ -14,8 +14,8 @@ Ask it: `python tools/worldlist/worldlist.py find barrel`, `why barrel_a`, `stat
 | status | rows | placed rows | placed copies | meaning |
 |---|---:|---:|---:|---|
 | PROP | 1053 | 487 | 62066 | the game itself makes it a physics object |
-| OURS | 188 | 188 | 55497 | our clutter list makes it one |
-| SWAPPABLE | 1846 | 1846 | 275191 | static today; the swap should work |
+| OURS | 189 | 189 | 55736 | our clutter list makes it one |
+| SWAPPABLE | 1845 | 1845 | 274952 | static today; the swap should work |
 | NEEDS-WORK | 3527 | 1636 | 207590 | could be a prop, but something is missing (the row says what) |
 | ITEM | 814 | 171 | 3025 | an inventory item; loose only when dropped |
 | PROTECTED | 2116 | 1597 | 76554 | must not be loosened: game logic, people, climbing, traps, containers |
@@ -68,7 +68,7 @@ The `_hl` highlight copy of a skin (4571 of them) is no row of its own. The unus
 | weight known | 2805 of 4157 |
 | weight measured (no ~) | 131 of 4157 |
 | surface known from a map | 3917 of 4157 |
-| SWAPPABLE rows with a weight | 1808 of 1846 |
+| SWAPPABLE rows with a weight | 1807 of 1845 |
 
 ## Top gaps: the most placed SWAPPABLE rows without a weight
 
@@ -119,7 +119,7 @@ From `tools/propphys`, listed as corrections and not changed here: the weight th
 
 ## Our own clutter list: the copies that would misbehave
 
-169 of the 188 rows have at least one such copy. `tools/worldlist/ours_risk.tsv` gives every one with its map and position: 230 spiked, 11585 pressed into something fixed and solid, 1997 with a fixed thing on it (a copy is listed once, by its worst risk).
+170 of the 189 rows have at least one such copy. `tools/worldlist/ours_risk.tsv` gives every one with its map and position: 230 spiked, 11688 pressed into something fixed and solid, 1999 with a fixed thing on it (a copy is listed once, by its worst risk).
 A box is not a shape, so `pressed` is an upper bound; `spiked` is exact about where the spike stands.
 
 ### Spiked

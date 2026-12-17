@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 import gen_container as GC           # noqa: E402
 import gen_propphys as P             # noqa: E402
 import gen_shapes as H               # noqa: E402
+import shape_spec as SP               # noqa: E402
 import mesh_geom as MG               # noqa: E402
 import worldlist as W                # noqa: E402
 
@@ -169,7 +170,8 @@ def table():
         r = dict(r, mesh=m, placed=str(placed), whose="+".join(sorted(whose)), what=what, kg=kg, plain=kind(pre))
         if key is not None: r["same_as"] = first.setdefault(key, m); r["same_as"] = "" if r["same_as"] == m else r["same_as"]
         n = H.boxes_of(m)
-        r["shape"] = "done" if n else "?" if "gap_mm" not in r else "plain" if int(r["gap_mm"]) <= GAP and not r["open_l"] and not r["hole_mm"] else "todo"
+        if m in SP.PLAIN or r.get("same_as") in SP.PLAIN: r["note"] = SP.PLAIN.get(m) or SP.PLAIN[r["same_as"]]; n = 0
+        r["shape"] = "done" if n else "plain" if r.get("note") in SP.PLAIN.values() else "?" if "gap_mm" not in r else "plain" if int(r["gap_mm"]) <= GAP and not r["open_l"] and not r["hole_mm"] else "todo"
         r["boxes"] = str(n or "")
         rows.append(r)
     return rows

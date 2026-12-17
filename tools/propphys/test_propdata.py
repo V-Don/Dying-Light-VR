@@ -309,6 +309,26 @@ class Fitted(unittest.TestCase):
         w = [float(x) for x in re.findall(r'\{ "[^"]+", ([0-9.]+)f', t)]
         self.assertEqual(w, sorted(w)); self.assertGreater(len(w), 20)
 
+    def test_no_mesh_has_more_boxes_than_the_mod_takes(self):
+        import gen_shapes as H
+        t = open(os.path.join(HERE, "..", "..", "src", "ovr2xr", "propopen_logic.h"), encoding="utf-8").read()
+        self.assertIn("kMaxBoxes = %d;" % H.CODE, t)
+        for m, B in H.fitted().items(): self.assertLessEqual(len(B), H.CODE, m)
+
+    def test_rest(self):
+        import gen_shapes as H
+        up = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)]
+        legs = [((x, 0.2, z), up, [0.02, 0.2, 0.02]) for x in (-0.3, 0.3) for z in (-0.3, 0.3)]
+        y, lean = H.rest(H.corners(legs), (0.0, 0.0)); self.assertAlmostEqual(y, 0.0, 4); self.assertLess(lean, 0.01)
+        legs[0] = ((-0.3, 0.21, -0.3), up, [0.02, 0.19, 0.02])                       # one leg 2 cm short: it leans
+        self.assertGreater(H.rest(H.corners(legs), (-0.05, -0.05))[1], 1.0)
+
+    def test_bars_are_closed_at_their_ends(self):
+        import gen_shapes as H
+        V = [(x, y, z) for x in (0.0, 1.0) for y, z in ((0.0, 0.0), (0.1, 0.0), (0.1, 0.1), (0.0, 0.1))]
+        T = [t for k in range(4) for a, b in [(k, (k + 1) % 4)] for t in ((a, b, b + 4), (a, b + 4, a + 4))]
+        v, t = H.capped(V, T); self.assertEqual((len(v), len(t)), (10, 16)); self.assertEqual(len(H.capped(v, t)[1]), 16)
+
     def test_hole_finder(self):
         import gen_shapelist as L
         n = 21; ring = [int(6 <= ((x - 10) ** 2 + (y - 10) ** 2) ** 0.5 <= 9) for y in range(n) for x in range(n)]

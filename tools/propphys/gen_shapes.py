@@ -18,6 +18,7 @@ import mesh_geom as MG               # noqa: E402
 
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "src", "ovr2xr", "shape_props.inc"))
 FIT = 0.02
+CODE = 40                            # popen::kMaxBoxes: a mesh with more keeps the plain shape
 STEP = 0.008                         # m: the drawn surface is sampled this densely
 THIN = 0.014                         # m: a thing falling at 1 m/s goes 20 mm a physics step, a thinner wall lets it through
 GRIP = 0.075                         # m: a hand closes round a bar up to this thick
@@ -222,19 +223,54 @@ def pot(S, o):
                 boxes.append((c, [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)], [hx * min(1.0, 1.04 * math.cos(t)), h, hz * min(1.0, 1.04 * math.sin(t))]))
     return boxes
 
+def bent(S, n, N=24):
+    """the points of a slightly bent bar or plank in n stretches, cut across its length where each is as straight as can be"""
+    u = principal(S)[0]; d = [dot(p, u) for p, _ in S]; lo, far = min(d), max(d) - min(d) + 1e-6
+    B = [[] for _ in range(N)]
+    for q, x in zip(S, d): B[int((x - lo) / far * N)].append(q)
+    def cost(a, b):
+        P = [q for s in B[a:b] for q in s][::7]
+        if len(P) < 8: return 9.0
+        h = bounds([p for p, _ in P], principal(P))[2]; return h[1] * h[2] * (h[1] + h[2])
+    C = {(a, b): cost(a, b) for a in range(N) for b in range(a + 2, N + 1)}; best = [{0: (0.0, 0)}]
+    for _ in range(n): best.append({b: min((best[-1][a][0] + C[a, b], a) for a in best[-1] if (a, b) in C) for b in range(2, N + 1) if any((a, b) in C for a in best[-1])})
+    cut = [N]
+    for k in range(n, 0, -1): cut.append(best[k][cut[-1]][1])
+    cut = cut[::-1]
+    return [[q for s in B[a:b] for q in s] for a, b in zip(cut, cut[1:])]
+
+def drum(S, o):
+    """a closed round thing in o["steps"] steps, cut where they follow its outline best, each n plates crossed"""
+    (x0, z0), n, m = o.get("at", (0.0, 0.0)), o["n"], o["steps"]
+    lo, hi = min(p[1] for p, _ in S), max(p[1] for p, _ in S); N = 60; R = [0.0] * N
+    for p, _ in S:
+        k = min(N - 1, int((p[1] - lo) / (hi - lo) * N)); R[k] = max(R[k], math.hypot(p[0] - x0, p[2] - z0))
+    for k in range(1, N): R[k] = R[k] or R[k - 1]
+    least = max(1, math.ceil(THIN / ((hi - lo) / N)))             # a step is never thinner than a box may be
+    cost = [[(max(R[a:b]) - min(R[a:b])) ** 4 if b > a else 0.0 for b in range(N + 1)] for a in range(N)]
+    best = [{0: (0.0, 0)}]
+    for _ in range(m): best.append({b: min((best[-1][a][0] + cost[a][b], a) for a in best[-1] if a + least <= b) for b in range(1, N + 1) if any(a + least <= b for a in best[-1])})
+    cut = [N]
+    for k in range(m, 0, -1): cut.append(best[k][cut[-1]][1])
+    out, cut = [], cut[::-1]
+    for a, b in zip(cut, cut[1:]):
+        y0, y1, r = lo + (hi - lo) * a / N, lo + (hi - lo) * b / N, (max(R[a:b]) + min(R[a:b])) / 2
+        out += [(c, ax, [max(x, THIN / 2) for x in h]) for c, ax, h in plate((x0, (y0 + y1) / 2, z0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), r * (1 + math.cos(math.pi / (2 * n))) / 2, (y1 - y0) / 2, n)]
+    return out
+
 def local(box, p): return [dot(add(p, box[0], -1), u) for u in box[1]]
 def outside(box, p):
     """how far a point lies out of a box (0 = in it)"""
     return math.sqrt(sum(max(0.0, abs(x) - h) ** 2 for x, h in zip(local(box, p), box[2])))
 
 class Cloud:
-    """the nearest sampled point of the drawn surface, within 5 cm"""
+    """the nearest sampled point of the drawn surface, within 12 cm"""
     def __init__(self, S, c=0.02):
         self.c, self.g = c, {}
         for p, _ in S: self.g.setdefault(tuple(int(math.floor(x / c)) for x in p), []).append(p)
     def far(self, p):
-        k, best = tuple(int(math.floor(x / self.c)) for x in p), 0.05
-        for d in range(3):
+        k, best = tuple(int(math.floor(x / self.c)) for x in p), 0.12
+        for d in range(7):
             if best <= (d - 1) * self.c: break
             for i in range(-d, d + 1):
                 for j in range(-d, d + 1):
@@ -280,6 +316,18 @@ def shapes(V, T, spec):
         if not S: raise ValueError("%s: nothing is drawn there" % what)
         if kind == "pot":
             out += [(what if k < (len(o["ys"]) - 1) * o["n"] else "floor", tidy(b)) for k, b in enumerate(pot(S, o))]
+            continue
+        if kind == "drum":
+            out += [(what, tidy(b)) for b in drum(S, o)]
+            continue
+        if kind == "bent":                           # a bent bar or plank in n straight stretches
+            out += [(what, tidy(tight(s))) for s in bent(S, o["n"])]
+            continue
+        if kind == "tube":                           # n staves round the z axis: at (x, y), r = (inner, outer), z = (from, to)
+            (x0, y0), n, (r0, r1), (z0, z1) = o["at"], o["n"], o["r"], o["z"]
+            for j in range(n):
+                t = 2 * math.pi * j / n; a = (math.cos(t), math.sin(t), 0.0); c = add((x0, y0, (z0 + z1) / 2), a, (r0 + r1) / 2)
+                out.append((what, tidy((c, [a, (-a[1], a[0], 0.0), (0.0, 0.0, 1.0)], [(r1 - r0) / 2, r1 * math.tan(math.pi / n), (z1 - z0) / 2]))))
             continue
         boxes, hole = fit(kind, S, o, {tuple(round(x, 4) for x in p) for k in pieces for p in solid[k][0]})
         if hole: holes.append((what,) + hole)
@@ -443,11 +491,103 @@ def boxes_of(mesh):
     """how many boxes shape_props.inc has for a mesh"""
     return open(OUT, encoding="utf-8").read().split("kShapeRings")[0].count('{ "%s", {' % mesh) if os.path.isfile(OUT) else 0
 
+def asked(V, T, o):
+    """the part of a mesh that its boxes must fit: without what shape_spec.py skips, and with "caps" the open ends of its bars closed"""
+    v, t = [], []
+    for k, (pv, pt) in enumerate(MG.pieces(V, T)):
+        if k in o.get("skip", ()): continue
+        if o.get("caps"): pv, pt = capped(pv, pt)
+        t += [tuple(i + len(v) for i in x) for x in pt]; v += pv
+    return v, t
+def capped(V, T):
+    """a piece with each open end closed by a fan of triangles"""
+    at, V, T = {}, list(V), list(T); same = [at.setdefault(tuple(round(x, 4) for x in p), i) for i, p in enumerate(V)]; n, go = {}, {}
+    for t in T:
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            e = tuple(sorted((same[a], same[b]))); n[e] = n.get(e, 0) + 1
+    for (a, b), k in sorted(n.items()):
+        if k == 1 and a != b: go.setdefault(a, []).append(b); go.setdefault(b, []).append(a)
+    left = set(go)
+    while left:
+        q = [min(left)]; left.discard(q[0])
+        for a in q:
+            for b in go[a]:
+                if b in left: left.discard(b); q.append(b)
+        m = len(V); V.append(tuple(sum(V[i][a] for i in q) / len(q) for a in range(3)))
+        T += [(a, b, m) for a in sorted(q) for b in go[a] if a < b]
+    return V, T
+
+def under(box): return box[0][1] - sum(abs(u[1]) * x for u, x in zip(box[1], box[2]))
+def feet(boxes, S):
+    """[(box number, its lowest corner, the lowest drawn point in it)] of the boxes that the thing stands on"""
+    low = min(p[1] for p, _ in S); out = []
+    for i, b in enumerate(boxes):
+        y = under(b)
+        if abs(y - low) > 0.025: continue
+        k = max(range(3), key=lambda a: abs(b[1][a][1]))
+        P = [p[1] for p, _ in S if p[1] < y + 0.06 and all(abs(x) < h + 0.004 for a, (x, h) in enumerate(zip(local(b, p), b[2])) if a != k)]
+        if P and min(P) < low + 0.025: out.append((i, y, min(P)))
+    return out
+def rest(points, at, reach=0.04):
+    """(height of the floor under `at` = (x, z), its tilt in degrees) when a body with these corners is put down: the plane on three of them that all others
+    are above, with `at` between the three"""
+    low = min(p[1] for p in points); P = sorted({tuple(round(x, 4) for x in p) for p in points if p[1] < low + reach}); best = (low, 90.0)
+    P = [p for p in P if not any(q[1] <= p[1] and math.hypot(p[0] - q[0], p[2] - q[2]) < 0.004 and q != p for q in P)]
+    for i in range(len(P)):
+        for j in range(i):
+            for k in range(j):
+                a, b, c = P[i], P[j], P[k]; n = cross(add(b, a, -1), add(c, a, -1))
+                if abs(n[1]) < 1e-7: continue
+                s = [(q[0] - p[0]) * (at[1] - p[2]) - (q[2] - p[2]) * (at[0] - p[0]) for p, q in ((a, b), (b, c), (c, a))]
+                if min(s) < 0 < max(s): continue
+                h = lambda x, z: a[1] - (n[0] * (x - a[0]) + n[2] * (z - a[2])) / n[1]
+                y = h(*at)
+                if y >= best[0] + 1e-6 or best[1] == 90.0:
+                    if all(p[1] > h(p[0], p[2]) - 0.0004 for p in P): best = (y, math.degrees(math.atan(math.hypot(n[0], n[2]) / abs(n[1]))))
+    return best
+def corners(boxes): return [tuple(c[a] + sum(s[k] * h[k] * ax[k][a] for k in range(3)) for a in range(3)) for c, ax, h in boxes for s in ((i, j, l) for i in (-1, 1) for j in (-1, 1) for l in (-1, 1))]
+
+def stand(boxes, S, dark, tol):
+    """the same boxes, each foot as low as it is drawn, or as near to that as the fit allows: else a chair rocks, and a cart's wheels scrape"""
+    boxes = list(boxes); C = Cloud(S)
+    def worst(i, b):
+        B = boxes[:i] + [b] + boxes[i + 1:]; r = math.sqrt(dot(b[2], b[2])) + 0.08
+        a = max([min(outside(x, p) for x in B) for p, _ in S[::3] if math.dist(p, b[0]) < r] or [0.0])
+        return max([a] + [C.far(p) for p, _ in skin(B, 0.01, (i,)) if not dark(p)])
+    for i, y, at in feet(boxes, S):
+        if abs(y - at) < 0.0015: continue
+        c, ax, h = boxes[i]; k = max(range(3), key=lambda a: abs(ax[a][1])); most = max(worst(i, boxes[i]), tol)
+        for part in (1.0, 0.75, 0.5, 0.25):
+            d = part * (y - at); g = d / abs(ax[k][1])      # > 0: the box gets longer, down
+            if abs(ax[k][1]) < 0.7 or h[k] + g / 2 < THIN / 2: b = (add(c, (0.0, -d, 0.0)), ax, h)
+            else: b = (add(c, ax[k], -g / 2 * (1 if ax[k][1] > 0 else -1)), ax, [x + g / 2 if a == k else x for a, x in enumerate(h)])
+            if worst(i, b) <= most: boxes[i] = b; break
+    return boxes
+
+def flat(boxes, S, dark, tol):
+    """the same boxes for a thing that would lean: its biggest plate near the floor is laid level there, and nothing hangs below it. None = that fits nowhere"""
+    low = min(p[1] for p, _ in S); C = Cloud(S); best = None
+    for i, (c, ax, h) in enumerate(boxes):
+        k = max(range(3), key=lambda a: abs(ax[a][1]))
+        if abs(ax[k][1]) < 0.9 or under(boxes[i]) > low + 0.03: continue
+        a, b = [q for q in range(3) if q != k]; u = norm((ax[a][0], 0.0, ax[a][2])); up = (0.0, 1.0, 0.0)
+        top = max(c[1] + h[k], low + THIN); n = [None] * 3; n[k], n[a], n[b] = up, u, cross(u, up); z = list(h); z[k] = (top - low) / 2
+        B = []
+        for j, x in enumerate(boxes):
+            if j == i: x = tidy(((c[0], (top + low) / 2, c[2]), n, z))
+            elif under(x) < low + 0.0005: x = (add(x[0], (0.0, low + 0.0005 - under(x), 0.0)), x[1], x[2])
+            B.append(x)
+        e = max(max(min(outside(x, p) for x in B) for p, _ in S), max(C.far(p) for p, _ in skin(B) if not dark(p)))
+        t = rest(corners(B), middle(S))[1]
+        if e <= tol and t < 1.0 and (best is None or e < best[0]): best = (e, B)
+    return best and best[1]
+def middle(S): return tuple(sum(p[k] for p, _ in S) / len(S) for k in (0, 2))
+
 def closed(V, T):
     """f(point) = it lies in a hollow that nothing from outside reaches: a box's face in there is never touched"""
     used = {i for t in T for i in t}
     lo, hi = ([f(V[i][a] for i in used) for a in range(3)] for f in (min, max))
-    cell = max(0.006, max(h - l for l, h in zip(lo, hi)) / 90)
+    cell = max(0.006, min(0.015, max(h - l for l, h in zip(lo, hi)) / 90))
     n = [int((h - l) / cell) + 4 for l, h in zip(lo, hi)]; o = [(l + h - k * cell) / 2 for l, h, k in zip(lo, hi, n)]
     at = lambda p: [int((p[a] - o[a]) / cell) for a in range(3)]
     sx, sy = n[0], n[0] * n[1]; G = bytearray(sy * n[2])
@@ -474,10 +614,8 @@ def one(arg):
             got = [(w, x) for (w, _), x in zip(got, settle([x for _, x in got], S, holes))]
             a, b = measure([x for _, x in got], S, holes)
             holes = [(w, c, n_, min([r] + [gap(x, c, n_) for q, x in got if q == w]), h) for w, c, n_, r, h in holes]
-        return m, got, a, b, [(h, free_way(V, T, h, holes)) for h in holes], None
-    o = SP.SPEC.get(m, {}); v, t = [], []
-    for k, (pv, pt) in enumerate(MG.pieces(V, T)):
-        if k not in o.get("skip", ()): t += [tuple(i + len(v) for i in x) for x in pt]; v += pv
+        return m, got, a, b, [(h, free_way(V, T, h, holes)) for h in holes], None, (0.0, 0.0)
+    o = SP.SPEC.get(m, {}); v, t = asked(V, T, o)
     B = [x for _, x in fit_]; S = sample(v, t); C = Cloud(S); dark = closed(v, t)
     a = max(((min(outside(b, p) for b in B), p) for p, _ in S), key=lambda x: x[0])
     b = max(((C.far(p), p, k) for p, k in skin(B) if not dark(p)), key=lambda x: x[0])
@@ -485,7 +623,8 @@ def one(arg):
     if "open" in o: w = dict(o["open"], low=o["open"]["half"], round=False, edge=0.03)
     elif "body" in o: w = opening(V, T, o)
     if w: w["mouth"] = mouth(B, w); w["leaks"] = "body" in o and "seam" not in o and leaks(B, w)
-    return m, [("", x) for x in B], a, b, [], w
+    y, lean = rest(corners(B), middle(S))
+    return m, [("", x) for x in B], a, b, [], w, (y - min(p[1] for p, _ in S), lean)
 
 def twins(parts, meshes):
     """{mesh: the first one that is drawn with the very same points}"""
@@ -516,11 +655,13 @@ def main():
     fq = lambda v: ("%.4f" % (v + 0.0)).replace("-0.0000", "0.0000") + "f"
     rows, rings, opens, sums, bad = [], [], [], [], []
     for m in names:
-        _, got, a, b, holes, w = res[m]
+        _, got, a, b, holes, w, foot = res[m]
+        if abs(foot[0]) > 0.010 or foot[1] > 1.5 and "lies" not in SP.SPEC.get(m, {}): bad.append(m); print("%-30s does not stand: %.0f mm off the floor, %.1f degrees" % (m, 1000 * foot[0], foot[1]))
         if "-v" in sys.argv or max(a[0], b[0]) > FIT:
             print("%-30s %2d boxes | drawn out of them %.1f mm at (%.3f %.3f %.3f) | their surface off the drawn %.1f mm at (%.3f %.3f %.3f), box %d" % ((m, len(got), 1000 * a[0]) + a[1] + (1000 * b[0],) + b[1] + (b[2],)))
         if max(a[0], b[0]) > SP.SPEC.get(m, {}).get("tol", FIT): bad.append(m)
         if w and w["mouth"] < 0.8 * min(w["half"]): bad.append(m); print("%-30s its opening is %.3f wide, %.3f between the boxes" % (m, 2 * min(w["half"]), 2 * w["mouth"]))
+        if len(got) > CODE: bad.append(m); print("%-30s has %d boxes, the mod takes %d" % (m, len(got), CODE))
         if w and w["leaks"]: bad.append(m); print("%-30s a ball 3 cm wide falls through a seam" % m)
         for n in [m] + [k for k, v in same.items() if v == m]:
             sums.append((n, len(got), a[0], b[0]))

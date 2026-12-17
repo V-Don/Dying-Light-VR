@@ -3,6 +3,7 @@
 # in shape_spec.py has changed; gen_shapes.py then checks them against the mesh with code of its own and writes shape_props.inc.
 #
 #   python tools/propphys/fit_shapes.py [--game "<Dying Light folder>"] mesh ...      or --missing: all that shape_spec.py names and the table lacks
+#   --level = only cut the feet of all boxes in the table to the drawn ones
 #   --again = only tighten the boxes that the table has (after a change of how shapefit.cpp weighs things)
 # Builds shapefit.cpp with the Visual Studio build tools, in a temporary folder. Three ways to begin, the best result is kept:
 #   grown boxes; lines like gen_shapes.py's SHAPES; walls and a floor (an open container, with the numbers of shape_spec.py's line); one box for each drawn part.
@@ -34,7 +35,7 @@ def run(d, name, start=None, most=MOST, keep=None, tol=None):
     elif keep or tol: a.append("-")
     if keep or tol: a.append(keep or "-")
     if tol: a.append("%.4f" % (tol - 0.0015))
-    try: L = subprocess.run(a, capture_output=True, text=True, timeout=240).stdout.split("\n")
+    try: L = subprocess.run(a, capture_output=True, text=True, timeout=1500).stdout.split("\n")
     except subprocess.TimeoutExpired: return [], 9.0
     h = L[0].split(); out = []
     for l in L[1:]:
@@ -85,15 +86,24 @@ def arch(v, t):
     S = H.sample(v, t); u = H.principal(S)[0]; m = [H.dot(p, u) for p, _ in S]; a, b = min(m), max(m); w = 0.28 * (b - a)
     return [H.tight(s) for s in ([x for x, d in zip(S, m) if d < a + w], [x for x, d in zip(S, m) if a + w <= d <= b - w], [x for x, d in zip(S, m) if d > b - w]) if s]
 
+def level(g, v, t, o):
+    S = H.sample(v, t); return g[0], H.stand([H.tidy(b) for b in g[1]], S, H.closed(v, t), o.get("limit", 0.0195)), g[2]
+
 def job(a):
-    d, m, (V, T), o = a
+    """plus = lines (as gen_shapes.py's SHAPES) whose parts are done by them alone: wheels, so that the rest is fitted freely"""
+    d, m, (V, T), o = a; o = dict(o); plus, extra = o.pop("plus", None), o.pop("extra", None)
+    if extra and not o.get("again"):
+        W = [H.tidy((c, ax, [max(x, H.THIN / 2) for x in h])) for c, ax, h in (x for _, x in H.shapes(V, T, extra)[0])]; r = job((d, m, (V, T), o))
+        return r[0], (r[1][0], r[1][1] + W, r[1][2]) if r[1] else None, r[2]
+    if plus and not o.get("again"):
+        done = {k for l in plus for k in l[2]}; W = [x for _, x in H.shapes(V, T, plus)[0]]
+        r = job((d, m, (V, T), dict(o, skip=sorted({*o.get("skip", []), *done, *o.get("hidden", [])}), most=o.get("most", MOST) - len(W))))
+        return r[0], (r[1][0], r[1][1] + W, r[1][2]) if r[1] else None, r[2]
     solid = MG.pieces(V, T); n = m.replace("#", "_"); skip = set(o.get("skip", []))
-    v, t = [], []
-    for k, (pv, pt) in enumerate(solid):
-        if k not in skip: t += [tuple(i + len(v) for i in x) for x in pt]; v += pv
+    v, t = H.asked(V, T, o)
     open(os.path.join(d, n + ".bin"), "wb").write(struct.pack("<2I", len(v), len(t)) + b"".join(struct.pack("<3f", *x) for x in v) + b"".join(struct.pack("<3I", *x) for x in t))
     parts, most = [p for k, p in enumerate(solid) if k not in skip], o.get("most", MOST)
-    ok = o.get("tol", 0.02) - 0.0006
+    ok = o.get("tol", 0.02) - 0.0006; o = dict(o); o["limit"] = ok; o["tol"] = o.get("fine", o.get("tol"))
     shut, keep = lambda g: 0, None
     if "body" in o:                  # a thing that small can be solid and still be near what is drawn: its opening must stay open
         w = H.opening(V, T, o)
@@ -103,24 +113,43 @@ def job(a):
     # the fewest boxes that fit; a millimetre counts a little, and grown walls can leave slits: two boxes dearer than built ones
     score = lambda g: (g[2] > ok) * (100 + 1e4 * g[2]) + shut(g) + len(g[1]) + 5 * max(0, len(g[1]) - most) + 300 * max(0.0, g[2] - 0.6 * ok) + (2 if g[0] == "grown" and "body" in o else 0)
     if o.get("again"):
-        g = ("again",) + run(d, n, o["again"], len(o["again"]), keep, o.get("tol"))
-        return m, g if g[1] and shut(g) < 60 else None, ["%d/%.1f%s" % (len(g[1]), 1000 * g[2], "/shut" if shut(g) else "")]
+        g = ("again",) + run(d, n, o["again"], min(len(o["again"]), max(most, 12) if len(o["again"]) > H.CODE else 99), keep, o.get("tol"))
+        return m, level(g, v, t, o) if g[1] and shut(g) < 60 else None, ["%d/%.1f%s" % (len(g[1]), 1000 * g[2], "/shut" if shut(g) else "")]
     got, good = [], lambda: any(g[1] and score(g) <= most + 4 for g in got)
     if "body" in o and not o.get("lines"):
         for s in sorted(walls(V, T, o), key=len):
             if len(s) > 45 or good(): break
             got.append(("walls",) + run(d, n, s, most, keep, o.get("tol")))
+    if o.get("lines"):
+        L, s = [x for _, x in H.shapes(V, T, o["lines"])[0]], H.sample(v, t)
+        a, b = H.measure(L, s); dark, C = H.closed(v, t), H.Cloud(s)
+        got.append(("start", L, max(a[0], max(C.far(p) for p, _ in H.skin(L) if not dark(p)))))
     if o.get("lines"): got.append(("lines",) + run(d, n, [x for _, x in H.shapes(V, T, o["lines"])[0]], most, keep, o.get("tol")))
     if not good() and o.get("parts", 2 <= len(parts) <= 60): got.append(("parts",) + run(d, n, [H.tidy(H.tight(H.sample(*p, 0.02))) for p in parts], most, keep, o.get("tol")))
     if not good() and o.get("grown", True): got.append(("grown",) + run(d, n, None, most, keep, o.get("tol")))
     got = [g for g in got if g[1]]
-    return m, min(got, key=score) if got else None, ["%s %d/%.1f%s" % (w, len(b), 1000 * e, "/shut" if shut((w, b, e)) else "") for w, b, e in got]
+    if not got: return m, None, []
+    g = min(got, key=score)
+    return m, level(g, v, t, o), ["%s %d/%.1f%s" % (w, len(b), 1000 * e, "/shut" if shut((w, b, e)) else "") for w, b, e in got]
+
+def lower(a):
+    m, (V, T), o, B = a; v, t = H.asked(V, T, o)
+    S, dark, tol = H.sample(v, t), H.closed(v, t), o.get("tol", 0.02) - 0.0005
+    B = H.stand(B, S, dark, tol); y, lean = H.rest(H.corners(B), H.middle(S))
+    if "lies" not in o and (lean > 1.0 or abs(y - min(p[1] for p, _ in S)) > 0.005): B = H.flat(B, S, dark, tol) or B
+    return m, B
 
 def main():
     game = sys.argv[sys.argv.index("--game") + 1] if "--game" in sys.argv else "D:/Steam/steamapps/common/Dying Light"
     have = H.fitted()
     want = [m for m in SP.SPEC if m not in have] if "--missing" in sys.argv else [a for a in sys.argv[1:] if not a.startswith("--") and a != game]
     parts = MG.read_parts(game, set(want))
+    if "--level" in sys.argv:
+        parts = MG.read_parts(game, set(have))
+        with multiprocessing.Pool(max(1, (os.cpu_count() or 2) - 1)) as pool:
+            for m, B in pool.imap_unordered(lower, [(m, MG.drawn_or_hull(parts[m])[:2], SP.SPEC[m], [b for _, b in have[m]]) for m in have]): have[m] = [(w, b) for (w, _), b in zip(have[m], B)]
+        H.save_fitted(have)
+        return 0
     with tempfile.TemporaryDirectory() as d:
         build(d)
         J = [(d, m, MG.drawn_or_hull(parts[m]), dict(SP.SPEC.get(m, {}), again=[x for _, x in have[m]] if "--again" in sys.argv else None)) for m in want]
