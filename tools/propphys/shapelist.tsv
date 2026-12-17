@@ -2,57 +2,57 @@
 mesh	placed	whose	what	kg	size	plain	gap_mm	air	open_l	hole_mm	hole_axis	shape	boxes	same_as	note
 tire_a	4586	ours	passenger car tyre, no rim	10	0.20 x 0.71 x 0.71	box	183	66%		328	x	done	12		
 newspaper_b	4310	game	~ newspaper / papers	~0.3	0.33 x 0.02 x 0.21	box	13	21%				plain			
-carton_box_h	3373	ours	~ several cardboard boxes in one mesh	~20.1	0.68 x 1.18 x 1.30	box	110	9%				todo			
+carton_box_h	3373	ours	~ several cardboard boxes in one mesh	~20.1	0.68 x 1.18 x 1.30	box	110	9%				done	14		
 newspaper_a	3214	game	~ newspaper / papers	~0.3	0.35 x 0.06 x 0.24	box	24	19%				plain			
 intr_office_wall_aa	3041	game	~ half-height office partition panel	~19.6	0.08 x 1.23 x 0.84	box	26	98%				plain			
-carton_box_g	2799	ours	~ several cardboard boxes in one mesh	~8.44	0.60 x 0.59 x 1.25	box	41	2%				todo			
+carton_box_g	2799	ours	~ several cardboard boxes in one mesh	~8.44	0.60 x 0.59 x 1.25	box	41	2%				done	9		
 wooden_box_a	2549	ours	~ wooden crate, empty	~7.77	0.91 x 0.31 x 0.46	box	14	0%				plain			
 files_a	2521	game	~ book	~0.5	0.22 x 0.07 x 0.31	box	16	8%				plain			
 carton_box_f	2476	ours	~ big cardboard box with light contents	~4.22	0.60 x 0.58 x 0.60	box	29	1%				plain			
 barrel_a	2388	game+ours	55 gal steel drum, empty (open or rusty)	20	0.89 x 1.29 x 0.89	cylinder	21	1%				plain			
 box_plastic	2375	ours	~ plastic tote / crate, empty	~1.15	0.51 x 0.17 x 0.34	box	149	81%	23.1			done	5		
 bucket_b	1868	game+ours	~ galvanised / rusty metal bucket, empty	~2	0.39 x 0.40 x 0.37	cylinder	171	85%	23.0			done	11		
-carton_box_i	1846	ours	~ several cardboard boxes in one mesh	~35.3	1.26 x 1.17 x 1.25	box	89	5%				todo			
-carton_box_a	1708	game	~ cardboard box with light contents	~1.65	0.34 x 0.34 x 0.35	box	34	5%				todo			
+carton_box_i	1846	ours	~ several cardboard boxes in one mesh	~35.3	1.26 x 1.17 x 1.25	box	89	5%				done	8		
+carton_box_a	1708	game	~ cardboard box with light contents	~1.65	0.34 x 0.34 x 0.35	box	34	5%				done	7		
 carton_box_d	1707	ours	~ cardboard box with light contents	~1.16	0.34 x 0.16 x 0.53	box	29	10%				plain			
-files_e	1686	game	~ book	~0.5	0.35 x 0.11 x 0.65	box	132	56%				todo			
+files_e	1686	game	~ book	~0.5	0.35 x 0.11 x 0.65	box	132	56%				done	3		
 intr_office_wall_ab	1635	game	~ half-height office partition panel	~8.22	0.07 x 0.60 x 0.83	box	12	0%				plain			
-barrel_a_medi	1630	ours	~ wooden barrel, empty, standing	~22	0.85 x 1.15 x 0.85	box	244	27%				todo			
-files_b	1603	game	~ book	~0.5	0.52 x 0.04 x 0.31	box	41	47%				todo			
+barrel_a_medi	1630	ours	~ wooden barrel, empty, standing	~22	0.85 x 1.15 x 0.85	box	244	27%				done	25		
+files_b	1603	game	~ book	~0.5	0.52 x 0.04 x 0.31	box	41	47%				done	2		
 bucket_a	1588	ours	~ 5 gal plastic bucket, empty	~1.21	0.39 x 0.36 x 0.37	cylinder	160	84%	26.2			done	11		
-school_chair_a	1546	ours	~ wooden dining / school chair	~6	0.46 x 0.84 x 0.63	box	412	96%		196	z	todo			
+school_chair_a	1546	ours	~ wooden dining / school chair	~6	0.46 x 0.84 x 0.63	box	412	96%		196	z	done	10		
 cd_box_a	1428	ours	~ DVD case	~0.1	0.15 x 0.01 x 0.13	box	2	0%				plain			
 carton_box_c	1355	ours	~ small cardboard box with light contents	~0.541	0.17 x 0.21 x 0.38	box	10	0%				plain			
-school_table_a	1331	ours	~ school table: steel frame, board top	~15	0.68 x 0.74 x 1.34	box	709	95%				todo			
-dlc_fence_old_b	1309	game	~ long wooden fence section (6 m)	~36	6.14 x 1.71 x 0.22	box	759	71%		480	z	todo			measured on its collision shape
+school_table_a	1331	ours	~ school table: steel frame, board top	~15	0.68 x 0.74 x 1.34	box	709	95%				done	5		
+dlc_fence_old_b	1309	game	~ long wooden fence section (6 m)	~36	6.14 x 1.71 x 0.22	box	759	71%		480	z	done	14		measured on its collision shape
 crate_b	1271	game	~ wooden crate, empty	~7.91	1.06 x 0.19 x 0.67	box	169	75%	45.4	116	y	done	7		
 slums_chair_a	1255	ours	~ wooden dining / school chair	~6	0.54 x 1.03 x 0.44	box	520	91%		273	x	done	11		
 wooden_box_b	1225	ours	~ small wooden box, empty	~3.24	0.32 x 0.25 x 0.40	box	12	5%				plain			
-crate_destr_a	1195	game	~ wooden crate (the game's breakable one)	~62.5	0.86 x 1.22 x 0.96	box	79	75%				todo			
-ot_barrier_c	1170	game	~ wooden barricade / sawhorse	~15	2.60 x 0.85 x 0.20	box	108	56%		122	z	todo			
-ot_pillar_office	1169	game	~ breakable pillar / office wall	~300	0.83 x 3.23 x 0.83	box	389	98%	301.5	353	y	todo			
+crate_destr_a	1195	game	~ wooden crate (the game's breakable one)	~62.5	0.86 x 1.22 x 0.96	box	79	75%				done	13		
+ot_barrier_c	1170	game	~ wooden barricade / sawhorse	~15	2.60 x 0.85 x 0.20	box	108	56%		122	z	done	22		
+ot_pillar_office	1169	game	~ breakable pillar / office wall	~300	0.83 x 3.23 x 0.83	box	389	98%	301.5	353	y	done	9		
 box_plastic_closed	1107	ours	~ plastic tote / crate, empty	~1.24	0.51 x 0.18 x 0.34	box	23	3%				plain			
-ot_office_table_cover_b	1047	ours	~ sheet-steel side / front panel of an office desk	~8	0.62 x 1.20 x 0.27	box	245	83%				todo			
-chair_rattan_a	998	ours	~ rattan chair	~5	0.54 x 1.04 x 0.51	box	475	78%				todo			
-fuel_can	964	game	20 L steel jerry can, full of petrol	19	0.18 x 0.63 x 0.48	box	125	13%				todo			
-bottle_e	951	game	~ glass bottle, empty	~0.45	0.08 x 0.30 x 0.08	box	42	33%				todo			
-water_dispenser_bottle_a	945	game	~ water cooler with a full 5 gal jug on top	~34	0.31 x 0.53 x 0.31	cylinder	126	23%				todo			
-water_bottle_a	892	game	~ plastic (PET) bottle, empty	~0.04	0.11 x 0.39 x 0.11	cylinder	40	17%				todo			
+ot_office_table_cover_b	1047	ours	~ sheet-steel side / front panel of an office desk	~8	0.62 x 1.20 x 0.27	box	245	83%				done	3		
+chair_rattan_a	998	ours	~ rattan chair	~5	0.54 x 1.04 x 0.51	box	475	78%				done	13		
+fuel_can	964	game	20 L steel jerry can, full of petrol	19	0.18 x 0.63 x 0.48	box	125	13%				done	14		
+bottle_e	951	game	~ glass bottle, empty	~0.45	0.08 x 0.30 x 0.08	box	42	33%				done	12		
+water_dispenser_bottle_a	945	game	~ water cooler with a full 5 gal jug on top	~34	0.31 x 0.53 x 0.31	cylinder	126	23%				done	16		
+water_bottle_a	892	game	~ plastic (PET) bottle, empty	~0.04	0.11 x 0.39 x 0.11	cylinder	40	17%				done	12		
 ot_office_table_c	852	ours	~ loose desk top (chipboard)	~10	0.82 x 0.04 x 0.83	box	6	0%				plain			
-barrel_b	843	game+ours	55 gal plastic (HDPE) drum, empty	10.5	0.85 x 1.21 x 0.86	cylinder	93	5%				todo			
+barrel_b	843	game+ours	55 gal plastic (HDPE) drum, empty	10.5	0.85 x 1.21 x 0.86	cylinder	93	5%				plain			a drum rolls, boxes do not: the game's own cylinder stays
 newspaper_c	828	game	~ newspaper / papers	~0.3	0.35 x 0.06 x 0.24	box	24	19%				plain		newspaper_a	
-crate_a	809	game	~ wooden crate, empty	~16.8	1.21 x 0.36 x 0.64	box	74	73%		133	y	todo			
-garbage_can_top_a	807	ours	~ plastic bin lid	~1.5	0.60 x 0.08 x 0.73	box	118	47%				todo			
-books_a	766	game	~ a stack of books	~5	0.43 x 0.09 x 0.25	box	127	66%				todo			
-bottle_b	756	game	~ glass bottle, empty	~0.45	0.08 x 0.35 x 0.08	box	44	37%				todo			
-concrete_tube	710	game	~ concrete pipe section	~900	1.74 x 1.74 x 1.27	box	735	73%		1384	z	todo			
-files_d	682	game	~ book	~0.5	0.26 x 0.29 x 0.68	box	77	16%				todo			
-plastic_bottle_a	649	game	~ plastic (PET) bottle, empty	~0.04	0.11 x 0.39 x 0.11	box	62	30%				todo		water_bottle_a	
-books_b	619	game	~ a stack of books	~5	0.49 x 0.17 x 0.23	box	164	69%				todo			
-hotel_chair	617	ours	~ wooden dining / school chair	~6	0.54 x 1.03 x 0.44	box	514	89%		273	x	todo			
-dlc_wl_traffic_cone_a	596	game	28 in traffic cone	8	0.48 x 0.87 x 0.48	box	304	76%				todo			
-magazine_stacks_a	593	game	~ newspaper / papers	~0.3	0.36 x 0.08 x 0.44	box	81	33%				todo			
-fence_old_a	542	game	~ long wooden fence section (6 m)	~90.8	6.48 x 2.11 x 0.72	box	931	88%		507	z	todo			
+crate_a	809	game	~ wooden crate, empty	~16.8	1.21 x 0.36 x 0.64	box	74	73%		133	y	done	20		
+garbage_can_top_a	807	ours	~ plastic bin lid	~1.5	0.60 x 0.08 x 0.73	box	118	47%				done	5		
+books_a	766	game	~ a stack of books	~5	0.43 x 0.09 x 0.25	box	127	66%				done	6		
+bottle_b	756	game	~ glass bottle, empty	~0.45	0.08 x 0.35 x 0.08	box	44	37%				done	12		
+concrete_tube	710	game	~ concrete pipe section	~900	1.74 x 1.74 x 1.27	box	735	73%		1384	z	done	12		
+files_d	682	game	~ book	~0.5	0.26 x 0.29 x 0.68	box	77	16%				done	11		
+plastic_bottle_a	649	game	~ plastic (PET) bottle, empty	~0.04	0.11 x 0.39 x 0.11	box	62	30%				done	12	water_bottle_a	
+books_b	619	game	~ a stack of books	~5	0.49 x 0.17 x 0.23	box	164	69%				done	7		
+hotel_chair	617	ours	~ wooden dining / school chair	~6	0.54 x 1.03 x 0.44	box	514	89%		273	x	done	11		
+dlc_wl_traffic_cone_a	596	game	28 in traffic cone	8	0.48 x 0.87 x 0.48	box	304	76%				done	12		
+magazine_stacks_a	593	game	~ newspaper / papers	~0.3	0.36 x 0.08 x 0.44	box	81	33%				done	6		
+fence_old_a	542	game	~ long wooden fence section (6 m)	~90.8	6.48 x 2.11 x 0.72	box	931	88%		507	z	done	26		
 pottery_b	530	game	~ clay pot / vase	~3	0.24 x 0.55 x 0.23	box	123	57%	1.7			done	24		
 books_c	528	game	~ a stack of books	~5	0.33 x 0.19 x 0.21	box	130	69%				todo			
 wooden_box_c	521	ours	~ small wooden box, empty	~4.26	0.43 x 0.26 x 0.39	box	4	0%				plain			
@@ -81,7 +81,7 @@ box_rtv_b	382	ours	~ cardboard box with light contents	~3.98	0.82 x 0.21 x 0.58	
 window_wood_dest_a	379	game	~ boarded / wooden window (breakable)	~20	0.12 x 2.17 x 2.03	box	327	44%		169	x	todo			
 cup_cola_a	373	game	~ paper cup, empty	~0.015	0.08 x 0.12 x 0.08	cylinder	11	14%				plain			
 furniture_chair_aluminium_a	358	game+ours	~ aluminium patio chair	~3.5	0.66 x 1.08 x 0.81	box	644	95%		84	z	done	15		
-traffic_cone_a	347	game	28 in traffic cone	8	0.48 x 0.87 x 0.48	box	304	76%				todo		dlc_wl_traffic_cone_a	
+traffic_cone_a	347	game	28 in traffic cone	8	0.48 x 0.87 x 0.48	box	304	76%				done	12	dlc_wl_traffic_cone_a	
 basket_a	340	ours	~ wicker basket	~4.63	0.84 x 0.63 x 0.87	box	378	81%	195.3			done	18		
 crate_medi_b	339	ours	~ heavy plank crate, nailed shut, empty	~75.2	1.44 x 0.74 x 0.83	box	57	68%	28.4			todo			
 bottle_c	334	game	~ glass bottle, empty	~0.45	0.10 x 0.25 x 0.10	box	53	46%				todo			
@@ -95,7 +95,7 @@ museum_glass_floor#01	297	game	glass floor (museum)		3.30 x 3.30 x 0.23	box	1544
 dlc_wl_barrel_a	293	game	55 gal steel drum, empty (open or rusty)	20	0.89 x 1.29 x 0.89	cylinder	21	1%				plain		barrel_a	
 int_fan_b	286	game	~ pedestal / desk fan	~5	0.33 x 0.46 x 0.25	box	182	74%				todo			
 ot_office_table_corner	286	ours	~ loose desk top (chipboard)	~10	0.89 x 0.04 x 0.89	box	370	20%				todo			
-pottery_d	274	game	~ clay pot / vase	~3	0.57 x 0.20 x 0.57	box	188	80%	23.6			done	12		
+pottery_d	274	game	~ clay pot / vase	~3	0.57 x 0.20 x 0.57	box	188	80%	23.6			done	14		
 carafe_a	273	game	~ glass carafe / jug, empty	~0.6	0.08 x 0.25 x 0.08	box	40	26%				todo			
 box_plastic_top	268	ours	~ lid of a plastic tote	~0.45	0.51 x 0.01 x 0.34	box	19	0%				plain			
 files_f	266	game	~ book	~0.5	0.28 x 0.28 x 0.51	box	75	23%				todo			
@@ -108,6 +108,7 @@ stool_a	248	ours	~ stool	~3	0.36 x 0.46 x 0.34	box	163	87%		185	z	todo
 wl_traffic_sign_k	246	game	traffic sign (The Following)		0.95 x 0.95 x 0.02	box	5	0%				plain			
 ot_table_a	240	ours	~ wooden table	~25	0.74 x 0.74 x 0.68	box	303	86%				todo			
 cafe_table_a	239	ours	~ bistro table (cast base)	~15	0.96 x 0.74 x 0.96	box	470	94%				done	12		
+shoping_cart_b	239	ours	wire shopping trolley, 212 L, empty	26.6	0.71 x 1.07 x 1.33	box	381	93%	237.3	229	z	done	22		
 box_rtv_c	238	ours	~ cardboard box with light contents	~1.75	0.34 x 0.47 x 0.27	box	3	0%				plain			
 cardboard_g	230	ours	~ a flattened cardboard box or two	~0.7	1.44 x 0.15 x 1.18	box	454	83%				todo			
 toolbox_a	229	ours	~ plastic case with a power drill in it	~5	0.58 x 0.10 x 0.40	box	35	6%				todo			
@@ -193,7 +194,7 @@ dlc_bucket_a	73	game	~ wooden bucket / tub, empty	~5.99	0.54 x 0.49 x 0.45	box	1
 snack_box_b	73	game	snack box	~2	0.23 x 0.09 x 0.34	box	30	31%				plain			
 wl_traffic_sign_j	73	game	road sign on a 10 ft U-channel post	12	0.10 x 2.93 x 1.00	box	480	81%				todo			
 roof_cut_0303_ot_t_historic_barrier	69	game	~ breakable roof section	~120	3.30 x 0.85 x 3.30	box	3137	95%		52	z	todo			
-dlc_wl_barrel_b	67	game	55 gal plastic (HDPE) drum, empty	10.5	0.85 x 1.21 x 0.86	cylinder	93	5%				todo		barrel_b	
+dlc_wl_barrel_b	67	game	55 gal plastic (HDPE) drum, empty	10.5	0.85 x 1.21 x 0.86	cylinder	93	5%				plain		barrel_b	a drum rolls, boxes do not: the game's own cylinder stays
 table_colonial_anm	67	ours	~ wooden table	~25	1.08 x 0.74 x 1.73	box	582	78%				todo			
 intr_office_wall_aa#01	66	game	interior office wall aa		0.08 x 1.23 x 0.84	box	215	81%		405	x	todo			
 museum_wase_a	66	game	~ large museum vase	~8	0.44 x 0.24 x 0.43	box	135	84%	11.6			done	24		
@@ -205,7 +206,7 @@ dlc_wl_safety_barrel	62	game	55 gal plastic (HDPE) drum, empty	10.5	0.98 x 1.37 
 ot_office_table	62	ours	~ wooden table	~25	1.60 x 0.85 x 0.89	box	726	91%				todo			
 trash_chute	61	ours	~ small sheet-steel flap / chute door	~4	0.92 x 1.23 x 0.03	box	80	49%				todo			
 ot_office_table_cover_c	60	ours	~ sheet-steel side / front panel of an office desk	~8	0.27 x 1.20 x 0.63	box	248	83%				todo			
-barrel_aa	59	ours	~ wooden barrel, empty, standing	~22	0.85 x 1.15 x 0.85	box	244	27%				todo		barrel_a_medi	
+barrel_aa	59	ours	~ wooden barrel, empty, standing	~22	0.85 x 1.15 x 0.85	box	244	27%				done	25	barrel_a_medi	
 box_rtv_a	59	ours	~ big cardboard box with light contents	~5.14	1.24 x 0.82 x 0.25	box	6	0%				plain			
 furniture_chair_office_b	59	ours	~ office chair	~15	0.76 x 1.23 x 0.79	box	647	79%		212	x	todo			
 office_paper_roll_a	59	game	office paper roll		0.11 x 1.10 x 0.11	cylinder	48	3%				todo			
@@ -293,7 +294,7 @@ gas_cylinder_c	20	game	~ portable LPG gas cylinder (the game's carriable explosi
 stadium_trash_bin_a	20	ours	~ small steel litter bin	~10	0.45 x 0.58 x 0.45	box	180	50%	56.2			done	5		
 trash_compressor_a	20	ours	wheeled air compressor, 50 l tank	50	0.48 x 0.83 x 0.90	box	254	59%				todo			
 basket_b_medi	19	ours	~ wicker basket	~2.56	0.93 x 0.45 x 0.58	box	272	80%	94.4	90	z	done	17		
-fuel_can_ho	18	ours	20 L steel jerry can, full of petrol	19	0.18 x 0.63 x 0.48	box	125	13%				todo		fuel_can	
+fuel_can_ho	18	ours	20 L steel jerry can, full of petrol	19	0.18 x 0.63 x 0.48	box	125	13%				done	14	fuel_can	
 hangar_b_roof_b_glass_c	18	game	~ steel-framed roof glazing unit	~150	2.26 x 1.06 x 4.04	box	932	89%				todo			
 pistil_hotel_a	18	game	pistil hotel		0.30 x 1.09 x 0.30	box	182	90%				todo			
 radio_intr_wall_03_c_n_a	18	game	~ portable radio	~2	3.33 x 2.99 x 0.23	box	210	71%				todo			
