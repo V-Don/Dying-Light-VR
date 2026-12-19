@@ -5,7 +5,7 @@ Both hands are...hands. No more dominant left or right. You choose in game, natu
 
 You should be able to block human enemies attacks. Some attacks may get through your bock depending on how you hold the weapon, but will do less damage, and some may drain your stamina and do no damage.
 
-Additional holsters were developed with the intention for the game to be controller agnostic. I have been trying to place the UV lamp as a usable item on the collarbone holster ~ TBA, this will be easier in DL2 because it already has a handheld UV lamp. Here, we have to create a new one. 
+Additional holsters were developed with the intention for the game to be controller agnostic. The UV lamp now sits on the collarbone holster as a usable item. This will be easier in DL2 because it already has a handheld UV lamp. Here, we had to create a new one. 
 Current use in this update, on the Steam Frame controls - Grapple fires from the left bumper. Grab the UV lamp from your left collarbone and pull the trigger to light it. The trigger at your temple turns on the flashlight.
 
 **Needs testing on Quest and other controllers!** I have only tested this on the Steam Frame, which has extra bumpers and buttons. Controllers without bumpers fire the grapple from the left trigger instead, except when your hand is at the flashlight or the UV lamp. If you play on one of these, please let me know what works and what doesn't.
