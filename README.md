@@ -1,7 +1,10 @@
-The Physics Fork - NOT READY YET, nearly there.
+The Physics Fork - Test me please! Nearly there.
 My goal here was to provide realism with props, weapons, and bodies. But, I still wanted to keep the fast paced arcade style action. It's still a dangerous world. And because of all the additional interactions, there are so many more opportunities to have fun, or die.
 
 Both hands are...hands. No more dominant left or right. You choose in game, naturally. This means dual wielding...anything.
+
+You should be able to block human enemies attacks. Some attacks may get through your bock depending on how you hold the weapon, but will do less damage, and some may drain your stamina and do no damage.
+
 Additional holsters were developed with the intention for the game to be controller agnostic. I have been trying to place the UV lamp as a usable item on the collarbone holster ~ TBA, this will be easier in DL2 because it already has a handheld UV lamp. Here, we have to create a new one. 
 Current use in this update, on the steam frame controls - Grapple fires from the trigger, UV lamp comes on with the bumper when hand is held towards your head, like activating the flashlight.
 
