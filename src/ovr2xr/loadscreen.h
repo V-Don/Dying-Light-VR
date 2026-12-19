@@ -19,6 +19,12 @@
 #include "xrloader.h"
 
 namespace dlvr {
+// cutscene_screen (Jay 2026-12-18: "for cutscenes, if you can bring us back to a 2d screen instead of following the head camera exactly,
+// it would drastically reduce motion sickness"): while a cutscene owns the camera (CamHookCutsceneActive) the same void and room-fixed
+// screen as a loading screen show it; the game is told a still, level head (ovr2xr.cpp ovr_GetTrackingState) so it draws the cutscene's
+// own camera. Each eye keeps its own picture (the screen is 3D).
+extern bool CutsceneScreen;   // cutscene_screen - DEFAULT ON
+bool CutsceneScreenNow();     // any thread: the cutscene screen is up (cutscene_screen on and a cutscene owns the camera)
 namespace loadscreen {
 
 // Once, when the layer has its device and session (beside uipanel::Init) / at session teardown.

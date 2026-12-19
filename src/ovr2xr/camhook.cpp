@@ -9124,6 +9124,33 @@ void Stage4Pose(uintptr_t obj)
     InterlockedExchange(&g_s4HaveWritten, 1);
 }
 
+// THE PLAYER'S BODY STRAIGHT FROM THE GAME (physics-fork-test-1b, 2026-12-17: bare fists at the load, so no CorrectItemPosition hit, so no body and no hands of
+// ours for 27 s: the game's own punching arms). fistswap.cpp's tick has the local player's PlayerFppVis from the level's first update on; its +0x50 is the
+// same object the probe below finds. Taken once it has been the same one for 0.4 s.
+volatile LONG64 g_offerVis = 0, g_offerSince = 0, g_offerAt = 0;
+bool TakeOffer()
+{
+    const ULONGLONG now = GetTickCount64();
+    const uintptr_t vis = static_cast<uintptr_t>(g_offerVis);
+    if (g_done || !vis || now - static_cast<ULONGLONG>(g_offerAt) > 500 || now - static_cast<ULONGLONG>(g_offerSince) < 400) { return false; }
+    int why = -1;
+    const uintptr_t player = RigGamePlayerObject(&why), model = ProbeReadPtr(vis + 0x50);
+    char cls[128] = {}, first[96] = {};
+    unsigned int n = 0;
+    if (why != 0 || !player || model != player || !dlvr::RttiClassNameOf(vis, cls, sizeof(cls)) || !std::strstr(cls, "PlayerFppVis") ||
+        !ValidateSkeleton(reinterpret_cast<void*>(model), n, first, sizeof(first)) || !DumpSkeleton(reinterpret_cast<void*>(model), "the game's player, no item needed")) { return false; }
+    g_model  = reinterpret_cast<void*>(model);
+    g_entity = vis;
+    InterlockedExchange(&g_done, 1);
+    LOG("boneprobe: BODY TAKEN from the game's player object %p (%s %p), %llu ms after it was first seen", reinterpret_cast<void*>(model), cls, reinterpret_cast<void*>(vis),
+        static_cast<unsigned long long>(now - static_cast<ULONGLONG>(g_offerSince)));
+    return true;
+}
+void Wait(DWORD ms)     // a Sleep that ends when the body is there
+{
+    for (DWORD t = 0; t < ms && !g_done && !TakeOffer(); t += 50) { Sleep(50); }
+}
+
 DWORD WINAPI Thread(LPVOID)
 {
     // Clears g_threadAlive on every exit path, including the three early
@@ -9216,11 +9243,12 @@ DWORD WINAPI Thread(LPVOID)
                              "by name if that holds it (see watchwrites: REFUSING)."
                            : "Is another diag_* exec watch enabled? Only one may "
                              "hold client 0.");
-            Sleep(4000);
+            Wait(4000);
             continue;
         }
-        Sleep(1500);
+        Wait(1500);
         if (useClient2) { dlvr::WatchExec2Stop(); } else { dlvr::WatchExecStop(); }
+        if (g_done) { break; }
 
         dlvr::ExecHit hits[32] = {};
         const int n = useClient2 ? dlvr::WatchExec2Get(hits, 32)
@@ -9230,7 +9258,7 @@ DWORD WINAPI Thread(LPVOID)
         if (n == 0) {
             LOG("boneprobe:   no hits - is a weapon actually equipped? CorrectItemPosition "
                 "only runs for a held item.");
-            Sleep(4000);
+            Wait(4000);
             continue;
         }
 
@@ -9342,8 +9370,12 @@ DWORD WINAPI Thread(LPVOID)
                     "NO capture this attempt, retrying",
                     attempt, maxAttempts, skippedRemote);
             }
-            Sleep(4000);
+            Wait(4000);
         }
+    }
+    if (!g_done) {   // minutes in the main menu used them up: it still waits for the player, without the watch
+        LOG("boneprobe: %d attempts used up - waiting for the game's player object", maxAttempts);
+        while (!g_done) { Wait(60000); }
     }
 
     if (g_done) {
@@ -9386,6 +9418,12 @@ DWORD WINAPI Thread(LPVOID)
 }  // namespace boneprobe
 
 const void* BoneProbeCapturedModel() { return boneprobe::g_model; }
+void BoneProbeOfferVis(const void* vis)
+{
+    const LONG64 now = static_cast<LONG64>(GetTickCount64()), v = static_cast<LONG64>(reinterpret_cast<uintptr_t>(vis));
+    if (boneprobe::g_offerVis != v || now - boneprobe::g_offerAt > 500) { boneprobe::g_offerSince = now; boneprobe::g_offerVis = v; }
+    boneprobe::g_offerAt = now;
+}
 uintptr_t   BoneProbeCapturedEntity() { return boneprobe::g_entity; }
 
 // Called from ovr2xr.cpp the moment the engine has this frame's head, which is

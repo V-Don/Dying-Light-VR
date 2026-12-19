@@ -236,6 +236,7 @@ static void watchdog_restores_projection()
 
 // The spec's fixed placement (§4.2) - a changed constant fails the compile.
 static_assert(kDistanceM == 1.8f, "panel distance");
+static_assert(kCinemaDistanceM > 2.0f * kDistanceM && kCinemaWidthM / kCinemaDistanceM < 1.0f, "the cutscene screen is farther and under 53 degrees wide");
 static_assert(kHeightM == -0.25f, "panel height");
 static_assert(kScale == 1.0f, "panel scale");
 

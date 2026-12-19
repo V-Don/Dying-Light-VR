@@ -6,11 +6,13 @@
 #include "twohand.h"
 
 #include "bodygrab.h"        // BodyGrabHandActive - no two-handed hold while the right hand holds a body
+#include "handpass.h"    // M4: the kept hold
 #include "boneblend.h"       // ItemPlaceFromController, RigHandGripPose
 #include "controllers.h"
 #include "reload.h"          // ReloadPumpStroke - the pin target slides with a manual pump's stroke (pump plan Task 4)
 #include "twohand_logic.h"
 #include "twohand_mirror.h"    // F5b stage 2: the RIGHT support hand of a gun wielded LEFT (trace 20261212_1030)
+#include "handover_logic.h"     // WEAPONS P2 item 2: the hand-over decision (log-only until MAIN's hand-move bridge exists)
 
 #include <windows.h>
 
@@ -159,6 +161,14 @@ bool RigTwoHandMeleePose = true;
 //      hand). HEADSET. Tier D (tuning). DEFAULT 0 since INV-515: run 5 swept -90..90 and none fixed it - the fault was where the
 //      handle sits IN the hand (rig_two_hand_melee_wrist_cm), which a roll cannot change. Kept (a shipped key, D-156).
 float RigTwoHandMeleeRollDeg = 0.0f;
+// Test two-hand-4 (Jay: "with the left hand attached, the hand model rotated inwards completely ... twisted upon itself"): the melee
+// standard is ONE captured hold (an axe) fixed about the shaft, while the forearm follows the real controller - a real hand held at
+// another roll twists the drawn wrist. ON: the standard is rolled about the shaft to the controller's own roll (the residual is
+// measured every left solve and folded in, so the palm target and the radius roll with it); the grip shape stays the captured one.
+bool RigTwoHandMeleeAutoRoll = true;
+volatile LONG g_autoRollMdeg = 0;   // the auto roll, millidegrees (the left solve writes, FeedMelee reads)
+double g_autoRollLastS = 0.0;
+float AutoRollDeg() { return RigTwoHandMeleeAutoRoll ? 0.001f * static_cast<float>(InterlockedCompareExchange(&g_autoRollMdeg, 0, 0)) : 0.0f; }
 // [DEP: rig_two_hand_tune_x_cm] [DEP: rig_two_hand_tune_y_cm] [DEP: rig_two_hand_tune_z_cm] [DEP: rig_two_hand_tune_rx_deg]
 // [DEP: rig_two_hand_tune_ry_deg] [DEP: rig_two_hand_tune_rz_deg] required-for=LIVE TUNING of where a gripped two-handed MELEE weapon
 //      sits in the right hand (run R6, Jay on the guitar: live sliders "but add rotation for both axis and horizontal aswell") - the
@@ -241,6 +251,7 @@ float           g_meleeLift = 0.0f;
 // INV-514: the melee standard rolled about this item's shaft by rig_two_hand_melee_roll_deg - FeedMelee writes (HookTail), the left
 // solve and the poll's HANDPOSE line read; under g_lock.
 twohand::Q4     g_meleeStdQ = { 0.6010f, 0.0512f, 0.7965f, -0.0410f };
+float           g_meleeStdAuto = 0.0f;   // the auto roll g_meleeStdQ was latched with (under g_lock)
 
 // INV-512: the melee STANDARD left hand = Jay's captured grab 5 (run 2, INV-511: wn_axe_d, 15.6 s, last-3 spread 2.0 deg) in the
 // Holder frame - Jay: "g5_t5 is the angle" (renders docs/media/twohand_s5_capture). Replaces the S4 mirrored rotation
@@ -588,7 +599,7 @@ void FeedMelee(bool haveRight, const twohand::Xf& right, bool haveHolder, const 
     float stdM[9];
     twohand::QToMat3(kMeleeStd, stdM);
     const float zStd0[3] = { stdM[2], stdM[5], stdM[8] };   // the standard hand's +z in the Holder frame
-    const float roll = RigTwoHandMeleeRollDeg;
+    const float roll = RigTwoHandMeleeRollDeg + AutoRollDeg();
     float zStd[3];
     twohand::RotateAboutAxis(zStd0, u, roll, zStd);
     // run R4 (Jay: "Guitar is slightly clipping into my hands"): no butt row -> this grip row's own palm-side radius when it was
@@ -644,6 +655,7 @@ void FeedMelee(bool haveRight, const twohand::Xf& right, bool haveHolder, const 
         g_hlRel = rel;
         g_hlName = "melee stack";
         g_meleeStdQ = stdRolled;
+        g_meleeStdAuto = roll - RigTwoHandMeleeRollDeg;
         ReleaseSRWLockExclusive(&g_lock);
     }
     if (haveLeftDrawn && InterlockedCompareExchange(&g_gripping, 0, 0)) { NoteDrawnHand(hl, leftDrawn, leftAchieved); }
@@ -1020,6 +1032,50 @@ void TwoHandFeedPlaced(bool haveRight, const float rightDrawn[9], const float ri
     InterlockedExchange(&g_zoneValid, 1);
 }
 
+// The roll about the shaft that best turns the standard hand (fr x std) onto the controller's (cWorld x grip x post): for a rotation
+// about unit axis a, tr(R(phi)^T M) = A cos(phi) + B sin(phi) + const with M = Hctl Hstd^T, so phi = atan2(B, A). Folded into the
+// auto roll (a fresh hold takes it whole, then 30 % per solve), which FeedMelee adds to the roll it latches the hold with.
+void MeleeAutoRollStep(const float fr[9], twohand::Q4 stdQ, float stdAuto, const float grip[9], const float post[9], const float cWorld[9])
+{
+    float gp[9], gpO[9], hc[9], sm[9], hs[9], hsT[9], M[9];
+    twohand::M3Mul(grip, post, gp);
+    if (!twohand::Ortho3(gp, gpO)) { return; }
+    twohand::M3Mul(cWorld, gpO, hc);
+    twohand::QToMat3(twohand::QNorm(stdQ), sm);
+    twohand::M3Mul(fr, sm, hs);
+    twohand::M3T(hs, hsT);
+    twohand::M3Mul(hc, hsT, M);
+    float a[3] = { fr[0] * g_meleeU[0] + fr[1] * g_meleeU[1] + fr[2] * g_meleeU[2],
+                   fr[3] * g_meleeU[0] + fr[4] * g_meleeU[1] + fr[5] * g_meleeU[2],
+                   fr[6] * g_meleeU[0] + fr[7] * g_meleeU[1] + fr[8] * g_meleeU[2] };
+    const float n = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    if (!(n > 1e-4f)) { return; }
+    for (float& v : a) { v /= n; }
+    const float Ma[3] = { M[0] * a[0] + M[1] * a[1] + M[2] * a[2], M[3] * a[0] + M[4] * a[1] + M[5] * a[2],
+                          M[6] * a[0] + M[7] * a[1] + M[8] * a[2] };
+    const float A = M[0] + M[4] + M[8] - (a[0] * Ma[0] + a[1] * Ma[1] + a[2] * Ma[2]);
+    const float B = a[0] * (M[7] - M[5]) + a[1] * (M[2] - M[6]) + a[2] * (M[3] - M[1]);
+    if (!std::isfinite(A) || !std::isfinite(B) || (A == 0.0f && B == 0.0f)) { return; }
+    const float phi = std::atan2(B, A) * 57.2957795f;
+    const double now = NowS();
+    const bool fresh = now - g_autoRollLastS > 0.3;
+    g_autoRollLastS = now;
+    // Test two-hand-5: adding 30 % of the residual on EVERY solve over-counted it (several solves read one latch) and swung the roll
+    // to -124 deg. The residual is against the roll the latch was built with (stdAuto): target = stdAuto + phi, smoothed toward.
+    auto wrap = [](float d) { while (d > 180.0f) { d -= 360.0f; } while (d < -180.0f) { d += 360.0f; } return d; };
+    const float cur = 0.001f * static_cast<float>(InterlockedCompareExchange(&g_autoRollMdeg, 0, 0));
+    const float target = wrap(stdAuto + phi);
+    const float next = fresh ? target : wrap(cur + 0.25f * wrap(target - cur));
+    InterlockedExchange(&g_autoRollMdeg, static_cast<LONG>(next * 1000.0f));
+    static double s_saidS = 0.0;
+    if (fresh || now - s_saidS > 2.0) {
+        s_saidS = now;
+        LOG("twohand: [TWOHAND] MELEE AUTO ROLL %s: the controller is %+.1f deg about the shaft from the hold -> roll now %+.1f deg "
+            "(rig_two_hand_melee_auto_roll=1; + rig_two_hand_melee_roll_deg %+.0f)", fresh ? "NEW HOLD" : "hold", phi, next,
+            RigTwoHandMeleeRollDeg);
+    }
+}
+
 bool TwoHandLeftPin(const float rightDrawn[9], const float rightAchieved[3], const float* hh12, const float grip[9],
                     const float post[9], float cWorld[9], float wristPos[3], float* t)
 {
@@ -1028,6 +1084,7 @@ bool TwoHandLeftPin(const float rightDrawn[9], const float rightAchieved[3], con
     const bool active = g_state != State::Free && g_hlItem != 0 && g_hlItem == g_heldItem;
     const Kind gripKind = g_gripKind;
     const twohand::Q4 meleeStd = g_meleeStdQ;   // INV-514: the standard rolled about this item's shaft
+    const float meleeStdAuto = g_meleeStdAuto;
     // the pin point slid along the handguard to where this hold grabbed (0 off a rifle), and on a rifle with the standard pose
     // offset across / below to the approved palm position (INV-508)
     twohand::Xf rel = twohand::SlideRel(g_hlRel, g_pinSlide);
@@ -1117,6 +1174,7 @@ bool TwoHandLeftPin(const float rightDrawn[9], const float rightAchieved[3], con
         twohand::Ortho3(right.R, rf.R);
         const twohand::Xf fr0 = twohand::XfMul(rf, rel);
         float fr[9], cStd[9];
+        if (twohand::Ortho3(fr0.R, fr) && RigTwoHandMeleeAutoRoll) { MeleeAutoRollStep(fr, meleeStd, meleeStdAuto, grip, post, cWorld); }
         if (twohand::Ortho3(fr0.R, fr) && twohand::StandardCWorld(fr, meleeStd, grip, post, cStd)) {
             float blended[9];
             twohand::SlerpM3(cWorld, cStd, tNow, blended);
@@ -1382,6 +1440,34 @@ bool TwoHandPoll(bool vrGripOn, bool holsterBusyL, bool reloadOwnsL)
     }
     ++g_polls;
 
+    // WEAPONS P2 item 2, LOG-ONLY (plan docs/plans/2026-12-13-weapons-p2-hold-handover.md): what "either hand keeps the two-handed hold"
+    // WOULD do with this poll's grips - the carrier (the hand the game holds the item in) letting go while the support grips it = a
+    // HAND OVER. Nothing is moved: the game cannot move the item between hands until MAIN's bridge exists, so today's let-go still runs.
+    // This proves the decision on real grips in test 31. COST: two squeeze reads + one load per poll; a line per event (capped 60).
+    {
+        static handover::Carry s_carry;
+        static long s_hoLines = 0;
+        const bool srP = InterlockedCompareExchange(&g_srV, 0, 0) != 0;
+        const unsigned long long itemP = static_cast<unsigned long long>(InterlockedCompareExchange64(&g_heldItemV, 0, 0));
+        const int carrier = itemP ? (srP ? 1 : 0) : -1;
+        float sq = 0.0f;
+        bool grips[2] = { false, false };
+        if (carrier >= 0) {
+            grips[carrier] = GetControllerSqueeze(carrier ? kLeftHand : kRightHand, sq) && sq > 0.35f;
+            grips[1 - carrier] = InterlockedCompareExchange(&g_gripping, 0, 0) != 0;
+        }
+        const handover::Act act = handover::CarrierStep(s_carry, carrier, grips, true);
+        if (act != handover::Act::None && s_hoLines < 60) {
+            ++s_hoLines;
+            // [PROBE: HANDOVER] gate=rig_two_hand_grip  site=HEADSET  log-only=yes
+            LOG("twohand: [HANDOVER] %s (LOG-ONLY - no hand-move bridge yet, today's let-go runs) | item %p | carrier was %s | grips R %d L %d "
+                "| hand-overs this item %d", handover::ActName(act), reinterpret_cast<void*>(itemP),
+                act == handover::Act::HandOver ? (s_carry.carrier ? "RIGHT -> LEFT would carry it" : "LEFT -> RIGHT would carry it")
+                                                 : (carrier ? "LEFT" : "RIGHT"),
+                grips[0] ? 1 : 0, grips[1] ? 1 : 0, s_carry.handOvers);
+        }
+    }
+
     twohand::Input in{};
     // F5b stage 2 (trace 20261212_1030): the hand that holds the gun (lead) and the one that supports it. A gun in the RIGHT hand: lead
     // right, support left - as always. A gun wielded LEFT: the other way round, for the whole poll. COST: one load.
@@ -1398,6 +1484,8 @@ bool TwoHandPoll(bool vrGripOn, bool holsterBusyL, bool reloadOwnsL)
     // weapon, so the AIM-ray fallback cannot grab it without a pin. COST: one load. (Its once-per-wield TWO-HAND FLIPPED line cut for 1.2,
     // trace 20261213_2130; FLIP REFUSED still names a missing plane.)
     if (sr && !InterlockedCompareExchange(&g_mirOk, 0, 0)) { in.kind = Kind::None; }
+    if (HandPassKept(0)) { in.kind = Kind::None; }   // M4: the right hand itself holds it there - the main grip is what the left can take
+    in.again = !sr && HandPassPressAgain(1);
     in.now = NowS();
     in.slideS = RigTwoHandSlideS;
     in.meleeOn = RigTwoHandMelee;
@@ -1469,6 +1557,7 @@ bool TwoHandPoll(bool vrGripOn, bool holsterBusyL, bool reloadOwnsL)
     // nothing waits (RecFlush's first test).
     if (g_machine.state() == State::Free) { RecFlush(); }
     const twohand::Step st = g_machine.Update(in);
+    if (st.grab) { HandPassPressUsed(sr ? 0 : 1); }
     twohand::GunLatch latch{};
     bool newLatch = false;
     if (st.grab && st.resumed) {
@@ -2066,6 +2155,34 @@ bool TwoHandPistolClaimsLeft()
 {
     return RigTwoHandGrip && InterlockedCompareExchange(&g_kind, 0, 0) == static_cast<LONG>(Kind::Pistol) &&
            InterlockedCompareExchange(&g_pistolClaim, 0, 0) != 0;
+}
+
+// WEAPONS P2 item 2 (test 32 plan P2.4): the hand-over at the let-go. fistswap.cpp asks this before its "anywhere else = drop" branch.
+// True only when ALL hold: the hand letting go is the one the game holds the item in (the carrier), the OTHER hand grips it two-handed
+// right now, and MAIN's HeldItemMoveHand moved the item to that other hand's slot without a drop. Until that bridge exists
+// (DLVR_HAVE_HELD_ITEM_MOVE, set by MAIN with it) this answers false - today's let-go runs - and logs what it WOULD have done.
+// hand: 0 right, 1 left. Game thread. COST: two interlocked loads; the move only on a hand-over.
+bool TwoHandKeepsOnLetGo(int hand)
+{
+    if (hand != 0 && hand != 1) { return false; }
+    if (HandPassOnLetGo(hand)) { return true; }   // M4: the other hand keeps it where it holds it
+    const bool sr = InterlockedCompareExchange(&g_srV, 0, 0) != 0;
+    const int carrier = sr ? 1 : 0;   // the gun wielded LEFT is carried by the left hand
+    const bool otherGrips = InterlockedCompareExchange(&g_gripping, 0, 0) != 0;
+    const unsigned long long item = static_cast<unsigned long long>(InterlockedCompareExchange64(&g_heldItemV, 0, 0));
+    if (hand != carrier || !otherGrips || !item) { return false; }
+#if defined(DLVR_HAVE_HELD_ITEM_MOVE)
+    const bool moved = HeldItemMoveHand(carrier, 1 - carrier);
+    // [PROBE: HANDOVER] gate=rig_two_hand_grip  site=HEADSET  log-only=no
+    LOG("twohand: [HANDOVER] HAND OVER %s -> %s LIVE | item %p | %s", carrier ? "LEFT" : "RIGHT", carrier ? "RIGHT" : "LEFT",
+        reinterpret_cast<void*>(item), moved ? "the game moved it" : "*** the game REFUSED the move - today's let-go runs ***");
+    return moved;
+#else
+    // [PROBE: HANDOVER] gate=rig_two_hand_grip  site=HEADSET  log-only=yes
+    LOG("twohand: [HANDOVER] LET-GO of the carrier %s while the %s hand grips item %p - WOULD hand over; no HeldItemMoveHand in this build, "
+        "so today's let-go runs", carrier ? "LEFT" : "RIGHT", carrier ? "RIGHT" : "LEFT", reinterpret_cast<void*>(item));
+    return false;
+#endif
 }
 
 }  // namespace dlvr

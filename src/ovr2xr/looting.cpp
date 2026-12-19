@@ -18,6 +18,7 @@
 
 #include "aimhook.h"        // AimMirrorYaw - the gun's yaw-sign convention (the throwables' mapping)
 #include "bodygrab.h"       // body grab: the machine's DRAG / END events start and stop it (plan 2026-10-23-body-grab Task 3)
+#include "heavyprop.h"      // HeavyPropLimb - H2
 #include "bodygrab_logic.h" // YawQuat / QuatMul - the hand's world rotation for the severed-limb rotation hold
 #include "boltwheel.h"      // InputLookupSetTriggerHold / InputLookupTriggerHoldLive - the search hold (trace 20261122_1620)
 #include "boneblend.h"      // InstallSingleGameDetour - the shared verify / suspend / commit path
@@ -1668,11 +1669,13 @@ void LootPoll(bool vrGrip, bool leftOwned, bool rightOwned, bool& withholdL1, bo
             // grabs were such limbs in a crowd). A searched body, or a hand outside the box: the limb comparison as before.
             const bool inUnsearchedCorpse = body && distOwn >= 0.0f && distOwn <= 0.02f && ContainerState(body) == static_cast<int>(kStateSearchable);
             if (rel && !inUnsearchedCorpse && rd >= 0.0f && rd <= BodyGrabHitboxMarginM && (corpseHit < 0.0f || rd <= corpseHit)) {
-                body = rel;
-                dist = rd;
-                distOwn = rd;
+                // H2 (PHYSICS, 2026-12-15): the prop hold takes the limb, so this press is not looting's. A limb body grab already drags stays its.
+                const bool byHold = g_machine[hi].state() != looting::State::Dragging && HeavyPropLimb(hi == 0 ? 1 : 0, rel);
+                body = byHold ? nullptr : rel;
+                dist = byHold ? -1.0f : rd;
+                distOwn = byHold ? -1.0f : rd;
                 distCont = -1.0f;
-                isRelict = true;
+                isRelict = !byHold;
                 isPlain = false;
             }
         }
