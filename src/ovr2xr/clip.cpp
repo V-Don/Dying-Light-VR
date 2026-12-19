@@ -45,6 +45,8 @@ std::atomic<double> g_t0{ 0.0 };                        // Clock() at the first 
 std::atomic<const char*> g_why{ nullptr };              // the render thread could not do it
 std::atomic<int> g_lost{ 0 };                           // pictures left out: the ring was full
 clip::Gate g_gate;                                      // pad thread
+std::atomic<bool> g_endOk{ false };                     // the HUD (ClipHud): the last clip was saved
+std::atomic<unsigned long long> g_endMs{ 0 };           // ... and when its thread ended
 std::atomic<int> g_say{ 0 };                            // 1 = it runs, 2 = it is over
 
 constexpr int kRing = 16;                              // 3 MB each: a quarter of a second, the encoder starts slowly
@@ -354,6 +356,7 @@ void Roll(const std::wstring& path, const char* name)
     char sound[160];
     if (mute) { std::snprintf(sound, sizeof(sound), "WITHOUT sound: %s", mute); }
     else { std::snprintf(sound, sizeof(sound), "the game's sound, loudest %d of 32767, %.1f s of it filled with silence", heard, static_cast<double>(quiet) / clip::kHz); }
+    g_endOk = true;
     LOG("[CLIP] %s: saved, %d pictures (%d left out: the encoder was behind), %s, %s encoder", name, pics, g_lost.load(), sound, hw ? "graphics card or Windows'" : "Windows' own");
 }
 
@@ -374,12 +377,30 @@ DWORD WINAPI Thread(LPVOID p)
     if (SUCCEEDED(ci)) { CoUninitialize(); }
     delete j;
     const bool rolled = g_phase == kRolling;
+    g_endMs = GetTickCount64();
     g_phase = rolled ? kClosing : kIdle;
     g_say = 2;
     return 0;
 }
 
 }  // namespace
+
+int ClipHud(float* secLeft)
+{
+    const int ph = g_phase;
+    if (ph == kOpening) { return 1; }
+    if (ph == kRolling) {
+        const double t0 = g_t0;
+        if (t0 == 0.0) { return 1; }
+        const double left = clip::kClipS - (Clock() - t0);
+        if (left <= 0.0) { return 3; }
+        if (secLeft) { *secLeft = static_cast<float>(left); }
+        return 2;
+    }
+    const unsigned long long e = g_endMs;
+    if (e && GetTickCount64() - e < 2500) { return g_endOk ? 4 : 5; }
+    return 0;
+}
 
 void ClipPress()
 {
@@ -395,6 +416,8 @@ void ClipPress()
     j->dir = std::wstring(exe) + L"\\DyingLightVR_Videos";
     LOG("[CLIP] %s: B pressed", j->name);
     g_say = 0;
+    g_endOk = false;
+    g_endMs = 0;
     g_phase = kOpening;
     const HANDLE th = CreateThread(nullptr, 0, Thread, j, 0, nullptr);
     if (th) { CloseHandle(th); return; }

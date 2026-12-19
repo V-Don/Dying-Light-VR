@@ -2,6 +2,7 @@
 #include "../ovr2xr/propkick_logic.h"
 #include "../ovr2xr/throwaim_logic.h"
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 using namespace kick;
 static int g_fail = 0, g_n = 0;
@@ -167,7 +168,12 @@ int main()
         CHECK(SpotOf(2.0f, -1.0f).ahead == 1.0f && SpotOf(2.0f, -1.0f).up == 0.2f && SpotOf(0.1f, 3.0f).ahead == 0.5f && SpotOf(0.1f, 3.0f).up == 0.9f);
         // weapons and throwables: the wide zone, and still at the foot in time from its far corners
         CHECK(Zone(feet, front, at(1.35f, -0.8f, 1.35f), true).on && Zone(feet, front, at(-0.15f, 0.0f, 0.1f), true).on && !Zone(feet, front, at(1.35f, -0.8f, 1.35f)).on);
-        CHECK(!Zone(feet, front, at(1.5f, 0.0f, 0.5f), true).on && !Zone(feet, front, at(0.5f, 0.9f, 0.5f), true).on && !Zone(feet, front, at(0.5f, 0.0f, 1.5f), true).on);
+        CHECK(!Zone(feet, front, at(1.5f, 0.0f, 0.5f), true).on && !Zone(feet, front, at(0.5f, 1.3f, 0.5f), true).on && !Zone(feet, front, at(0.5f, 0.9f, 0.5f), true, -1).on && !Zone(feet, front, at(0.5f, 0.0f, 1.5f), true).on);
+        // local test 4: the kicking foot's own side reaches 1.25 m and 0.45 m behind (a petard 0.34 m behind, 1.19 m to the side), the other side stays 0.85 m
+        CHECK(Zone(feet, front, at(-0.34f, 1.19f, 0.05f), true, +1).on && !Zone(feet, front, at(-0.34f, 1.19f, 0.05f), true, -1).on && Zone(feet, front, at(-0.34f, 1.19f, 0.05f), true).on);
+        CHECK(Zone(feet, front, at(0.93f, -1.14f, 0.01f), true, -1).on && !Zone(feet, front, at(0.93f, -1.14f, 0.01f), true, +1).on && !Zone(feet, front, at(0.09f, -1.67f, 0.05f), true, -1).on);
+        CHECK(!Zone(feet, front, at(-0.5f, 0.3f, 0.0f), true, +1).on && !Zone(feet, front, at(-0.05f, 1.0f, 0.1f), false, +1).on);
+        CHECK(std::strcmp(WhyOut(Zone(feet, front, at(0.5f, -1.0f, 0.1f), true, +1), true, +1), "too far to the side") == 0 && std::strcmp(WhyOut(Zone(feet, front, at(0.5f, -1.0f, 0.1f), true, -1), true, -1), "in the zone") == 0);
         for (float hz : { 45.0f, 90.0f }) {
             for (float a : { -0.2f, 0.6f, 1.4f }) for (float s : { -0.85f, 0.0f, 0.85f }) for (float u : { 0.0f, 0.7f, 1.4f }) {
                 V3 p = at(a, s, u), v;
@@ -199,6 +205,39 @@ int main()
         CHECK(throwaim::Help({}, v, &e, 1).i < 0 && throwaim::Help({}, v, &e, 1, kWideConeDeg).i == 0);
     }
 
+    {   // public test 2: a grenade that lay on the ground, nobody to aim at, left at 20 m/s with 1.7 up and skimmed the ground
+        const V3 flat = Mul(ChargeWay({ 0.0f, 0.0f, -1.0f }), 20.0f), up = Mul(ChargeWay({ 0.0f, 0.0f, -1.0f }, kGroundLoftDeg), 20.0f);
+        CHECK(flat.y < 2.0f && up.y > 6.8f && up.y < 6.9f && std::fabs(Len(up) - 20.0f) < 0.01f);
+        const V3 l = Loft({ 19.5f, 1.7f, 4.1f }, kGroundLoftDeg), same = Loft({ 3.0f, 6.0f, -11.0f }, kGroundLoftDeg);
+        CHECK(std::fabs(Len(l) - Len(V3{ 19.5f, 1.7f, 4.1f })) < 0.01f && l.y >= 0.34f * Len(l) - 0.01f && std::fabs(l.x / l.z - 19.5f / 4.1f) < 0.01f);
+        CHECK(same.x == 3.0f && same.y == 6.0f && same.z == -11.0f);
+        // a falling thing, 1.5 m up ahead of the feet at 4.7 m/s down, 100 ms into the kick: by the foot's fastest moment it is 0.98 m up, in the zone; now it is not
+        const V3 feet = {}, face = { 0.0f, 0.0f, 1.0f }, p = { 0.0f, 1.5f, 0.8f }, v = { 0.0f, -4.7f, 0.0f };
+        CHECK(TimeLeft(100) > 0.099f && TimeLeft(100) < 0.101f && TimeLeft(250) == 0.0f && TimeLeft(0) == 0.2f);
+        const V3 q = Ahead(p, v, TimeLeft(100));
+        CHECK(!Zone(feet, face, p, true).on && Zone(feet, face, q, true).on && std::fabs(q.y - 0.98f) < 0.01f);
+        CHECK(std::strcmp(WhyOut(Zone(feet, face, p, true), true), "too high") == 0 && std::strcmp(WhyOut(Zone(feet, face, { 0.0f, 0.3f, -0.5f }, true), true), "behind the feet") == 0);
+        CHECK(std::strcmp(WhyOut(Zone(feet, face, { 1.3f, 0.3f, 0.5f }, true), true), "too far to the side") == 0 && std::strcmp(WhyOut(Zone(feet, face, { 0.0f, 0.3f, 2.0f }, true), true), "too far ahead") == 0);
+    }
+    {   // test 5 K2: the window - the misses of test 5 are inside it (-1.09 ahead / 1.46 to the side = 1.83 m flat; 1.31 to the side), "1.63 up" is not
+        CHECK(LetGoOpens(0.0f) && LetGoOpens(4.9f) && !LetGoOpens(5.0f) && !LetGoOpens(12.0f));
+        CHECK(NewAtHand(1.5f, 0.3f) && !NewAtHand(0.1f, 0.3f) && !NewAtHand(1.5f, 0.8f) && !NewAtHand(7.0f, 0.2f));
+        CHECK(InWindow(0, 1.83f, 0.0f) && InWindow(1999, 1.31f, 0.1f) && InWindow(500, 0.65f, -0.2f));
+        CHECK(!InWindow(2001, 0.5f, 0.0f) && !InWindow(100, 2.6f, 0.0f) && !InWindow(100, 0.5f, 1.63f) && !InWindow(100, 0.5f, -0.5f));
+        // K2b: up to the waist - the hip capsule's top if it is sensible, else 1.0 m
+        CHECK(InWindow(100, 0.5f, 0.9f) && !InWindow(100, 0.5f, 1.05f) && InWindow(100, 0.5f, 1.05f, Waist(true, 1.1f)));
+        CHECK(Waist(true, 1.1f) == 1.1f && Waist(false, 1.1f) == kWaistM && Waist(true, 0.3f) == kWaistM && Waist(true, 2.0f) == kWaistM);
+        const V3 flat = ChargeWay({ 0.0f, 0.0f, 1.0f }, kWindowFlatDeg);
+        CHECK(flat.y > 0.0f && flat.y < 0.06f && flat.z > 0.99f);   // forward, never up
+        // what slowed it: one update took most (the axe: 20 -> 8.2 within 78 ms), or a steady loss
+        const unsigned short ms1[4] = { 16, 32, 48, 64 };
+        const float step[4] = { 19.9f, 19.8f, 8.3f, 8.2f }, drag[4] = { 17.0f, 14.5f, 12.3f, 10.4f }, kept[4] = { 19.9f, 19.8f, 19.8f, 19.7f };
+        unsigned at = 0;
+        float from = 0.0f, to = 0.0f;
+        CHECK(SlowOf(ms1, step, 4, 20.0f, &at, &from, &to) == kSlowStep && at == 48 && std::fabs(from - 19.8f) < 1e-4f && std::fabs(to - 8.3f) < 1e-4f);
+        CHECK(SlowOf(ms1, drag, 4, 20.0f, &at, &from, &to) == kSlowSteady);
+        CHECK(SlowOf(ms1, kept, 4, 20.0f, &at, &from, &to) == kSlowNone && SlowOf(ms1, step, 0, 20.0f, &at, &from, &to) == kSlowNone);
+    }
     std::printf("propkick: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;
 }

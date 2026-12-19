@@ -416,6 +416,7 @@ bool HandCarryParentElemOf(void* obj, int* elem)
     return true;
 }
 bool HandCarryObjWorld(void* obj, float m[12]) { return obj && m && HandCarryWorldTakeReady() && CallGetWorld(obj, m); }
+bool HandCarryObjSetWorld(void* obj, const float m[12]) { return obj && m && HandCarryWorldTakeReady() && CallSetWorld(obj, m); }
 bool HandCarryAdoptAttached(HandCarry& c, void* obj, void* onModel, int onElem)
 {
     int p = -2;
@@ -445,6 +446,54 @@ bool HandCarryObjectGone(const HandCarry& c, void* player)
     if (!c.active || !c.obj) { return true; }
     if (c.idOk && player && g_findById && !CallStillLive(player, c.obj, c.gsoId)) { return true; }
     return !HandCarryStillOn(c);
+}
+
+
+// U2: the object tree (raw IControlObject pointers). One engine-grown buffer, reused (game thread only).
+namespace {
+struct CtlVec { void** data; unsigned count; unsigned capacity; };
+CtlVec g_kids = {};
+using GetChildrenFn = void (*)(const void*, CtlVec*);
+using GetParentFn = void* (*)(const void*);
+GetChildrenFn g_getChildren = nullptr;
+GetParentFn g_getParent = nullptr;
+bool TreeReady()
+{
+    static int s = 0;
+    if (s == 0) {
+        HMODULE eng = GetModuleHandleA("engine_x64_rwdi.dll");
+        g_getChildren = eng ? reinterpret_cast<GetChildrenFn>(GetProcAddress(eng, "?GetChildren@IControlObject@@QEBAXPEAV?$vector@PEAVIControlObject@@@ttl@@@Z")) : nullptr;
+        g_getParent = eng ? reinterpret_cast<GetParentFn>(GetProcAddress(eng, "?GetParent@IControlObject@@QEBAPEAV1@XZ")) : nullptr;
+        s = g_getChildren && g_getParent ? 1 : -1;
+        if (s < 0) { LOG("handcarry: [UVLAMP] IControlObject::GetChildren / GetParent not found - the object tree walk is off"); }
+    }
+    return s > 0;
+}
+bool CallChildren(void* ctl)
+{
+    __try { g_kids.count = 0; g_getChildren(ctl, &g_kids); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool CallParent(void* ctl, void** out)
+{
+    __try { *out = g_getParent(ctl); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+}  // namespace
+
+int HandCarryCtlChildren(void* ctl, void** out, int max)
+{
+    if (!ctl || !out || max <= 0 || !TreeReady() || !CallChildren(ctl)) { return -1; }
+    if (g_kids.count > 4096 || (g_kids.count && !g_kids.data)) { return -1; }   // not the layout we think: never read it
+    int n = 0;
+    for (unsigned i = 0; i < g_kids.count && n < max; ++i) { out[n++] = g_kids.data[i]; }
+    return n;
+}
+
+void* HandCarryCtlParent(void* ctl)
+{
+    void* p = nullptr;
+    return ctl && TreeReady() && CallParent(ctl, &p) ? p : nullptr;
 }
 
 }  // namespace dlvr

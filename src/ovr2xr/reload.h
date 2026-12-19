@@ -117,6 +117,14 @@ bool ReloadWithholdsR2();
 extern bool ReloadMagButton;
 extern bool ReloadAutoRack;
 extern bool  ReloadCatchMags;    // reload_catch_mags (Tier 2, test vest-26)
+// Public test 2 W2 (Jay: "Gravity gloves should extend to dropped magazines from gun"): the dropped mag for the gravity gloves.
+//   ReloadLooseMagWorld: where it is (game world), while one is out and the reload has looked at it within 250 ms. Any thread.
+//   ReloadLooseMagPull:  its velocity from now (m/s, game world) - it wakes from rest; gravity and the world's ray still act. Any thread.
+//   ReloadLooseMagCatch: the reloading hand closed on it as it arrived - the reload's next update catches it (within 0.38 m), as a
+//                        grip press within reach would. Any thread. Each one takes a small lock (an event / one per glove update).
+bool ReloadLooseMagWorld(float p[3]);
+void ReloadLooseMagPull(const float v[3]);
+void ReloadLooseMagCatch();
 extern float ReloadWellLetGoM;   // reload_well_letgo_m
 extern bool  ReloadBoltLock;     // reload_bolt_lock
 bool ReloadMagButtonOwnsB();    // pad thread
@@ -132,5 +140,7 @@ const char* ReloadWristFamily(uintptr_t* model, int* type);
 // Jay after RUN XB1: true while a manual crossbow is held and not loaded - the left grip is not sent as L1 (pad thread; it does not
 // claim the press from loot / push-grab). False with manual_reload off or no fresh crossbow update.
 bool ReloadWithholdsL1();
+// A2: the held guns' reserve set to `mags` magazines of each (raiseOnly: only if below). The changed count, -1 = not ready. Game thread.
+int ReloadAmmoReserve(int mags, bool raiseOnly, const char* why);
 
 }  // namespace dlvr

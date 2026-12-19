@@ -19,9 +19,27 @@ int main()
     CHECK(Score(hand, { 0, 0, 1 }, { 0, 0, -1 }, false) < 0.0f);            // the palm away from it
     CHECK(Score(hand, down, { 0, 0.8f, -0.2f }, false) < 0.0f);             // in reach: the hand takes it itself
     CHECK(Score(hand, { 0, 0, -1 }, { 0, 1, -8 }, false) < 0.0f && Score(hand, { 0, 0, -1 }, { 0, 1, -6 }, false) >= 0.0f);
-    const V3 edge = { std::tan(22.0f / 57.29578f) * 5.0f, 1.0f, -5.0f };    // 22 degrees out at 5 m: only while it glows
+    const V3 edge = { std::tan(28.0f / 57.29578f) * 5.0f, 1.0f, -5.0f };    // 28 degrees out at 5 m (the cone is 16 there): only while it glows
     CHECK(Score(hand, { 0, 0, -1 }, edge, false) < 0.0f && Score(hand, { 0, 0, -1 }, edge, true) >= 0.0f);
     CHECK(Score(hand, { 0, 0, -1 }, { 0.2f, 1, -3 }, false) < Score(hand, { 0, 0, -1 }, { 0.8f, 1, -3 }, false));
+    // the aim: a palm facing straight down, the hand reaching forward and down from the eyes - the aim leans forward of the feet
+    {
+        const V3 a = AimWay({ 0, -1, 0 }, { 0, 1.7f, 0 }, { 0, 1.1f, -0.5f });
+        CHECK(a.z < -0.25f && a.y < -0.7f && Len(a) > 0.99f && Len(a) < 1.01f);
+    }
+    // the arm hangs: 0.7 m below the eyes, 0.2 m out - rests; reaching out and down at the floor (0.5 m out) - works
+    CHECK(ArmDown({ 0, 1.7f, 0 }, { 0.2f, 0.9f, 0 }) && !ArmDown({ 0, 1.7f, 0 }, { 0.1f, 1.0f, -0.5f }) && !ArmDown({ 0, 1.7f, 0 }, { 0.2f, 1.12f, 0 }));
+    // held from afar: reaching on toward the thing at 1.4 m/s while the hand closes is no blow; a real straight at 2.5 m/s is
+    CHECK(Judge({ 0, 0, -1.4f }, { 0, 0, -1.4f }, { 0, 0, 1 }, kHeldPunchMps, kHeldSwingMps) != Move::Punch &&
+          Judge({ 0, 0, -2.5f }, { 0, 0, -2.5f }, { 0, 0, 1 }, kHeldPunchMps, kHeldSwingMps) == Move::Punch);
+    // the magnet and the pile: a far thing never takes over; one in the pile does when it scores 3 better
+    {
+        const V3 pp[3] = { { 0, 0, -3 }, { 0.3f, 0, -3 }, { 3, 0, -3 } };
+        const float s1[2] = { 5.0f, 9.0f }, s2[2] = { 5.0f, 7.0f }, s3[2] = { 5.0f, 1005.0f };
+        CHECK(PileChoice(pp, s1, 2, 1) == 0 && PileChoice(pp, s2, 2, 1) == 1 && PileChoice(pp, s3, 2, 1) == 0 && PileChoice(pp, s1, 2, -1) == 0);
+        const V3 pf[2] = { { 3, 0, -3 }, { 0, 0, -3 } };
+        CHECK(PileChoice(pf, s3, 2, 1) == 1);   // the far thing scores better, what glows is held by the magnet only: it stays
+    }
     CHECK(FoeFirst(hand, { 0, 0, -1 }, { 0, 1, -2 }, 4.0f) && !FoeFirst(hand, { 0, 0, -1 }, { 0, 1, -5 }, 4.0f) && !FoeFirst(hand, { 0, 0, -1 }, { 2, 1, -1 }, 4.0f));
 
     // yank or punch. The thing lies ahead (-Z), the player is at +Z from it
@@ -52,15 +70,13 @@ int main()
         }
     }
 
-    // the catch: closed all the time = no; opened and closed at the hand = yes; closed long before = no; far off = no
+    // the catch (test 7): closed all the time = only right at the palm; opened and closed = within kCatchM, however early; far off = no
     Catch c;
-    bool got = false;
-    for (uint64_t t = 1000; t < 2000; t += 15) { got = got || CatchStep(c, true, 0.1f, t); }
-    CHECK(!got);
+    CHECK(!CatchStep(c, true, 0.3f, 1000) && CatchStep(c, true, 0.2f, 1015));
     c = Catch{};
     CHECK(!CatchStep(c, false, 2.0f, 1000) && !CatchStep(c, true, 0.6f, 1100) && CatchStep(c, true, 0.3f, 1300));
     c = Catch{};
-    CHECK(!CatchStep(c, false, 2.0f, 1000) && !CatchStep(c, true, 2.0f, 1100) && !CatchStep(c, true, 0.2f, 1600));
+    CHECK(!CatchStep(c, false, 2.0f, 1000) && !CatchStep(c, true, 2.0f, 1100) && CatchStep(c, true, 0.3f, 1600));   // closed early: still caught
     CHECK(!CatchStep(c, false, 0.2f, 1700) && CatchStep(c, true, 0.2f, 1750));   // tried again
 
     // the speed of the hand; a step turn is no yank

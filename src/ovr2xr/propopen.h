@@ -14,6 +14,8 @@ extern bool PropOpenReal;   // prop_open_real - G4. DEFAULT ON (what was opened 
 extern bool PropShapeFit;   // prop_shape_fit - N2: the fitting solids are asked everywhere, and go on the bodies of shape_props.inc's meshes. DEFAULT ON (off = as before)
 
 extern bool PropBoxLimit;   // prop_box_limit - test 53: 240 boxes at most, far and resting props go back to their plain shape (propopen_logic.h). DEFAULT ON
+extern bool PropSwapCalm;   // prop_swap_calm - test 5 H1: fitted boxes go in only where they stand no deeper in a neighbour than the plain shape did, and for 1 s after a swap a prop nothing of the player's touched goes no faster than 1 m/s sideways or up. DEFAULT ON
+extern bool PileGuard;      // pile_guard - test 6 H2: a pile (frozen props standing 50 mm or more in each other) is woken by the player only - any other wake puts the member back where it was placed; a prop buried in the floor or the level is put back. DEFAULT ON
 
 void PropOpenTick(uintptr_t player);
 // obj is a loose container: open it now if it is not yet (the grip, right after it was woken). True = it is open.

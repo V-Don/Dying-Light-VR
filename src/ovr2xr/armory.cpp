@@ -43,14 +43,18 @@ namespace dlvr {
 namespace {
 
 constexpr uintptr_t kRegistryRva = 0x6F4A20, kResolveRva = 0x6F9E40, kConstructRva = 0x6F27E0, kInitRva = 0x6F3350, kSpawnRva = 0x6FA610;
+constexpr uintptr_t kConditionRva = 0x6F3530;   // A1b: (data, float condition, bool clamp) - the game's item condition setter
 constexpr unsigned char kRegistryHead[] = { 0x48, 0x83, 0xEC, 0x28, 0x65, 0x48, 0x8B, 0x04, 0x25, 0x58, 0x00, 0x00, 0x00 };
 constexpr unsigned char kResolveHead[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0x01, 0x48, 0x8B, 0xD9 };
 constexpr unsigned char kConstructHead[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x30, 0x33, 0xFF, 0xC7, 0x01 };
 constexpr unsigned char kInitHead[] = { 0x48, 0x8B, 0xC4, 0x55, 0x48, 0x81, 0xEC, 0xB0, 0x00, 0x00, 0x00, 0x48, 0x89, 0x58, 0x08 };
+constexpr unsigned char kConditionHead[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57,
+                                             0x41, 0x54, 0x41, 0x55 };
 constexpr unsigned char kSpawnHead[] = { 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48, 0x89, 0x78, 0x20, 0x55,
                                          0x41, 0x54, 0x41, 0x56 };
 constexpr size_t kRootOff = 0x68, kNameOff = 0x18, kNameLenOff = 0x20, kCtlObjOff = 24;
-// The generation context +6F3350 takes: (seed << 10) | (tier << 3) | rarity - tier 127, the rarity the menu picked (PickTier), seed 0.
+// The generation context +6F3350 makes: (seed << 10) | (level << 3) | rarity. A1 / A1b: we pass context 0, level 1 and the rarity the
+// menu picked (PickTier) - the init draws the seed; then the condition is set to the item's full one (SpawnOne).
 constexpr int kMaxAmmoSlots = 16;
 constexpr int kAllSlots = 480;            // All categories: the whole list is some 320 different models with every DLC
 constexpr int kSlots = kAllSlots > kArmoryPageSize + kMaxAmmoSlots ? kAllSlots : kArmoryPageSize + kMaxAmmoSlots;
@@ -72,6 +76,7 @@ using RegistryFn = uintptr_t(__fastcall*)();
 using ResolveFn = void*(__fastcall*)(int32_t* id, void* unused);
 using ConstructFn = void*(__fastcall*)(void* data);
 using InitFn = void*(__fastcall*)(void* data, int32_t* id, uint32_t ctx, void*, void*, void*, int32_t tier, int32_t flags);
+using ConditionFn = void(__fastcall*)(void* data, float condition, bool clamp);
 using SpawnFn = void*(__fastcall*)(void* data, void* player, int32_t ctx);
 using WorldPosFn = float*(__fastcall*)(const void* ico, float* out);
 
@@ -80,6 +85,7 @@ ResolveFn g_resolve = nullptr;
 ConstructFn g_construct = nullptr;
 InitFn g_init = nullptr;
 SpawnFn g_spawn = nullptr;
+ConditionFn g_condition = nullptr;
 WorldPosFn g_worldPos = nullptr;
 int g_ready = 0;   // 0 not tried, 1 ok, -1 refused
 
@@ -287,6 +293,7 @@ int Classify(const std::string& n, const Script& s)
         "landing", "hardcollision", "tutorial", "atest", "devcraft", "_effect", "slotmachine", "special_", "furyram", "darkwand", "_shop",
         "dummy", "test", "fakeitem", "finisher", "misc_", "pursuitbreaker", "papersheet", "selfie", "ram_level", "melee_leg", "vrshove",
         "spikes_", "blister", "gastank", "suicider", "devright", "aaa_", "cloak", "switch", nullptr };
+    if (armory::FakeFirecracker(n.c_str())) { return -1; }
     if (n.compare(0, 3, "ai_") == 0 || Has(n, "_ai_") || (n.size() > 3 && n.compare(n.size() - 3, 3, "_ai") == 0) || AnyOf(n, kNever)) {
         return -1;
     }
@@ -404,7 +411,8 @@ bool Resolve()
         { "resolve +6F9E40", kResolveRva, kResolveHead, sizeof(kResolveHead) },
         { "construct +6F27E0", kConstructRva, kConstructHead, sizeof(kConstructHead) },
         { "init +6F3350", kInitRva, kInitHead, sizeof(kInitHead) },
-        { "spawn +6FA610", kSpawnRva, kSpawnHead, sizeof(kSpawnHead) } };
+        { "spawn +6FA610", kSpawnRva, kSpawnHead, sizeof(kSpawnHead) },
+        { "condition +6F3530", kConditionRva, kConditionHead, sizeof(kConditionHead) } };
     for (const H& h : hs) {
         if (!HeadOk(b + h.rva, h.head, h.n)) {
             g_ready = -1;
@@ -417,6 +425,7 @@ bool Resolve()
     g_construct = reinterpret_cast<ConstructFn>(b + kConstructRva);
     g_init = reinterpret_cast<InitFn>(b + kInitRva);
     g_spawn = reinterpret_cast<SpawnFn>(b + kSpawnRva);
+    g_condition = reinterpret_cast<ConditionFn>(b + kConditionRva);
     g_worldPos = reinterpret_cast<WorldPosFn>(GetProcAddress(en, "?GetWorldPosition@IControlObject@@QEBA?AVvec3@@XZ"));
     g_ready = 1;
     HANDLE th = CreateThread(nullptr, 0, ScriptThread, nullptr, 0, nullptr);
@@ -586,6 +595,8 @@ void Refilter()
         const Item& x = g_all[a];
         const Item& y = g_all[b];
         if (x.source != y.source) { return x.source < y.source; }
+        const int rx = armory::ModelRank(Lower(x.name).c_str()), ry = armory::ModelRank(Lower(y.name).c_str());
+        if (rx != ry) { return rx < ry; }   // the plain firecracker before the crafted ones
         return x.ids[0] < y.ids[0];
     });
     g_items.clear();
@@ -740,7 +751,8 @@ void HideAll()
     g_nSlots = g_buildAt = 0;
 }
 
-int StockOf(int cat) { return cat == kArmoryThrowExplosive || cat == kArmoryThrowOther ? armory::kThrowStock : 1; }
+// physics fork test 2 (the player): crafting parts come in a stack like the throwables - grab one, the next comes in behind it
+int StockOf(int cat) { return cat == kArmoryThrowExplosive || cat == kArmoryThrowOther || cat == kArmoryCrafting ? armory::kThrowStock : 1; }
 
 void Close(const char* why)
 {
@@ -763,14 +775,39 @@ bool SafeItemContext(const unsigned char* data, uint32_t* out)
     __try { *out = *reinterpret_cast<const uint32_t*>(data + 0x28); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-void* SpawnOne(uintptr_t player, int32_t id, int rarity, uint32_t* ctxBack)
+// A1b: the item's full condition, as the game reads it right after its own init (+BD605B): the embedded item at data +0x18, its
+// vtable +0xA28 (the same call +6F3530 clamps with). 0 or less = an item without a condition (ammo, throwables).
+float FullCondition(unsigned char* data)
+{
+    using MaxFn = float(__fastcall*)(void* self);
+    __try {
+        void* self = data + 0x18;
+        void** vt = *reinterpret_cast<void***>(self);
+        if (!vt) { return -1.0f; }
+        return reinterpret_cast<MaxFn>(vt[0xA28 / sizeof(void*)])(self);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1.0f; }
+}
+
+// duraBack (optional): [0] the condition the item got (data +4 = the item's +0x44 once it is an InventoryItem: its ItemInfo is at +0x40),
+// [1] the full condition (-1 = the item has none).
+void* SpawnOne(uintptr_t player, int32_t id, int rarity, uint32_t* ctxBack, float* duraBack = nullptr)
 {
     alignas(16) unsigned char data[0xC0] = {};
     void* obj = nullptr;
     __try {
         g_construct(data);
         int32_t v = id;
-        g_init(data, &v, (127u << 3) | static_cast<uint32_t>(rarity & 7), nullptr, nullptr, nullptr, 0, 0);
+        // A1 (test 4, Jay: "every melee weapon from the armory is broken at once"): the context (127 << 3 | rarity) made every item at
+        // level 127. Context 0 = the init draws the seed itself and clamps the level asked to the item's own GenLevelMin / GenLevelMax
+        // (its vtable +0x188 / +0x190), then ORs the rarity in (the 8th argument).
+        // A1b (test 5: "rarity 0, tier 1"): level 1 IS every item's top level - every item script says GenLevelMin(1) / GenLevelMax(1)
+        // (1121 of them, none other), and the game's own call makes level 1 too. Items without the range used to keep 127; now all get 1.
+        g_init(data, &v, 0u, nullptr, nullptr, nullptr, 1, static_cast<int32_t>(rarity & 7));
+        // A1b: what was missing - the game's own item maker (+BD604F) follows the init with the item's full condition (+BD605B) and
+        // +6F3530 (set it, re-pick the condition's ID). Ours stopped after the init, so the item kept whatever condition it had.
+        const float full = FullCondition(data);
+        if (full > 0.0f && g_condition) { g_condition(data, full, false); }
+        if (duraBack) { duraBack[0] = *reinterpret_cast<const float*>(data + 4); duraBack[1] = full; }
         if (ctxBack && !SafeItemContext(data, ctxBack)) { *ctxBack = 0xFFFFFFFFu; }
         obj = g_spawn(data, reinterpret_cast<void*>(player), 6);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
@@ -1008,7 +1045,8 @@ void Grabs(uintptr_t player)
         PickTier(it, &id, &rarity);
         if (it.cat == kCatAmmo) { rarity = 0; }
         uint32_t ctx = 0;
-        void* obj = SpawnOne(player, id, rarity, &ctx);
+        float dura[2] = { -1.0f, -1.0f };
+        void* obj = SpawnOne(player, id, rarity, &ctx, dura);
         if (!obj) {
             LOG("[ARMORY] GRAB %s hand on %s (%d): *** the spawn returned nothing / faulted ***", hand, it.name, id);
             continue;
@@ -1034,10 +1072,10 @@ void Grabs(uintptr_t player)
         char cls[96] = {};
         RttiClassNameOf(reinterpret_cast<uintptr_t>(obj), cls, sizeof(cls));
         LOG("[ARMORY] GRAB %s hand: %s '%s' (%s) id %d of %d tier(s), asked rarity %d (%s) -> the game's item context %08X (rarity %u, "
-            "tier %u), model %s -> real %s %p at the hand (%s) -> handed to lidhand", hand,
+            "level %u), durability %.2f of %.2f, model %s -> real %s %p at the hand (%s) -> handed to lidhand", hand,
             it.cat == kCatAmmo ? "(ammo)" : kCatNames[it.cat], it.name, it.source == 0 ? "base" : it.source == 1 ? "event" : "DLC", id,
             it.nIds, rarity, kRarityNames[rarity], ctx, ctx == 0xFFFFFFFFu ? 0u : (ctx & 7u) % 6u, ctx == 0xFFFFFFFFu ? 0u : (ctx >> 3) & 0x7Fu,
-            it.mesh, cls[0] ? cls : "(no RTTI)", obj,
+            dura[0], dura[1], it.mesh, cls[0] ? cls : "(no RTTI)", obj,
             placed == 2 ? "placed, physics off" : placed == 1 ? "placed, physics still on" : "*** not placed ***");
     }
 }

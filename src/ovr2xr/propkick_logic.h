@@ -129,8 +129,17 @@ constexpr float kChargeUpDeg = 5.0f;        // a charge with nobody to aim at: s
 
 struct InZone { bool on = false; float ahead = 0.0f, side = 0.0f, up = 0.0f; };   // side: + = the player's right
 // Weapons and throwables (Jay after test 48: "a bit larger / easier"): from a little behind the feet to a long step ahead, up to the chest.
-constexpr float kBigAheadM = 1.4f, kBigBackM = 0.2f, kBigSideM = 0.85f, kBigUpM = 1.4f;
-inline InZone Zone(V3 feet, V3 facing, V3 p, bool big = false)
+constexpr float kBigAheadM = 1.4f, kBigSideM = 0.85f, kBigUpM = 1.4f;   // kBigSideM: away from the kicking foot
+// Local test 4 (Jay: a grenade at the feet a little to the side or a step behind was not kicked; 1.14 / 1.19 m to the side, 0.34 m behind):
+// toward the kicking foot's side the leg's own swing reaches further, and a little behind the feet. kick = + the right foot, - the left,
+// 0 = not known (both sides wide).
+constexpr float kSwingSideM = 1.25f, kSwingBackM = 0.45f;
+inline float SideLimit(float side, bool big, int kick)
+{
+    if (!big) { return kZoneSideM; }
+    return kick == 0 || (kick > 0) == (side > 0.0f) ? kSwingSideM : kBigSideM;
+}
+inline InZone Zone(V3 feet, V3 facing, V3 p, bool big = false, int kick = 0)
 {
     InZone z;
     const V3 f = Norm(V3{ facing.x, 0.0f, facing.z }), d = Sub(p, feet);
@@ -138,7 +147,7 @@ inline InZone Zone(V3 feet, V3 facing, V3 p, bool big = false)
     z.ahead = Dot(d, f);
     z.side = -d.x * f.z + d.z * f.x;
     z.up = d.y;
-    z.on = z.ahead >= (big ? -kBigBackM : 0.0f) && z.ahead <= (big ? kBigAheadM : kZoneAheadM) && std::fabs(z.side) <= (big ? kBigSideM : kZoneSideM) && z.up >= -kZoneDownM &&
+    z.on = z.ahead >= (big ? -kSwingBackM : 0.0f) && z.ahead <= (big ? kBigAheadM : kZoneAheadM) && std::fabs(z.side) <= SideLimit(z.side, big, kick) && z.up >= -kZoneDownM &&
            z.up <= (big ? kBigUpM : kZoneUpM);
     return z;
 }
@@ -170,12 +179,37 @@ inline Pull PullStep(float d, float foot, bool runs, uint64_t since)
     if (!runs) { return Pull::Wait; }
     return d < kArrivedM || foot < 0.20f || since >= kPullLateMs ? Pull::Go : Pull::Wait;
 }
-// A live charge nobody stands for: level, where the player faces.
-inline V3 ChargeWay(V3 facing)
+// A live charge nobody stands for: level, where the player faces. (One that lay on the ground: up, or it skims the ground and stops - public test 2.)
+constexpr float kGroundM = 0.15f, kGroundLoftDeg = 20.0f;
+inline V3 ChargeWay(V3 facing, float upDeg = kChargeUpDeg)
 {
     const V3 f = Norm(V3{ facing.x, 0.0f, facing.z });
-    const float up = kChargeUpDeg / 57.29578f;
+    const float up = upDeg / 57.29578f;
     return Len(f) > 0.5f ? V3{ f.x * std::cos(up), std::sin(up), f.z * std::cos(up) } : V3{ 0.0f, std::sin(up), -std::cos(up) };
+}
+
+// At least `deg` up, the same speed and the same way over the ground.
+inline V3 Loft(V3 v, float deg)
+{
+    const float s = Len(v), level = std::sqrt(v.x * v.x + v.z * v.z), up = deg / 57.29578f;
+    if (!(s > 1e-3f) || !(level > 1e-3f) || v.y >= s * std::sin(up)) { return v; }
+    const float k = s * std::cos(up) / level;
+    return { v.x * k, s * std::sin(up), v.z * k };
+}
+// Where a thing will be in s seconds, falling.
+inline V3 Ahead(V3 p, V3 v, float s) { return { p.x + v.x * s, p.y + v.y * s - 4.905f * s * s, p.z + v.z * s }; }
+// The foot is at its fastest about this long into a kick (test 48 and public test 2: a thing taken 63 to 140 ms in leaves 70 to 110 ms later).
+constexpr uint64_t kFootFastMs = 200;
+inline float TimeLeft(uint64_t since) { return since >= kFootFastMs ? 0.0f : std::fmin(0.3f, (kFootFastMs - since) / 1000.0f); }
+// Why a thing near the feet is not in the zone (big = a weapon or a throwable).
+inline const char* WhyOut(const InZone& z, bool big, int kick = 0)
+{
+    if (z.ahead < (big ? -kSwingBackM : 0.0f)) { return "behind the feet"; }
+    if (z.ahead > (big ? kBigAheadM : kZoneAheadM)) { return "too far ahead"; }
+    if (std::fabs(z.side) > SideLimit(z.side, big, kick)) { return "too far to the side"; }
+    if (z.up < -kZoneDownM) { return "too low"; }
+    if (z.up > (big ? kBigUpM : kZoneUpM)) { return "too high"; }
+    return "in the zone";
 }
 
 // ---- WHERE A KICK SENDS IT (Jay after test 48: up into the air, or far to a side, with zombies in front). The foot's own swing no longer says where: the
@@ -198,5 +232,37 @@ inline float AimScore(V3 feet, V3 look, V3 target)
     const float deg = std::acos(std::fmax(-1.0f, std::fmin(1.0f, Dot(d, l) / m))) * 57.29578f;
     return deg <= kAimDeg ? deg + kAimDegPerM * m : -1.0f;
 }
+
+// TEST 5 K2: what slowed a kicked thing in the air - its speed each update since it left (sent = the speed it left with). One update took at least half of
+// all it lost: something SET its speed then (*at, *from, *to say when and from what to what). Else a steady slowdown (drag, or rubbing along something).
+enum Slow { kSlowNone = 0, kSlowStep = 1, kSlowSteady = 2 };
+inline Slow SlowOf(const unsigned short* ms, const float* mps, int n, float sent, unsigned* at, float* from, float* to)
+{
+    if (n <= 0 || !(sent > 0.0f)) { return kSlowNone; }
+    const float lost = sent - mps[n - 1];
+    if (!(lost > 0.1f * sent)) { return kSlowNone; }
+    float was = sent, most = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        if (was - mps[i] > most) { most = was - mps[i]; *at = ms[i]; *from = was; *to = mps[i]; }
+        was = mps[i];
+    }
+    return most >= 0.5f * lost ? kSlowStep : kSlowSteady;
+}
+
+// TEST 5 K2: THE KICK WINDOW (Jay: "a window is open after the drop that would allow an automatic kick to hit the dropped item"). A throwable or a weapon that
+// leaves a hand without a throw is THE kick target for kWindowMs while it is within kWindowM of the feet (flat) and no higher than the knees.
+constexpr unsigned kWindowMs = 2000;
+constexpr float kWindowM = 2.5f, kWindowDownM = 0.3f;
+// K2b (Jay: "raise this up to waist height because the kick comes pretty high"): the top is the player's waist - the hip capsule's top, else 1.0 m.
+constexpr float kWaistM = 1.0f, kWaistMinM = 0.7f, kWaistMaxM = 1.3f;
+inline float Waist(bool have, float hipTopAboveFeet) { return have && hipTopAboveFeet >= kWaistMinM && hipTopAboveFeet <= kWaistMaxM ? hipTopAboveFeet : kWaistM; }
+constexpr float kWindowFlatDeg = 3.0f;   // a window's thing with no enemy near: forward along the kick, flat - never up
+constexpr float kThrowMps = 5.0f;        // let go of faster than this: a throw, no window
+constexpr float kDropSeenMps = 0.3f;     // a loose thing that turns up at a hand: it has to move (fall) to count as just let go of
+constexpr float kAtHandM = 0.6f;
+inline bool LetGoOpens(float mps) { return mps < kThrowMps; }
+inline bool NewAtHand(float mps, float fromGrip) { return fromGrip <= kAtHandM && mps >= kDropSeenMps && mps < kThrowMps; }
+// flat / up: from the player's feet.
+inline bool InWindow(uint64_t since, float flat, float up, float waist = kWaistM) { return since <= kWindowMs && flat <= kWindowM && up <= waist && up >= -kWindowDownM; }
 
 }  // namespace kick

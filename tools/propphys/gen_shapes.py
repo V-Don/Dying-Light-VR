@@ -240,8 +240,8 @@ def bent(S, n, N=24):
     return [[q for s in B[a:b] for q in s] for a, b in zip(cut, cut[1:])]
 
 def drum(S, o):
-    """a closed round thing in o["steps"] steps, cut where they follow its outline best, each n plates crossed"""
-    (x0, z0), n, m = o.get("at", (0.0, 0.0)), o["n"], o["steps"]
+    """a closed round thing in o["steps"] steps, cut where they follow its outline best, each n plates crossed (n = a list: one number a step, 1 = one square box)"""
+    (x0, z0), n = o.get("at", (0.0, 0.0)), o["n"]; m = o.get("steps") or len(n); n = [n] * m if isinstance(n, int) else list(n)
     lo, hi = min(p[1] for p, _ in S), max(p[1] for p, _ in S); N = 60; R = [0.0] * N
     for p, _ in S:
         k = min(N - 1, int((p[1] - lo) / (hi - lo) * N)); R[k] = max(R[k], math.hypot(p[0] - x0, p[2] - z0))
@@ -253,9 +253,10 @@ def drum(S, o):
     cut = [N]
     for k in range(m, 0, -1): cut.append(best[k][cut[-1]][1])
     out, cut = [], cut[::-1]
-    for a, b in zip(cut, cut[1:]):
+    for n, a, b in zip(n, cut, cut[1:]):
         y0, y1, r = lo + (hi - lo) * a / N, lo + (hi - lo) * b / N, (max(R[a:b]) + min(R[a:b])) / 2
-        out += [(c, ax, [max(x, THIN / 2) for x in h]) for c, ax, h in plate((x0, (y0 + y1) / 2, z0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), r * (1 + math.cos(math.pi / (2 * n))) / 2, (y1 - y0) / 2, n)]
+        out += [(c, ax, [max(x, THIN / 2) for x in h]) for c, ax, h in ([((x0, (y0 + y1) / 2, z0), [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)], [0.85 * r, (y1 - y0) / 2, 0.85 * r])] if n == 1 else
+            plate((x0, (y0 + y1) / 2, z0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), r * (1 + math.cos(math.pi / (2 * n))) / 2, (y1 - y0) / 2, n))]
     return out
 
 def local(box, p): return [dot(add(p, box[0], -1), u) for u in box[1]]
@@ -312,6 +313,15 @@ def shapes(V, T, spec):
     parts = [sample(v, t) for v, t in solid]
     out, holes = [], []
     for what, kind, pieces, clip, o in spec:
+        if kind == "at":                             # a box written out: o = (x from, to, y from, to, z from, to)
+            out.append((what, (tuple((o[k] + o[k + 1]) / 2 for k in (0, 2, 4)), [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)], [(o[k + 1] - o[k]) / 2 for k in (0, 2, 4)])))
+            continue
+        if kind == "round":                          # an upright round written out: o = (x, z, radius, y from, to, n crossed boxes with 2n corners)
+            x, z, r, y0, y1, n = o; r *= (1 + math.cos(math.pi / 2 / n)) / 2       # its flats as far in as its corners are out
+            for j in range(n):
+                t = math.pi * j / n
+                out.append((what, ((x, (y0 + y1) / 2, z), [(math.cos(t), 0.0, math.sin(t)), (0.0, 1.0, 0.0), (-math.sin(t), 0.0, math.cos(t))], [r, (y1 - y0) / 2, r * math.tan(math.pi / 2 / n)])))
+            continue
         S = [(p, w) for k in pieces for p, w in parts[k] if all(lo <= p["xyz".index(a)] <= hi for a, (lo, hi) in clip.items())]
         if not S: raise ValueError("%s: nothing is drawn there" % what)
         if kind == "pot":
@@ -498,6 +508,8 @@ def asked(V, T, o):
         if k in o.get("skip", ()): continue
         if o.get("caps"): pv, pt = capped(pv, pt)
         t += [tuple(i + len(v) for i in x) for x in pt]; v += pv
+    for x0, x1, y, z0, z1 in o.get("patch", ()):
+        t += [(len(v), len(v) + 1, len(v) + 2), (len(v), len(v) + 2, len(v) + 3)]; v = v + [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)]
     return v, t
 def capped(V, T):
     """a piece with each open end closed by a fan of triangles"""
@@ -656,7 +668,7 @@ def main():
     rows, rings, opens, sums, bad = [], [], [], [], []
     for m in names:
         _, got, a, b, holes, w, foot = res[m]
-        if abs(foot[0]) > 0.010 or foot[1] > 1.5 and "lies" not in SP.SPEC.get(m, {}): bad.append(m); print("%-30s does not stand: %.0f mm off the floor, %.1f degrees" % (m, 1000 * foot[0], foot[1]))
+        if (abs(foot[0]) > 0.010 or foot[1] > 1.5) and "lies" not in SP.SPEC.get(m, {}): bad.append(m); print("%-30s does not stand: %.0f mm off the floor, %.1f degrees" % (m, 1000 * foot[0], foot[1]))
         if "-v" in sys.argv or max(a[0], b[0]) > FIT:
             print("%-30s %2d boxes | drawn out of them %.1f mm at (%.3f %.3f %.3f) | their surface off the drawn %.1f mm at (%.3f %.3f %.3f), box %d" % ((m, len(got), 1000 * a[0]) + a[1] + (1000 * b[0],) + b[1] + (b[2],)))
         if max(a[0], b[0]) > SP.SPEC.get(m, {}).get("tol", FIT): bad.append(m)

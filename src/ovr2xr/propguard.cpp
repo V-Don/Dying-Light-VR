@@ -23,6 +23,7 @@
 #include "propguard_logic.h"
 #include "propindex.h"
 #include "propindex_logic.h"
+#include "propopen.h"     // PileGuard (test 6 H2)
 #include "stabstick.h"   // StabStickHolds
 #include "spike_spots.inc"
 #include "../common/log.h"
@@ -759,13 +760,63 @@ bool PropSpikeShared(const SpikeRef& s, const void* obj)
 
 void PropGuardWrote(const void* obj, unsigned what, float upMps)
 {
-    if (!PropLiftGuard || !obj) { return; }
+    if ((!PropLiftGuard && !PileGuard) || !obj) { return; }   // test 6 H2: the pile guard asks who touched a prop, so the record is kept for it too
     const ULONGLONG now = GetTickCount64();
     Track* t = TrackOf(obj, -1);
     t->seenMs = now;
     for (int b = 0; b < kWroteN; ++b) { if (what & (1u << b)) { t->wroteMs[b] = now; } }
     if (now - t->upAt >= 1000) { t->upPrev = now - t->upAt < 2000 ? t->up : 0.0f; t->up = 0.0f; t->upAt = now; }
     t->up += upMps;
+}
+
+unsigned PropGuardTouchedWithin(const void* obj, unsigned ms, char* names, int n)
+{
+    if (names && n > 0) { names[0] = 0; }
+    if (!obj) { return 0; }
+    const ULONGLONG now = GetTickCount64();
+    unsigned bits = 0;
+    for (const Track& t : g_tr) {
+        if (t.obj != obj) { continue; }
+        size_t L = 0;
+        for (int b = 0; b < kWroteN; ++b) {
+            if (!((1u << b) & kTouches) || !t.wroteMs[b] || now - t.wroteMs[b] >= ms) { continue; }
+            bits |= 1u << b;
+            if (!names || n <= 0) { continue; }
+            const int k = std::snprintf(names + L, static_cast<size_t>(n) - L, "%s%s %llu ms before", L ? ", " : "", WroteName(b), static_cast<unsigned long long>(now - t.wroteMs[b]));
+            if (k <= 0 || L + static_cast<size_t>(k) >= static_cast<size_t>(n)) { break; }
+            L += static_cast<size_t>(k);
+        }
+        break;
+    }
+    return bits;
+}
+
+bool PropGuardBlastNear(const float p[3], unsigned ms)
+{
+    const ULONGLONG now = GetTickCount64();
+    for (const Blast& b : g_bl) {
+        if (!b.ms || now - b.ms >= ms) { continue; }
+        const float e[3] = { b.p[0] - p[0], b.p[1] - p[1], b.p[2] - p[2] };
+        if (Len(e) < b.r) { return true; }
+    }
+    return false;
+}
+
+bool PropGuardPose(void* obj, float W[12]) { return obj && Ready() && WorldX(obj, W); }
+
+bool PropGuardPutBack(void* obj, int id, const float placed[12])
+{
+    if (!Ready() || !BodyGrabObjectAlive(obj, id)) { return false; }
+    if (Running(obj) && !PutToRest(obj)) { return false; }
+    if (!SetX(obj, placed)) { return false; }
+    PropIndexTouch(obj);
+    return true;
+}
+
+bool PropGuardSetBodyVel(void* obj, const float v[3])
+{
+    void* body = obj && Ready() ? BodyGrabBodyPtr(obj, 0) : nullptr;
+    return body && g_api.setLin && SetVec(g_api.setLin, body, v);
 }
 
 void PropGuardBlast(const float p[3], float r)

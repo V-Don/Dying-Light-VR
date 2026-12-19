@@ -67,6 +67,10 @@ def clamp(x, lo, hi): return lo if x < lo else hi if x > hi else x
 
 
 HOOKS = ("sickle", "scythe", "meat_hook")
+# T1 (test 5 09:57:53: the crowbar "STUCK BY ITS EDGE" in a thigh with no rows, then came back to the hand): a family whose pointed HOOK
+# part (role "hook") is its tip - the claw end is found as a HEAD is (the box end standing farthest out of the shaft) and holds as a hook
+# (kind 2). Only the families named here: the claw hammer / reed knife / meat hook hooks are listed for MAIN, not changed.
+HOOK_PART_FAMS = ("crowbar",)
 
 
 def tips_for(row, fam):
@@ -74,7 +78,8 @@ def tips_for(row, fam):
     parts = fam["parts"]
     out = []
     thrust = [p for p in parts if p["role"] == "blade" and "point" in p["flags"]]
-    head = [p for p in parts if p["role"] in ("head", "spike", "blade") and ("point" in p["flags"] or p["edge"] != "none")
+    headRoles = ("head", "spike", "blade", "hook") if fam["key"] in HOOK_PART_FAMS else ("head", "spike", "blade")
+    head = [p for p in parts if p["role"] in headRoles and ("point" in p["flags"] or p["edge"] != "none")
             and not (p["role"] == "blade" and "point" in p["flags"])]
     if thrust:
         p = thrust[0]
@@ -120,7 +125,9 @@ def tips_for(row, fam):
             pick = [first]
             u1 = unit(radial(first, d))
             blunt = any(p["role"] in ("poll", "face") or "face" in p["flags"] for p in parts if p is not hp)
-            for e in ([] if blunt else cands[1:]):   # a blunt back (a pick's hammer, a felling axe's poll) is not a second tip
+            # a blunt back (a pick's hammer, a felling axe's poll) is not a second tip; nor is anything for a claw (T1: one claw - the
+            # broken crowbar's extra box behind the hand is not a second hook)
+            for e in ([] if blunt or hp["role"] == "hook" else cands[1:]):
                 if norm(radial(e, d)) >= 0.7 * r1 and dot(unit(radial(e, d)), u1) < -0.5:
                     pick.append(e)
                     break
@@ -129,8 +136,12 @@ def tips_for(row, fam):
                 if r < 0.04:   # nothing stands out of the shaft (a head in line with it): no head tip
                     continue
                 width = clamp(hp["thick"], 0.008, 0.03) if isPoint else 0.04
-                out.append(dict(p=e, axis=unit(radial(e, d)), width=width, depth=clamp(r - 0.02, 0.03, 0.20), edge=not isPoint,
-                                how="head"))
+                t = dict(p=e, axis=unit(radial(e, d)), width=width, depth=clamp(r - 0.02, 0.03, 0.20), edge=not isPoint,
+                         how="head")
+                if hp["role"] == "hook":   # T1: a claw holds as a hook
+                    t["kind"] = 2
+                    t["how"] = "hook"
+                out.append(t)
     if fam["key"] in HOOKS:
         for t in out:
             t["kind"] = 2

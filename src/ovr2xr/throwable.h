@@ -62,6 +62,7 @@ bool ThrowableBusy();
 void ThrowableSetHand(int hand);
 // Activation (test vest-23). Pad thread: the activation button for `hand` (0 right / 1 left); does that hand hold a readied explosive
 // (the button is the activation's then)? Game thread: an unactivated let-go to drop inert - its hand, -1 = none (taken once).
+extern bool  ThrowKickCut;          // throw_kick_cut (K3, hidden)
 extern bool  ThrowableRequireArm;   // throwable_require_arm
 extern float ThrowableArmFuseS;     // throwable_arm_fuse_s
 void ThrowableArmPress(int hand);

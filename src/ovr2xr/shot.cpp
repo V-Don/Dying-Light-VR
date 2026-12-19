@@ -38,6 +38,8 @@ namespace {
 constexpr int kIdle = 0, kAsked = 1, kTold = 2, kCopied = 3, kWriting = 4;
 volatile LONG g_state = kIdle;
 volatile LONG64 g_since = 0;
+volatile LONG64 g_hudMs = 0;   // the HUD pop-up (ShotHud): when the last picture was taken
+volatile LONG g_hudOk = 1;     // ... and whether it was saved
 std::mutex g_m;              // the name and the text
 std::string g_name, g_text;
 int g_count = 0;
@@ -140,6 +142,7 @@ DWORD WINAPI Writer(LPVOID p)
     FILE* t = nullptr;
     const bool text = _wfopen_s(&t, (base + L".txt").c_str(), L"wb") == 0 && t && fwrite(j->text.data(), 1, j->text.size(), t) == j->text.size();
     if (t) { fclose(t); }
+    if (done != j->n) { InterlockedExchange(&g_hudOk, 0); }
     LOG("[SHOT] %s: %s, %s", j->name.c_str(), done == j->n ? "picture saved" : "*** THE PICTURE COULD NOT BE WRITTEN ***", text ? "text saved" : "*** the text could not be written ***");
     if (SUCCEEDED(ci)) { CoUninitialize(); }
     delete j;
@@ -154,6 +157,7 @@ void DropCopies()
 }
 void Fail(const char* why)
 {
+    InterlockedExchange(&g_hudOk, 0);
     LOG("[SHOT] *** no picture: %s ***", why);
     DropCopies();
     InterlockedExchange(&g_state, kIdle);
@@ -205,8 +209,17 @@ static void TakeIt()
         InterlockedExchange64(&g_since, static_cast<LONG64>(GetTickCount64()));
         InterlockedExchange(&g_state, kAsked);
         PulseController(kRightHand, 0.5f, 60);
+        InterlockedExchange64(&g_hudMs, static_cast<LONG64>(GetTickCount64()));
+        InterlockedExchange(&g_hudOk, 1);
         LOG("[SHOT] %s: taken now", n);
     }
+}
+
+int ShotHud()
+{
+    const ULONGLONG at = static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_hudMs, 0, 0));
+    if (!at || GetTickCount64() - at > 2000) { return 0; }
+    return InterlockedCompareExchange(&g_hudOk, 0, 0) ? 1 : 2;
 }
 
 bool ShotButtonPoll(bool allowed, bool down, bool hasJob)

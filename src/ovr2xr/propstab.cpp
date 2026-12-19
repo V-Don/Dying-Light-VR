@@ -23,6 +23,7 @@
 #include "offhand.h"
 #include "physattach.h"    // PhysTipRows
 #include "physdmg.h"       // PhysDmgProfileOfMesh, PhysDmgMeshSharp, PhysicalArmKg
+#include "physdmg_logic.h" // SurfaceName (W1 probe)
 #include "playerbody.h"    // SolidsOf
 #include "propopen.h"      // PropHasFit
 #include "solids_logic.h"
@@ -215,6 +216,52 @@ void Begin(uintptr_t player, int h, const PropHit& p, uintptr_t item, const char
     (void)player;
 }
 
+// ---- W1 PROBE (log only): what a sharp tip meets that is no prop - the level's mesh and its surface id (wood or not?) ----
+struct Ran { unsigned sharp = 0, moving = 0, props = 0, level = 0, levelSaid = 0; } g_ran;   // since the last RAN line
+ULONGLONG g_levelAsk[2] = {}, g_levelSaid[2] = {};
+char g_levelLast[2][64] = {};
+void LevelLook(uintptr_t player, int h, const float tip[3], const float ax[3], float into, const char* weapon, ULONGLONG now)
+{
+    if (!PropStabLevelProbe || now - g_levelAsk[h] < 100) { return; }   // fourteen short rays: ten times a second at most
+    g_levelAsk[h] = now;
+    PropLevelHit lh;
+    if (!PropIndexLevelAt(player, tip, &lh, 0.12f) || !lh.level || lh.gap > 0.12f) { return; }   // the real tip may be some cm past the surface the drawn one is held at
+    ++g_ran.level;
+    const char* mesh = lh.simple ? lh.mesh : "";
+    if (now - g_levelSaid[h] < 1000 && std::strcmp(g_levelLast[h], mesh) == 0) { return; }   // the same thing: once a second
+    g_levelSaid[h] = now;
+    std::snprintf(g_levelLast[h], sizeof(g_levelLast[h]), "%s", mesh);
+    ++g_ran.levelSaid;
+    if (g_ran.levelSaid > 120) { return; }
+    const float d[3] = { lh.point[0] - tip[0], lh.point[1] - tip[1], lh.point[2] - tip[2] }, dl = Len(d);
+    const float facing = dl > 1e-3f ? (d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2]) / dl : 1.0f;
+    LOG("[PROPSTAB] LEVEL: a sharp tip met '%s' material %d (%s) | skin '%s', %s #%d | the %s hand's %s at %.2f m/s along its axis, the surface %.1f cm off, %.0f deg from its axis | log only",
+        mesh, lh.surf, physdmg::SurfaceName(lh.surf), lh.simple ? lh.skin : "", lh.simple ? "simple object" : lh.why, lh.id, Side(h), weapon, into, lh.gap * 100.0f,
+        std::acos(std::fmax(-1.0f, std::fmin(1.0f, facing))) * 57.2958f);
+}
+void RanTick(ULONGLONG now)
+{
+    static ULONGLONG s_at = 0;
+    static bool s_ready = false;
+    if (!s_ready) {
+        s_ready = true;
+        s_at = now;
+        LOG("[PROPSTAB] READY - prop_stab %s, prop_lever %s, prop_stab_leave %s, prop_stab_level_probe %s: a sharp tip moving in at 0.3 m/s or more is tested against "
+            "props within 6 cm%s", PropStab ? "ON" : "OFF", PropLever ? "ON" : "OFF", PropStabLeave ? "ON" : "OFF", PropStabLevelProbe ? "ON" : "OFF",
+            PropStabLevelProbe ? ", and the level within 12 cm (its mesh and surface id, logged only)" : "");
+        return;
+    }
+    if (now - s_at < 60000) { return; }
+    s_at = now;
+    static unsigned s_lines = 0;
+    if (g_ran.sharp && s_lines < 120) {
+        ++s_lines;
+        LOG("[PROPSTAB] RAN the last 60 s: %u updates with a sharp weapon in a hand, %u with a tip moving in, %u props met, %u level hits (%u told)", g_ran.sharp, g_ran.moving,
+            g_ran.props, g_ran.level, g_ran.levelSaid);
+    }
+    g_ran = Ran{};
+}
+
 // ---- a blade in the hand, not lodged: is a tip going into a prop? ----
 void TryTick(uintptr_t player, int h, ULONGLONG now)
 {
@@ -257,6 +304,7 @@ void TryTick(uintptr_t player, int h, ULONGLONG now)
     if (t.item != item || t.n != n || dt > 0.004f) { t.item = item; t.n = n; t.ms = now; std::memcpy(t.p, p, sizeof(t.p)); }
     if (t.obj && now - t.last > 200) { t.obj = nullptr; }
     if (!velOk) { return; }
+    ++g_ran.sharp;
     float kg = 1.0f;
     if (const physdmg::Profile* pf = PhysDmgProfileOfMesh(nm)) { if (pf->mass > 0.05f) { kg = pf->mass; } }
     const bool two = TwoHands(h);
@@ -264,8 +312,10 @@ void TryTick(uintptr_t player, int h, ULONGLONG now)
     for (int i = 0; i < n; ++i) {
         const float into = vel[i][0] * ax[i][0] + vel[i][1] * ax[i][1] + vel[i][2] * ax[i][2];
         if (into < 0.3f) { continue; }
+        ++g_ran.moving;
         PropHit hits[6];
         const int nh = PropIndexNear(p[i], 0.06f, propidx::kAnyPhys, hits, 6);
+        if (nh <= 0) { LevelLook(player, h, p[i], ax[i], into, nm, now); }   // W1 probe: no prop near this tip - the level?
         int tested = 0;
         for (int j = 0; j < nh && tested < 2; ++j) {
             const PropHit& ph = hits[j];
@@ -296,9 +346,17 @@ void TryTick(uintptr_t player, int h, ULONGLONG now)
             const Out o = Decide(in);
             if (o.v == V::Away) { continue; }
             t.last = now;
-            if (t.obj != ph.obj) { t.obj = ph.obj; t.since = now; t.said = false; }
             const char* part = c.part >= 0 ? c.partName : "?";
             const char* mat = c.part >= 0 ? c.material : "no family";
+            if (t.obj != ph.obj) {
+                t.obj = ph.obj; t.since = now; t.said = false;
+                ++g_ran.props;
+                static unsigned s_met = 0;
+                if (s_met++ < 120) {   // W1: proof that a tip met a prop at all
+                    LOG("[PROPSTAB] %s hand: a sharp tip met prop '%s' (%s, part %s of %s) at %.2f m/s along its axis%s", Side(h), ph.mesh, ph.cls, part, mat, into,
+                        ph.anchored ? " - ANCHORED" : !ph.movable ? " - FIXED" : "");
+                }
+            }
             if (o.v == V::In) {
                 Begin(player, h, ph, item, nm, W, I, s, ax[i], o, part);
                 if (!g_l[h].on) { return; }
@@ -339,6 +397,7 @@ bool LeverReady(Lodged& L, int h, ULONGLONG now)
     }
     if (!HeavyUnfix) { L.wake = -1; return false; }
     const char* why = "?";
+    PropGuardWrote(L.obj, propguard::kLever);   // test 6 H2: the blade's wake is the player's
     const int r = BodyGrabWakePhysics(L.obj, &why);
     LOG("[LEVER] %s on %s: the blade frees it - %s (%s)", Side(h), L.prop, r == 1 ? "physics started" : r == 0 ? "not yet" : "*** FAULT ***", why);
     if (r < 0 || (r == 0 && !std::strstr(why, "queued"))) { L.wake = -1; return false; }
@@ -461,6 +520,7 @@ void PropStabTick(uintptr_t player)
 {
     if (!player) { return; }
     const ULONGLONG now = GetTickCount64();
+    RanTick(now);
     for (int h = 0; h < 2; ++h) {
         if (g_l[h].on) { HoldTick(player, h, now); } else { TryTick(player, h, now); }
     }

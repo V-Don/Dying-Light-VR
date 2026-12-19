@@ -11,6 +11,7 @@
 #include "vest.h"
 #include "holsterkeep.h"
 
+#include "bodygrab.h"    // BodyGrabObjectsNear (the UV lamp probe)
 #include "boneblend.h"   // BowItemElemId, BowItemElemWorld, ItemMeshName
 #include "camhook.h"     // BoneProbeCapturedModel
 #include "controllers.h"
@@ -25,6 +26,8 @@
 #include "throwable.h"
 #include "weaponholster_logic.h"   // test 33: the pistol slots that share vest spots
 #include "../common/log.h"
+
+#include "armory_logic.h"   // FakeFirecrackerId
 
 #include <windows.h>
 #include <cmath>
@@ -48,6 +51,13 @@ float VestTopY = -0.30f;
 float VestRowGap = 0.15f;
 float VestFrontZ = -0.12f;
 float VestSlotOff[7][3] = {};
+bool  UvLampEnable = true;
+bool  UvLampProbe = true;
+bool  UvLampMoveTry = true;
+bool  UvLampFlip = false;
+bool  UvLampInHand = true;   // uv_lamp_in_hand (Jay test 8: "an option to use the headlamp UV light, or a handheld UV light")
+float UvLampReach = 0.11f;
+float UvLampOff[3] = {};
 
 void VestSlotGridCentre(int i, float out[3])
 {
@@ -308,6 +318,10 @@ bool SelectEquip(uintptr_t pl, uintptr_t entry)
 // back to the hook by itself; a grenade put back on the vest, dropped or never readied stayed selected, and the left bumper asked for IT: 20 presses in a
 // row did nothing. What was selected before ours is remembered here and selected again once the hands are done (SelectionBack, the game tick).
 struct Quick { int ours = -1, before = -1; bool use = false; ULONGLONG idle = 0; } g_quick;
+// Test 2 (physics fork): the grappling hook is a special item with count 0 - not in the list RefreshInventory reads, so after a grenade
+// from the vest the quick item stayed the grenade and the left bumper threw nothing. The hook's entry is kept when the game selects it
+// (for this player only: a load makes a new player).
+uintptr_t g_hookEntry = 0, g_hookPlayer = 0;
 void NoteOurs(uintptr_t player, uintptr_t entry, bool use)
 {
     const uintptr_t cur = SelectedEquip(player);
@@ -369,6 +383,46 @@ uintptr_t EntryOf(int id)
     return 0;
 }
 
+// Test 10: after a level change the hook's old entry is dead and it is not in the inventory list (count 0): test 8 "nothing to go back to"
+// twice, the quick item the UV lamp. The game's own quick row holds it.
+uintptr_t HookInRow(uintptr_t pl)
+{
+    uint32_t n = 0;
+    uintptr_t row = 0;
+    if (!Rd(pl + kSlotCountOff, n) || !Rd(pl + kSlotArrayOff, row) || !row || n > 64) { return 0; }
+    for (uint32_t i = 0; i < n; ++i) {
+        uintptr_t it = 0;
+        if (Rd(row + kSlotStride * i, it) && it && ItemTypeOf(it) == kHookType) { return it; }
+    }
+    return 0;
+}
+uintptr_t FindHook(uintptr_t pl)
+{
+    for (int i = 0; i < g_invCount; ++i) { if (ItemTypeOf(g_invE[i]) == kHookType) { return g_invE[i]; } }
+    if (const uintptr_t h = HookInRow(pl)) { return h; }
+    return g_hookEntry && g_hookPlayer == pl && ItemTypeOf(g_hookEntry) == kHookType ? g_hookEntry : 0;
+}
+// game tick: the UV lamp is the quick item and no hand holds it (a load, or the game going back to it after a throw) -> the hook. The lamp
+// lives on the collarbone; the bumper is the grapple.
+void LampNeverStays(uintptr_t player, bool handsIdle, ULONGLONG now)
+{
+    static ULONGLONG s_since = 0, s_next = 0;
+    static int s_fails = 0;
+    const uintptr_t cur = SelectedEquip(player);
+    if (!UvLampEnable || g_quick.ours >= 0 || !handsIdle || ThrowableBusy() || ThrowableHoldsL2() || !cur || ItemIdOf(cur) != 453) { s_since = 0; return; }
+    if (!s_since) { s_since = now; return; }
+    if (now - s_since < 600 || now < s_next) { return; }
+    s_next = now + 2000;
+    RefreshInventory();
+    const uintptr_t hook = FindHook(player);
+    if (!hook) {
+        if (++s_fails <= 5) { LOG("[VEST] GRAPPLE NOT FOUND: the UV lamp is the quick item and there is no grappling hook in the inventory or on the quick row (not owned yet?)"); }
+        return;
+    }
+    const bool ok = SelectEquip(player, hook);
+    LOG("[VEST] GRAPPLE BACK: the UV lamp had stayed the quick item with no hand on it -> the GRAPPLING HOOK (item ID %d) - %s", ItemIdOf(hook), ok ? "ok" : "*** not taken ***");
+}
+
 // game tick: our item is still selected and no hand needs it any more -> what was selected before; that is gone: the hook.
 void SelectionBack(uintptr_t player, bool handsIdle, ULONGLONG now)
 {
@@ -382,8 +436,11 @@ void SelectionBack(uintptr_t player, bool handsIdle, ULONGLONG now)
     g_quick = Quick{};
     if (!still || ours == before) { return; }   // the game or the player chose another one; or it was the player's own choice
     RefreshInventory();
-    uintptr_t back = before >= 0 ? EntryOf(before) : 0;
-    for (int i = 0; !back && i < g_invCount; ++i) { if (ItemTypeOf(g_invE[i]) == kHookType) { back = g_invE[i]; } }
+    // test 5 (Jay: "a continuous grapple hook issue where it disables itself for a while"): 28 times the quick item went back to the UV
+    // lamp (453) - the lamp was the selection before (it is selected while it is taken), and then the grapple's button held the lamp.
+    // The lamp lives on the collarbone: never go back to it; the grappling hook instead.
+    uintptr_t back = before >= 0 && before != 453 ? EntryOf(before) : 0;
+    if (!back) { back = FindHook(player); }
     if (!back) { const int n = InQuickRow(player, cur); LOG("[VEST] item ID %d stays the quick item: nothing to go back to (before it ID %d, on the row %d)", ours, before, n); return; }
     const bool ok = SelectEquip(player, back);
     LOG("[VEST] QUICK ITEM BACK: item ID %d -> ID %d (type %d%s) - %s", ours, ItemIdOf(back), ItemTypeOf(back), ItemTypeOf(back) == kHookType ? ", the GRAPPLING HOOK" : "",
@@ -414,7 +471,7 @@ bool Inv34(const float m[12], float o[12])
     return true;
 }
 
-int g_spine = -1, g_holder[2] = { -1, -1 };
+int g_spine = -1, g_holder[2] = { -1, -1 }, g_handL = -1;
 int g_pelvis = -1, g_lthigh = -1, g_rthigh = -1, g_neck = -1, g_refcam = -1;
 // The body axes IN THE CHEST BONE's frame (columns: right, up, forward), latched from the skeleton: up = pelvis -> neck, right = left
 // thigh -> right thigh, forward = their cross, signed toward the eyes (refcamera ahead of the neck). Fixed in the bone, so a slot rides
@@ -439,7 +496,11 @@ const float kDefaultOff[kSlots][3] = { { -0.09f, 0.00f, 0.19f }, { 0.09f, 0.00f,
 // out of the zone by the time the grip closed. The PRESS reach is now 0.12 (pouch 0.14) with a sticky exit (x kStickyExit) and a 350 ms
 // grace after leaving; the put-back test of a drawn throwable keeps the old tight radius (SlotReachTight), so a throw made close to the
 // chest is not taken for a put-back.
-float SlotReach(int i) { return i == 4 ? 0.14f : i >= 5 ? 0.13f : 0.12f; }
+// Test 10 (Jay: "a ton of medkit grabs by accident ... shrink the medkit profile"): a slot with a medkit has a smaller reach, nearly no sticky
+// exit and no grace after leaving, and its model on the body is kMedkitScale of its size (SlotRel; in the hand it keeps its own size).
+constexpr float kMedkitScale = 0.6f, kMedkitReach = 0.10f;
+bool SlotIsKit(int i) { return i >= 0 && i < kSlots && g_slots[i].id >= 0 && g_slots[i].kind == kMedkit; }
+float SlotReach(int i) { return SlotIsKit(i) ? kMedkitReach : i == 4 ? 0.14f : i >= 5 ? 0.13f : 0.12f; }
 float SlotReachTight(int i) { return i == 4 ? 0.11f : i >= 5 ? 0.10f : 0.09f; }
 // test 33: a pistol holstered on the chest column / belt this vest slot shares - the slot is out of play (no zone, no stow, no edit)
 bool SlotBlocked(int i)
@@ -448,6 +509,7 @@ bool SlotBlocked(int i)
     return w >= 0 && WeaponSlotOccupied(w);
 }
 constexpr float kStickyExit = 1.5f;
+float StickyExit(int i) { return SlotIsKit(i) ? 1.15f : kStickyExit; }
 constexpr ULONGLONG kZoneGraceMs = 350;
 // published by the game tick for the pad thread and lidhand
 volatile LONG g_zoneV[2] = { -1, -1 }, g_nearV[2] = { -1, -1 }, g_editDragV[2] = { -1, -1 };
@@ -568,6 +630,14 @@ void SlotRel(int i, float rel[12])
         const float a = VestMedkitTiltDeg * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
         R[4] = c; R[5] = -s; R[7] = s; R[8] = c;   // Rx: the mesh's up -> the body's forward at 90
         o[2] -= VestMedkitInM;
+        for (float& v : R) { v *= kMedkitScale; }
+        static bool s_said = false;
+        if (!s_said) {
+            s_said = true;
+            // [PROBE: VEST] gate=vest_enable  site=HEADSET  log-only=no
+            LOG("[VEST] MEDKIT SMALL: the %s slot's medkit is drawn at %.0f %% of its size, reach %.2f m (was %.2f), no grace", kSlotNames[i],
+                kMedkitScale * 100.0f, kMedkitReach, i == 4 ? 0.14f : i >= 5 ? 0.13f : 0.12f);
+        }
     }
     for (int r = 0; r < 3; ++r) {
         for (int c = 0; c < 3; ++c) {
@@ -608,6 +678,7 @@ bool Bones(void* body)
         if (g_spine < 0) { g_spine = BowItemElemId(b, "spine2"); }
         g_holder[0] = BowItemElemId(b, "r_handholder");
         g_holder[1] = BowItemElemId(b, "l_handholder");
+        g_handL = BowItemElemId(b, "l_hand");
         g_pelvis = BowItemElemId(b, "pelvis");
         g_lthigh = BowItemElemId(b, "l_thigh");
         g_rthigh = BowItemElemId(b, "r_thigh");
@@ -695,9 +766,11 @@ void ApplySlotVisibility(Slot& s)
     if (s.shown != want && PromptModelSetVisible(s.vis, want)) { s.shown = want; }
 }
 
-void ShowHand(int h, void* body, const char* mesh)
+// posed: a throwable readied for the throw (ArmThrow) - the LEFT copy sits in Jay's posed hold mirrored (ThrowPoseLeftLocal), the hand's
+// fingers round it (boneblend's throwable finger pass), instead of on the holder (public test 2 W1: clips 151841_5, 154031_16 - the
+// grenade on the wrist, the fingers open). A mesh with no row keeps the holder placement below.
+void ShowHandOn(HandVis& v, int h, void* body, const char* mesh, bool posed, bool flipZ = false, bool lensOut = false)
 {
-    HandVis& v = g_handVis[h];
     if (v.vis.object && !PromptModelAlive(v.vis)) { v.vis = {}; HandCarryForget(v.carry, "vest hand model gone"); }
     if (v.vis.object && strcmp(v.visMesh, mesh) != 0) {
         PromptModelSetVisible(v.vis, false);
@@ -710,12 +783,14 @@ void ShowHand(int h, void* body, const char* mesh)
         v.vis = {};
         return;
     }
-    if (!v.carry.active) {
+    {
         // Test vest-24 (Jay: "the left hand mirroring provides an upside down model that doesnt line up with the actual hand, similar to
         // the original weapon left hand issue"): the LEFT holder is the engine's mirrored bone - the left copy takes the left akimbo
         // weapon's turn (left_weapon_rot_*, default roll 180 - the fix Jay confirmed on melee), about the holder.
         float local[12] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
-        if (h == 1) {
+        if (h == 1 && posed && ThrowPoseLeftLocal(mesh, local)) {
+            // Jay's row, mirrored (logged once by boneblend's [THROWPOSE L])
+        } else if (h == 1) {
             const float kD = 0.01745329f;
             const float px = LeftWeaponRot[0] * kD, yy = LeftWeaponRot[1] * kD, rz = LeftWeaponRot[2] * kD;
             const float cp = cosf(px), sp = sinf(px), cy = cosf(yy), sy = sinf(yy), cr = cosf(rz), sr = sinf(rz);
@@ -735,14 +810,67 @@ void ShowHand(int h, void* body, const char* mesh)
             }
             for (int r = 0; r < 3; ++r) { for (int c = 0; c < 3; ++c) { local[r * 4 + c] = R[r * 3 + c]; } }
         }
+        if (flipZ) {   // the UV lamp's lens at the mesh's -Z: 180 about the holder's Y
+            for (int r = 0; r < 3; ++r) { local[r * 4] = -local[r * 4]; local[r * 4 + 2] = -local[r * 4 + 2]; }
+        }
+        if (lensOut) {
+            // test 8 (Jay: "the UV light did not come out of the head of the flashlight ... it was facing out of the side, similar to how
+            // our left hand guns would be held in the past"): a held blade runs along the holder's +Y (tip_table.inc: every tip at +Y), the
+            // lamp's lens is the mesh's Z - so the mesh's Z is turned onto the holder's +Y (-90 about X): the lens points out of the fist.
+            for (int r = 0; r < 3; ++r) {
+                const float y = local[r * 4 + 1], z = local[r * 4 + 2];
+                local[r * 4 + 1] = -z;   // mesh Y -> what was -Z
+                local[r * 4 + 2] = y;    // mesh Z -> what was +Y
+            }
+        }
         void* copy = static_cast<char*>(v.vis.object) - 40;
-        if (!HandCarryTakeWorld(v.carry, copy, body, g_holder[h], local)) {
-            LOG("[VEST] %s hand model could not be attached to the hand", h ? "LEFT" : "RIGHT");
-            return;
+        // Test 10 (Jay: grenades and dynamite "sitting too far back in the hand"; clips 124119_16, 124138_17, 124152_18: the LEFT copy one
+        // hand length back, on the wrist, the fingers curled round nothing). The l_handholder element is the animation's, the fingers are the
+        // hand bone's: the left copy hangs off l_hand, with the handholder where the mesh ASSET has it (the right item's rule: r_hand x rel).
+        int elem = g_holder[h];
+        float hold[12];
+        if (h == 1 && g_handL >= 0 && HandHolderAuthored(1, hold)) {
+            float onHand[12];
+            Mul34(hold, local, onHand);
+            // The posed row places the mesh's "Holder" element; the copy is moved by its root - the difference is taken out when there is one.
+            float W[12], H[12], Wi[12], rh[12], rhi[12];
+            const int hid = posed ? BowItemElemId(reinterpret_cast<uintptr_t>(copy), "Holder") : -1;
+            float off = 0.0f;
+            if (hid >= 0 && LidObjWorld(copy, W) && BowItemElemWorld(reinterpret_cast<uintptr_t>(copy), hid, H) && Inv34(W, Wi)) {
+                Mul34(Wi, H, rh);
+                off = std::sqrt(rh[3] * rh[3] + rh[7] * rh[7] + rh[11] * rh[11]);
+                if (off < 0.40f && Inv34(rh, rhi)) { Mul34(onHand, rhi, local); } else { memcpy(local, onHand, sizeof(local)); }
+            } else {
+                memcpy(local, onHand, sizeof(local));
+            }
+            elem = g_handL;
+            if (!v.shown) {
+                static int s_said = 0;
+                float B[12], G[12], Bi[12], g[12] = {};
+                if (ElemW(body, g_handL, B) && ElemW(body, g_holder[1], G) && Inv34(B, Bi)) { Mul34(Bi, G, g); }
+                if (++s_said <= 60) {
+                    // [PROBE: LEFTHOLD] gate=none  site=HEADSET  log-only=no
+                    LOG("[LEFTHOLD] %s%s hangs off the LEFT HAND bone at (%.3f %.3f %.3f) m | the game's handholder now (%.3f %.3f %.3f), the asset's "
+                        "(%.3f %.3f %.3f) | the mesh's Holder is %.0f mm from its root", mesh, posed ? " (posed hold)" : "", local[3], local[7], local[11],
+                        g[3], g[7], g[11], hold[3], hold[7], hold[11], off * 1000.0f);
+                }
+            }
+        }
+        if (v.carry.active && v.carry.onElem != elem) { HandCarryReleaseWorld(v.carry, nullptr, "vest hand model changes bone"); }
+        if (!v.carry.active) {
+            if (!HandCarryTakeWorld(v.carry, copy, body, elem, local)) {
+                LOG("[VEST] %s hand model could not be attached to the hand", h ? "LEFT" : "RIGHT");
+                return;
+            }
+        } else if (HandCarryRelChanged(v.carry, local)) {
+            // public test 2 W1: the copy stays attached between draws (HideHand only hides it) - a posed throw after a plain draw of the
+            // same mesh (or the other way round) moves it to the right hold. Only on a change.
+            HandCarrySetWorldLocal(v.carry, local);
         }
     }
     v.shown = PromptModelSetVisible(v.vis, true);
 }
+void ShowHand(int h, void* body, const char* mesh, bool posed = false) { ShowHandOn(g_handVis[h], h, body, mesh, posed); }
 
 void HideHand(int h)
 {
@@ -922,7 +1050,7 @@ bool ArmThrow(int h, uintptr_t entry, int id, const char* mesh, void* body, uint
         onRow > 0 ? "yes" : onRow == 0 ? "NO (selected by the vest's own write)" : "unreadable");
     InterlockedExchange(&g_throwHandV, h);
     ThrowableSetHand(h);
-    if (h == 1 && mesh && mesh[0]) { ShowHand(h, body, mesh); }
+    if (h == 1 && mesh && mesh[0]) { ShowHand(h, body, mesh, true); }
     InterlockedExchangePointer(&g_throwEntryV, reinterpret_cast<void*>(entry));
     c.state = kThrowing;
     c.sawBusy = false;
@@ -1071,6 +1199,508 @@ void ResetVisuals(const char* why)
     }
 }
 
+// ===== THE UV LAMP ON THE COLLARBONE (orders U0 / U1, Jay after public test 3; log tag [UVLAMP]) =====
+// A torch model (flashlight_cin.msh, the game's own 14 cm hand torch - the UV lamp has no model) rides the chest bone at the LEFT
+// collarbone. U2 (Jay after test 4): the TRIGGER there with an EMPTY hand (either hand; a hand with a weapon may not) takes it into
+// that hand, makes the UV lamp (ID 453, Flashlight_Superlight) the selected quick item and, once the game has it selected, lights it
+// (L2 255) while the trigger stays pulled. Let go of the trigger: the model flies back to the collarbone, L2 (and R2 for the right
+// hand) is held off until it reads released (the light goes off; the hook does not fire), and SelectionBack puts the hook back. The
+// lamp is never dropped and never leaves the inventory: the model is ours, the item is only selected. No UV lamp owned = no model.
+// The LIGHT still comes from where the game puts it (the head) - the U0b probe below finds out whether it can be moved to the hand.
+constexpr int kUvLampId = 453;
+const char* const kUvLampMesh = "flashlight_cin.msh";
+const float kUvLampDefault[3] = { -0.10f, 0.17f, 0.15f };   // right / up / forward of the chest bone: the left collarbone
+constexpr ULONGLONG kUvFlyMs = 180;
+struct UvLamp {
+    PromptModel vis;           // the collarbone copy (on the chest bone)
+    HandCarry carry;
+    bool shown = false;
+    NearEyes eyes;
+    float rel[12] = {};
+    bool relOk = false;
+    HandVis hand[2];           // the in-hand copies (on the hand holders)
+    int held = -1;             // the hand holding it
+    int owned = -1;            // CountOf(453) at the last look (-1 unknown)
+    ULONGLONG ownedAt = 0;
+    ULONGLONG flyT0 = 0;       // flying back from flyFrom (chest-bone frame) to the slot
+    float flyFrom[12] = {};
+    ULONGLONG heldAt = 0;
+    bool wasEdit = false;
+};
+UvLamp g_uv;
+volatile LONG g_uvWantV[2] = { 0, 0 };       // pad: the grip holds the lamp (taken at the press edge)
+volatile LONG g_uvHeldV = -1;                // game: the hand that holds it
+volatile float  g_uvAimDeg = 0.0f;           // game: the held lamp's lens pitch (deg, up +)
+volatile LONG64 g_uvAimMs = 0;               // ... when
+volatile LONG g_uvOwnedV = 0;                // game: the player owns the UV lamp (a model is shown)
+volatile float g_uvDistV[2] = { -1.0f, -1.0f };
+volatile LONG g_uvDragV[2] = { -1, -1 };     // the holster editor drags the lamp slot
+volatile LONG g_uvMuteL2V = 0;               // L2 held off from a let-go until the button is released
+volatile LONG g_uvL2V = 0;                   // what the game got for L2 last (VestPadL2Final)
+volatile LONG g_uvMuteR2V = 0;               // the same for R2 after a RIGHT-hand lamp
+volatile LONG g_uvLitOkV = 0;                // game: the UV lamp is the selected quick item while held - the trigger may light it
+
+void UvLampOffNow(float o[3]) { for (int k = 0; k < 3; ++k) { o[k] = kUvLampDefault[k] + UvLampOff[k]; } }
+
+void UvLampRelNow(float rel[12])
+{
+    float o[3];
+    UvLampOffNow(o);
+    const float f = UvLampFlip ? -1.0f : 1.0f;   // the lens at the mesh's -Z: turned 180 about up
+    const float R[9] = { f, 0, 0, 0, 1, 0, 0, 0, f };
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) { rel[r * 4 + c] = g_B[r * 3] * R[c] + g_B[r * 3 + 1] * R[3 + c] + g_B[r * 3 + 2] * R[6 + c]; }
+        rel[r * 4 + 3] = g_B[r * 3] * o[0] + g_B[r * 3 + 1] * o[1] + g_B[r * 3 + 2] * o[2];
+    }
+}
+
+void UvSlotVisible(bool want)
+{
+    if (!g_uv.vis.object || !g_uv.carry.active) { return; }
+    const bool w = want && !NearEyesCut(g_uv.eyes, static_cast<char*>(g_uv.vis.object) - 40, kUvLampMesh, "uvlamp");
+    if (g_uv.shown != w && PromptModelSetVisible(g_uv.vis, w)) { g_uv.shown = w; }
+}
+
+bool UvSlotModel(void* body, const float rel[12])
+{
+    if (g_uv.vis.object && !PromptModelAlive(g_uv.vis)) { g_uv.vis = {}; HandCarryForget(g_uv.carry, "uv lamp model gone"); g_uv.shown = false; }
+    if (!g_uv.vis.object) {
+        if (!PromptModelCreate(reinterpret_cast<void*>(g_player), kUvLampMesh, g_uv.vis) || !PromptModelSetMesh(g_uv.vis, kUvLampMesh)) {
+            static int s_n = 0;
+            if (s_n++ < 5) { LOG("[UVLAMP] the collarbone model %s could not be created", kUvLampMesh); }
+            g_uv.vis = {};
+            return false;
+        }
+        PromptModelSetVisible(g_uv.vis, false);
+        g_uv.shown = false;
+    }
+    if (!g_uv.carry.active) {
+        if (!HandCarryTakeWorld(g_uv.carry, static_cast<char*>(g_uv.vis.object) - 40, body, g_spine, rel)) {
+            static int s_n = 0;
+            if (s_n++ < 5) { LOG("[UVLAMP] the collarbone model could not be attached to the chest"); }
+            return false;
+        }
+        LOG("[UVLAMP] the lamp model rides the chest at body offset %.3f %.3f %.3f", rel[3], rel[7], rel[11]);
+    } else if (HandCarryRelChanged(g_uv.carry, rel)) {
+        HandCarrySetWorldLocal(g_uv.carry, rel);
+    }
+    return true;
+}
+
+void UvHideHand(int h)
+{
+    HandVis& v = g_uv.hand[h];
+    if (v.shown && v.vis.object && PromptModelAlive(v.vis)) { PromptModelSetVisible(v.vis, false); }
+    v.shown = false;
+}
+
+void UvLetGo(void* body, ULONGLONG now, const char* why)
+{
+    const int h = g_uv.held;
+    if (h < 0) { return; }
+    float from[12];
+    g_uv.flyT0 = body && RelFromHand(body, h, from) ? now : 0;
+    if (g_uv.flyT0) { memcpy(g_uv.flyFrom, from, sizeof(from)); }
+    UvHideHand(h);
+    g_uv.held = -1;
+    InterlockedExchange(&g_uvHeldV, -1);
+    InterlockedExchange(&g_uvLitOkV, 0);
+    InterlockedExchange(&g_uvMuteL2V, 1);
+    LOG("[UVLAMP] LET GO by the %s hand (%s) after %llu ms: the lamp flies back to the collarbone, L2 held off until released, the quick "
+        "item goes back", h ? "LEFT" : "RIGHT", why, static_cast<unsigned long long>(now - g_uv.heldAt));
+}
+
+// ---- U0b: the probe (uv_lamp_probe; log only, plus one 1-second move try when uv_lamp_move_try) ----
+// While the UV lamp is the selected quick item and L2 rises (the lamp switched on): the engine objects within 2.5 m of the eyes are
+// listed at the press and 300 ms later; the ones that APPEARED are the light's candidates (class names). The first candidate whose
+// class names a light is followed for 2 s (where it is against the eyes and the hands), then put on the lamp hand's holder every tick
+// for 1 s, reading back where the game left it before each move: "STAYS" = the light can be carried by the hand; "SNAPS BACK" = the
+// game places it every frame.
+constexpr int kProbeMax = 128;
+struct UvProbe {
+    bool l2Was = false;
+    ULONGLONG onAt = 0;
+    int phase = 0;                       // 0 idle, 1 waiting for the +300 ms scan, 2 following, 3 the move try, 4 done
+    uintptr_t base[kProbeMax] = {};
+    int nBase = 0;
+    uintptr_t cand = 0;
+    char candCls[96] = {};
+    ULONGLONG lastLog = 0;
+    int moves = 0, stayed = 0, snapped = 0;
+    float lastSet[3] = {};
+    float orig[12] = {};                 // where it was when the move try began (put back at the end)
+    bool origOk = false;
+    int runs = 0;
+    void* candParent = nullptr;          // U2: the tree walk's light - its parent (raw IControlObject), checked before every touch
+    bool walkedAll = false;              // the first walk logs every class it meets
+};
+UvProbe g_probe;
+
+// U2 (test 4: the radius query never sees the game's light - 6 switch-ons, NONE): walk the engine's object TREE instead. Up from the
+// body model to its root (each ancestor logged), then every descendant (depth 7, 600 nodes): a node whose class names a flashlight
+// (FlashlightVis, gamedll ctor +7579C0 - an IModelObject) or a light is logged with its parent, the parent's mesh element and where it
+// is against the eyes. The first one (a flashlight first) becomes the probe's light. Raw IControlObject pointers; obj = ctl - 24.
+float Dist3(const float a[3], const float b[3]);
+bool UvStillChild(void* parent, void* ctl)
+{
+    if (!parent || !ctl) { return false; }
+    void* kids[256];
+    const int n = HandCarryCtlChildren(parent, kids, 256);
+    for (int i = 0; i < n; ++i) { if (kids[i] == ctl) { return true; } }
+    return false;
+}
+
+void UvTreeWalk(void* body, const float eyes[3], const char* when)
+{
+    char cls[96];
+    void* root = body;
+    for (int up = 0; up < 8; ++up) {
+        void* p = HandCarryCtlParent(root);
+        if (!p) { break; }
+        if (!RttiClassNameOf(reinterpret_cast<uintptr_t>(p), cls, sizeof(cls))) { strcpy_s(cls, "?"); }
+        LOG("[UVLAMP] TREE (%s): ancestor %d of the body %p is %p class %s", when, up + 1, body, p, cls);
+        root = p;
+    }
+    constexpr int kMaxNodes = 600;
+    static void* q[kMaxNodes];
+    static void* par[kMaxNodes];
+    static unsigned char dep[kMaxNodes];
+    int head = 0, tail = 0, lights = 0;
+    q[tail] = root; par[tail] = nullptr; dep[tail++] = 0;
+    char seenCls[48][48] = {};
+    int seenN[48] = {}, nSeen = 0;
+    void* best = nullptr; void* bestPar = nullptr; bool bestFlash = false; char bestCls[96] = {};
+    while (head < tail) {
+        void* c = q[head]; void* pc = par[head]; const int d = dep[head]; ++head;
+        if (!RttiClassNameOf(reinterpret_cast<uintptr_t>(c), cls, sizeof(cls))) { strcpy_s(cls, "?"); }
+        if (!g_probe.walkedAll) {
+            int k = 0;
+            while (k < nSeen && strcmp(seenCls[k], cls) != 0) { ++k; }
+            if (k < nSeen) { ++seenN[k]; } else if (nSeen < 48) { strncpy_s(seenCls[nSeen], cls, _TRUNCATE); seenN[nSeen++] = 1; }
+        }
+        const bool flash = ContainsI(cls, "flash");
+        if (flash || ContainsI(cls, "light") || ContainsI(cls, "lamp")) {
+            float W[12] = {};
+            void* obj = static_cast<char*>(c) - 24;
+            const bool wOk = HandCarryObjWorld(obj, W);
+            const float wp[3] = { W[3], W[7], W[11] };
+            int elem = -2;
+            HandCarryParentElemOf(obj, &elem);
+            char pcls[96] = "-";
+            if (pc && !RttiClassNameOf(reinterpret_cast<uintptr_t>(pc), pcls, sizeof(pcls))) { strcpy_s(pcls, "?"); }
+            if (lights++ < 24) {
+                LOG("[UVLAMP] TREE (%s): %p class %s, depth %d, parent %p class %s on its mesh element %d, at %.2f %.2f %.2f (%.2f m from "
+                    "the eyes) axes X %.2f %.2f %.2f Y %.2f %.2f %.2f Z %.2f %.2f %.2f", when, c, cls, d, pc, pcls, elem, wp[0], wp[1], wp[2],
+                    wOk ? static_cast<double>(Dist3(wp, eyes)) : -1.0, W[0], W[4], W[8], W[1], W[5], W[9], W[2], W[6], W[10]);
+            }
+            if (wOk && pc && (!best || (flash && !bestFlash))) { best = c; bestPar = pc; bestFlash = flash; strncpy_s(bestCls, cls, _TRUNCATE); }
+        }
+        if (d >= 7) { continue; }
+        void* kids[128];
+        const int n = HandCarryCtlChildren(c, kids, 128);
+        for (int i = 0; i < n && tail < kMaxNodes; ++i) { q[tail] = kids[i]; par[tail] = c; dep[tail++] = static_cast<unsigned char>(d + 1); }
+    }
+    if (!g_probe.walkedAll) {
+        g_probe.walkedAll = true;
+        char line[1400] = {};
+        size_t at = 0;
+        for (int k = 0; k < nSeen && at < sizeof(line) - 64; ++k) {
+            const int w = _snprintf_s(line + at, sizeof(line) - at, _TRUNCATE, "%s%s x%d", k ? ", " : "", seenCls[k], seenN[k]);
+            if (w > 0) { at += static_cast<size_t>(w); }
+        }
+        LOG("[UVLAMP] TREE (%s): %d nodes under the root %p - classes: %s", when, tail, root, line);
+    }
+    LOG("[UVLAMP] TREE (%s): %d nodes, %d light-like; the light to follow: %s", when, tail, lights, best ? bestCls : "NONE");
+    if (best && !g_probe.cand) {
+        g_probe.cand = reinterpret_cast<uintptr_t>(best) - 24;
+        g_probe.candParent = bestPar;
+        strncpy_s(g_probe.candCls, bestCls, _TRUNCATE);
+    }
+}
+
+int UvScan(const float c[3], uintptr_t* out, int max) { return BodyGrabObjectsNear(c, 2.5f, out, max); }
+
+float Dist3(const float a[3], const float b[3])
+{
+    const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+    return std::sqrt(x * x + y * y + z * z);
+}
+
+void UvProbeTick(uintptr_t player, void* body, ULONGLONG now)
+{
+    if (!UvLampProbe || !body || g_refcam < 0) { g_probe.phase = 0; return; }
+    const uintptr_t sel = SelectedEquip(player);
+    const bool uvSel = sel && ItemIdOf(sel) == kUvLampId;
+    const bool l2 = InterlockedCompareExchange(&g_uvL2V, 0, 0) >= 100;
+    float E[12];
+    if (!ElemW(body, g_refcam, E)) { return; }
+    const float eyes[3] = { E[3], E[7], E[11] };
+    const int lampHand = g_uv.held >= 0 ? g_uv.held : 1;
+    float Hh[12];
+    const bool handOk = ElemW(body, g_holder[lampHand], Hh);
+    const float hand[3] = { Hh[3], Hh[7], Hh[11] };
+    if (uvSel && l2 && !g_probe.l2Was && g_probe.phase == 0 && g_probe.runs < 6) {
+        g_probe.runs++;
+        g_probe.nBase = UvScan(eyes, g_probe.base, kProbeMax);
+        g_probe.onAt = now;
+        g_probe.phase = 1;
+        g_probe.cand = 0;
+        g_probe.candParent = nullptr;
+        g_probe.moves = g_probe.stayed = g_probe.snapped = 0;
+        LOG("[UVLAMP] PROBE %d: the UV lamp switched ON (L2) - %d engine objects within 2.5 m of the eyes now; the eyes at %.2f %.2f %.2f, "
+            "look axes X %.2f %.2f %.2f  Y %.2f %.2f %.2f  Z %.2f %.2f %.2f", g_probe.runs, g_probe.nBase, eyes[0], eyes[1], eyes[2],
+            E[0], E[4], E[8], E[1], E[5], E[9], E[2], E[6], E[10]);
+    }
+    if (g_probe.l2Was && !l2 && g_probe.phase > 0) {
+        LOG("[UVLAMP] PROBE %d: the UV lamp switched OFF after %llu ms (phase %d%s)", g_probe.runs,
+            static_cast<unsigned long long>(now - g_probe.onAt), g_probe.phase, g_probe.cand ? "" : ", no light found");
+        // (MAIN review: no put-back write here - at the switch-off the game may already have freed the light; nothing else is written to it)
+        if (g_probe.phase == 3 && g_probe.moves) {
+            LOG("[UVLAMP] PROBE %d MOVE TRY cut short: %d moves, the light STAYED at the hand %d times, SNAPPED BACK %d", g_probe.runs,
+                g_probe.moves, g_probe.stayed, g_probe.snapped);
+        }
+        g_probe.phase = 0;
+    }
+    g_probe.l2Was = l2;
+    if (g_probe.phase == 1 && now - g_probe.onAt >= 300) {
+        uintptr_t cur[kProbeMax];
+        const int n = UvScan(eyes, cur, kProbeMax);
+        int fresh = 0;
+        for (int i = 0; i < n; ++i) {
+            bool seen = false;
+            for (int k = 0; k < g_probe.nBase && !seen; ++k) { seen = g_probe.base[k] == cur[i]; }
+            char cls[96] = {};
+            if (!RttiClassNameOf(cur[i], cls, sizeof(cls))) { strcpy_s(cls, "?"); }
+            float W[12] = {};
+            const bool wOk = HandCarryObjWorld(reinterpret_cast<void*>(cur[i]), W);
+            const float wp[3] = { W[3], W[7], W[11] };
+            const bool lightish = ContainsI(cls, "light") || ContainsI(cls, "flash") || ContainsI(cls, "lamp");
+            if (!seen || lightish) {
+                if (!seen) { ++fresh; }
+                if (g_probe.runs == 1 || !seen) {
+                    LOG("[UVLAMP] PROBE %d object %p class %s%s at %s%.2f %.2f %.2f (%.2f m from the eyes)", g_probe.runs,
+                        reinterpret_cast<void*>(cur[i]), cls, seen ? " (was there before the switch-on)" : " - NEW SINCE THE SWITCH-ON",
+                        wOk ? "" : "? ", W[3], W[7], W[11], wOk ? static_cast<double>(Dist3(wp, eyes)) : -1.0);
+                }
+            }
+            if (!g_probe.cand && !seen && wOk && ContainsI(cls, "light")) {   // only a light that APPEARED (never a world lamp)
+                g_probe.cand = cur[i];
+                strncpy_s(g_probe.candCls, cls, _TRUNCATE);
+            }
+        }
+        if (!g_probe.cand) { UvTreeWalk(body, eyes, "switched on"); }
+        LOG("[UVLAMP] PROBE %d at +300 ms: %d objects, %d new; the light to follow: %s", g_probe.runs, n, fresh,
+            g_probe.cand ? g_probe.candCls : "NONE (no object whose class names a light within 2.5 m - the light is not a level object here)");
+        g_probe.phase = g_probe.cand ? 2 : 4;
+        g_probe.lastLog = now;
+    }
+    if ((g_probe.phase == 2 || g_probe.phase == 3) && g_probe.candParent &&
+        !UvStillChild(g_probe.candParent, reinterpret_cast<char*>(g_probe.cand) + 24)) {
+        LOG("[UVLAMP] PROBE %d: the light %s left its parent (freed or moved) - stopped, not touched again", g_probe.runs, g_probe.candCls);
+        g_probe.phase = 4;
+        return;
+    }
+    if (g_probe.phase == 2 || g_probe.phase == 3) {
+        float W[12];
+        if (!HandCarryObjWorld(reinterpret_cast<void*>(g_probe.cand), W)) {
+            LOG("[UVLAMP] PROBE %d: the light %p can no longer be read - stopped", g_probe.runs, reinterpret_cast<void*>(g_probe.cand));
+            g_probe.phase = 4;
+            return;
+        }
+        const float at[3] = { W[3], W[7], W[11] };
+        if (g_probe.phase == 2) {
+            if (now - g_probe.lastLog >= 250) {
+                g_probe.lastLog = now;
+                LOG("[UVLAMP] PROBE %d FOLLOW %s: at %.2f %.2f %.2f, %.3f m from the eyes, %.3f m from the %s hand | its axes X %.2f %.2f %.2f "
+                    "Y %.2f %.2f %.2f Z %.2f %.2f %.2f", g_probe.runs, g_probe.candCls, at[0], at[1], at[2], Dist3(at, eyes),
+                    handOk ? Dist3(at, hand) : -1.0f, lampHand ? "LEFT" : "RIGHT", W[0], W[4], W[8], W[1], W[5], W[9], W[2], W[6], W[10]);
+            }
+            if (now - g_probe.onAt >= 2300) {
+                g_probe.phase = UvLampMoveTry && handOk ? 3 : 4;
+                g_probe.onAt = now;
+                memcpy(g_probe.orig, W, sizeof(W));
+                g_probe.origOk = true;
+                if (g_probe.phase == 4) { LOG("[UVLAMP] PROBE %d: follow done, no move try (uv_lamp_move_try off or no hand)", g_probe.runs); }
+            }
+        } else {
+            if (g_probe.moves) {   // where the game left it since our last move
+                const bool stays = Dist3(at, g_probe.lastSet) <= 0.03f;
+                (stays ? g_probe.stayed : g_probe.snapped)++;
+                if (g_probe.moves <= 3 || now - g_probe.lastLog >= 250) {
+                    g_probe.lastLog = now;
+                    LOG("[UVLAMP] PROBE %d MOVE %d: read back %.3f m from where we put it, %.3f m from the eyes -> %s", g_probe.runs,
+                        g_probe.moves, Dist3(at, g_probe.lastSet), Dist3(at, eyes), stays ? "STAYS" : "SNAPPED BACK");
+                }
+            }
+            if (now - g_probe.onAt >= 1000 || !handOk) {
+                LOG("[UVLAMP] PROBE %d MOVE TRY DONE: %d moves; the light STAYED at the hand %d times, SNAPPED BACK %d -> %s", g_probe.runs,
+                    g_probe.moves, g_probe.stayed, g_probe.snapped,
+                    g_probe.stayed > g_probe.snapped * 4 ? "THE LIGHT CAN BE CARRIED BY THE HAND"
+                    : g_probe.snapped > g_probe.stayed * 4 ? "the game places the light every frame (an attach would be overwritten)" : "mixed");
+                if (g_probe.origOk) { HandCarryObjSetWorld(reinterpret_cast<void*>(g_probe.cand), g_probe.orig); }   // put back
+                g_probe.phase = 4;
+                return;
+            }
+            float M[12];
+            memcpy(M, W, sizeof(M));   // its own turn kept; only its place moves to the hand
+            M[3] = hand[0]; M[7] = hand[1]; M[11] = hand[2];
+            if (HandCarryObjSetWorld(reinterpret_cast<void*>(g_probe.cand), M)) {
+                g_probe.moves++;
+                g_probe.lastSet[0] = M[3]; g_probe.lastSet[1] = M[7]; g_probe.lastSet[2] = M[11];
+            }
+        }
+    }
+}
+
+void UvLampTick(uintptr_t player, void* body, bool frameOk, ULONGLONG now)
+{
+    if (UvLampProbe) { UvProbeTick(player, body, now); }
+    if (!UvLampEnable || !frameOk) {
+        if (g_uv.held >= 0) { UvLetGo(body, now, "uv_lamp_enable off"); }
+        UvSlotVisible(false);
+        InterlockedExchange(&g_uvOwnedV, 0);
+        return;
+    }
+    // owned? (the inventory list is read at most every 2 s for this)
+    if (g_uv.owned < 0 || now - g_uv.ownedAt >= 2000) {
+        if (now - g_invAt >= 1500) { RefreshInventory(); }
+        const int was = g_uv.owned;
+        g_uv.owned = CountOf(kUvLampId);
+        g_uv.ownedAt = now;
+        if ((was > 0) != (g_uv.owned > 0)) {
+            LOG("[UVLAMP] the player %s the UV lamp (item ID %d, count %d)%s", g_uv.owned > 0 ? "HAS" : "does not have", kUvLampId,
+                g_uv.owned, g_uv.owned > 0 ? " - the collarbone lamp is shown" : " - no collarbone lamp");
+        }
+        InterlockedExchange(&g_uvOwnedV, g_uv.owned > 0 ? 1 : 0);
+    }
+    // the hands' distances to the lamp slot
+    float o[3];
+    UvLampOffNow(o);
+    for (int h = 0; h < 2; ++h) {
+        float l[3];
+        g_uvDistV[h] = HandLocal(body, h, l) ? std::sqrt((l[0] - o[0]) * (l[0] - o[0]) + (l[1] - o[1]) * (l[1] - o[1]) + (l[2] - o[2]) * (l[2] - o[2])) : -1.0f;
+    }
+    // the holster editor: grab the lamp and drag it (the model is shown while editing, owned or not)
+    if (HolsterEditMode) {
+        static bool down[2] = {};
+        static float offAt[2][3], handAt[2][3];
+        for (int h = 0; h < 2; ++h) {
+            const bool was = down[h];
+            const float sq = Squeeze(h);
+            down[h] = was ? sq >= 0.35f : sq >= 0.5f;
+            float l[3];
+            if (!HandLocal(body, h, l)) { continue; }
+            const int dragging = static_cast<int>(InterlockedCompareExchange(&g_uvDragV[h], 0, 0));
+            if (dragging < 0 && down[h] && !was && g_uvDistV[h] >= 0.0f && g_uvDistV[h] <= UvLampReach * 1.4f &&
+                (g_nearDistV[h] < 0.0f || g_uvDistV[h] < g_nearDistV[h]) && InterlockedCompareExchange(&g_wDragV[h], 0, 0) < 0) {
+                UvLampOffNow(offAt[h]);
+                for (int k = 0; k < 3; ++k) { handAt[h][k] = l[k]; }
+                InterlockedExchange(&g_uvDragV[h], 1);
+                Pulse(h, 0.7f, 40);
+                LOG("[UVLAMP] HOLSTER EDIT: %s hand GRABBED the lamp slot", h ? "LEFT" : "RIGHT");
+            } else if (dragging >= 0) {
+                for (int k = 0; k < 3; ++k) { UvLampOff[k] = offAt[h][k] + l[k] - handAt[h][k] - kUvLampDefault[k]; }
+                if (!down[h]) {
+                    InterlockedExchange(&g_uvDragV[h], -1);
+                    Pulse(h, 0.6f, 40);
+                    float n[3];
+                    UvLampOffNow(n);
+                    LOG("[UVLAMP] HOLSTER EDIT: %s hand SET the lamp slot at body offset %.3f %.3f %.3f", h ? "LEFT" : "RIGHT", n[0], n[1], n[2]);
+                }
+            }
+        }
+        g_uv.wasEdit = true;
+    } else if (g_uv.wasEdit) {
+        for (int h = 0; h < 2; ++h) { InterlockedExchange(&g_uvDragV[h], -1); }
+        g_uv.wasEdit = false;
+    }
+    float rel[12];
+    UvLampRelNow(rel);
+    // take / hold / let go
+    if (g_uv.held < 0 && !HolsterEditMode && g_uv.owned > 0) {
+        for (int h = 0; h < 2 && g_uv.held < 0; ++h) {
+            if (!InterlockedCompareExchange(&g_uvWantV[h], 0, 0)) { continue; }
+            RefreshInventory();
+            const uintptr_t entry = EntryOf(kUvLampId);
+            if (!entry) {
+                LOG("[UVLAMP] TAKE by the %s hand refused: no UV lamp in the inventory list", h ? "LEFT" : "RIGHT");
+                InterlockedExchange(&g_uvWantV[h], 0);
+                continue;
+            }
+            const uintptr_t cur = SelectedEquip(player);
+            NoteOurs(player, entry, false);
+            const bool sel = cur == entry || SelectEquip(player, entry);
+            g_uv.held = h;
+            g_uv.heldAt = now;
+            g_uv.flyT0 = 0;
+            InterlockedExchange(&g_uvHeldV, h);
+            InterlockedExchange(&g_uvMuteL2V, 0);
+            ShowHandOn(g_uv.hand[h], h, body, kUvLampMesh, false, UvLampFlip);
+            Pulse(h, 0.4f, 25);
+            LOG("[UVLAMP] TAKEN by the %s hand (%.3f m from the slot): the UV lamp (entry %p) is the quick item - %s (it was ID %d); the "
+                "grapple's button lights it", h ? "LEFT" : "RIGHT", static_cast<double>(g_uvDistV[h]), reinterpret_cast<void*>(entry),
+                sel ? "selected" : "*** SELECT FAILED ***", cur ? ItemIdOf(cur) : -1);
+        }
+    }
+    if (g_uv.held >= 0) {
+        const int h = g_uv.held;
+        {
+            const uintptr_t cur = SelectedEquip(player);
+            const LONG ok = cur && ItemIdOf(cur) == kUvLampId ? 1 : 0;
+            if (InterlockedExchange(&g_uvLitOkV, ok) != ok) {
+                LOG("[UVLAMP] %s (%llu ms after the take)%s", ok ? "the UV lamp is the quick item - the trigger lights it"
+                    : "the quick item is no longer the UV lamp - the trigger does not light anything", static_cast<unsigned long long>(now - g_uv.heldAt),
+                    UvLampInHand ? " | IN THE HAND: lens out of the fist" : " | HEADLAMP STYLE: it stays on the collarbone, the beam follows the head");
+            }
+        }
+        if (!InterlockedCompareExchange(&g_uvWantV[h], 0, 0)) {
+            UvLetGo(body, now, "the trigger was let go");
+        } else if (!FistSwapHandEmpty(player, h)) {
+            InterlockedExchange(&g_uvWantV[h], 0);
+            UvLetGo(body, now, "a weapon came into that hand");
+        } else if (UvLampInHand && !g_uv.hand[h].shown) {
+            ShowHandOn(g_uv.hand[h], h, body, kUvLampMesh, false, UvLampFlip, true);
+        }
+        // the beam's pitch from the drawn lamp's own lens axis (test 8: the controller's -Z read +31..+55 deg with the lamp held level)
+        float m[12];
+        if (UvLampInHand && g_uv.hand[h].shown && g_uv.hand[h].vis.object && LidObjWorld(static_cast<char*>(g_uv.hand[h].vis.object) - 40, m)) {
+            const float s = UvLampFlip ? -1.0f : 1.0f;
+            const float zx = m[2] * s, zy = m[6] * s, zz = m[10] * s, l = sqrtf(zx * zx + zy * zy + zz * zz);
+            if (l > 0.5f) {
+                const float fy = zy / l;
+                g_uvAimDeg = asinf(fy < -1.0f ? -1.0f : fy > 1.0f ? 1.0f : fy) * 57.29578f;
+                InterlockedExchange64(&g_uvAimMs, static_cast<LONG64>(now));
+            }
+        }
+    }
+    // the collarbone copy: hidden while held; flies back from the hand after a let-go
+    const bool showSlot = (g_uv.owned > 0 || HolsterEditMode) && (g_uv.held < 0 || !UvLampInHand);   // headlamp style: it stays on the collarbone
+    if (showSlot) {
+        float r[12];
+        memcpy(r, rel, sizeof(r));
+        if (g_uv.flyT0) {
+            const float t = static_cast<float>(now - g_uv.flyT0) / static_cast<float>(kUvFlyMs);
+            if (t >= 1.0f) {
+                g_uv.flyT0 = 0;
+            } else {
+                const float e = t * t * (3.0f - 2.0f * t);
+                for (int k = 0; k < 12; ++k) { r[k] = g_uv.flyFrom[k] + (rel[k] - g_uv.flyFrom[k]) * e; }   // rows re-made below
+                // keep the turn orthonormal: X and Z re-normalised, Y = Z x X
+                float X[3] = { r[0], r[4], r[8] }, Z[3] = { r[2], r[6], r[10] };
+                Norm3(X);
+                const float d = X[0] * Z[0] + X[1] * Z[1] + X[2] * Z[2];
+                for (int k = 0; k < 3; ++k) { Z[k] -= d * X[k]; }
+                Norm3(Z);
+                const float Y[3] = { Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0] };
+                for (int k = 0; k < 3; ++k) { r[k * 4] = X[k]; r[k * 4 + 1] = Y[k]; r[k * 4 + 2] = Z[k]; }
+            }
+        }
+        if (UvSlotModel(body, r)) { UvSlotVisible(true); }
+    } else {
+        UvSlotVisible(false);
+    }
+}
+
 }  // namespace
 
 bool VestHandBusy(int hand) { return InterlockedCompareExchange(&g_busyV[hand ? 1 : 0], 0, 0) != 0; }
@@ -1135,16 +1765,47 @@ bool VestPadOwns(int hand, bool blocked)
             const int n = static_cast<int>(InterlockedCompareExchange(&g_nearV[h], 0, 0));
             const bool vestNear = VestEnable && n >= 0 && n < kSlots && g_nearDistV[h] <= SlotReach(n) * 1.4f;
             const bool weaponNear = WeaponHolsterExperimental && InterlockedCompareExchange(&g_wNearV[h], 0, 0) >= 0;
-            owned[h] = vestNear || weaponNear;
+            const float ud = g_uvDistV[h];
+            const bool uvNear = UvLampEnable && ud >= 0.0f && ud <= UvLampReach * 1.4f;
+            owned[h] = vestNear || weaponNear || uvNear;
         }
         if (!down[h]) { owned[h] = false; }
-        return owned[h] || InterlockedCompareExchange(&g_editDragV[h], 0, 0) >= 0 || InterlockedCompareExchange(&g_wDragV[h], 0, 0) >= 0;
+        return owned[h] || InterlockedCompareExchange(&g_editDragV[h], 0, 0) >= 0 || InterlockedCompareExchange(&g_wDragV[h], 0, 0) >= 0 ||
+               InterlockedCompareExchange(&g_uvDragV[h], 0, 0) >= 0;
     }
-    if (!VestEnable) { owned[h] = false; return false; }
+    if (!VestEnable) { owned[h] = false; InterlockedExchange(&g_uvWantV[h], 0); return false; }
     float sq = 0.0f;
     const bool ok = GetControllerSqueeze(h ? kLeftHand : kRightHand, sq);
     const bool was = down[h];
     if (ok) { down[h] = was ? sq >= 0.35f : sq >= 0.5f; }
+    // THE UV LAMP (U2, Jay after test 4: "the trigger both grabs and turns the UV lamp on. This way, the grip doesn't accidentally grab
+    // anything else such as a shoulder holster or a utility item on the vest"): the TRIGGER within its reach, with an empty, free hand,
+    // takes it (pulled at 0.5, let go at 0.35); it is lit while the trigger stays pulled (VestPadL2Final) and goes back when it is let
+    // go. The grip near the lamp does nothing to it.
+    {
+        static bool tDown[2] = {};
+        float t = 0.0f;
+        const bool tOk = GetControllerTrigger(h ? kLeftHand : kRightHand, t);
+        const bool tWas = tDown[h];
+        if (tOk) { tDown[h] = tWas ? t >= 0.35f : t >= 0.5f; }
+        const bool want = InterlockedCompareExchange(&g_uvWantV[h], 0, 0) != 0;
+        if (tDown[h] && !tWas && !want) {
+            const float ud = g_uvDistV[h];
+            if (UvLampEnable && InterlockedCompareExchange(&g_uvOwnedV, 0, 0) && ud >= 0.0f && ud <= UvLampReach) {
+                const bool empty = InterlockedCompareExchange(&g_handEmptyV[h], 0, 0) != 0;
+                const bool busy = InterlockedCompareExchange(&g_busyV[h], 0, 0) != 0;
+                const bool free = InterlockedCompareExchange(&g_uvHeldV, 0, 0) < 0 && !InterlockedCompareExchange(&g_uvWantV[1 - h], 0, 0);
+                const bool take = !blocked && empty && !busy && free;
+                if (take) { InterlockedExchange(&g_uvWantV[h], 1); }
+                LOG("[UVLAMP] TRIGGER %s hand %.3f m from the lamp (reach %.2f): %s", h ? "LEFT" : "RIGHT", static_cast<double>(ud),
+                    static_cast<double>(UvLampReach), take ? "TAKEN" : blocked ? "not taken - blocked (an in-game menu)"
+                    : !empty ? "not taken - the hand holds a weapon / an item" : busy ? "not taken - the hand is busy with a vest item"
+                    : "not taken - the other hand holds the lamp");
+            }
+        } else if (want && !tDown[h]) {
+            InterlockedExchange(&g_uvWantV[h], 0);
+        }
+    }
     if (down[h] && !was) {
         owned[h] = false;
         // Test vest-15: the vest now decides FIRST (ovr2xr.cpp calls it ahead of the holsters, loot, lids and push-grab). Test 14 lost
@@ -1156,6 +1817,11 @@ bool VestPadOwns(int hand, bool blocked)
         bool grace = false;
         if (z < 0 && GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_lastZoneMs[h], 0, 0)) <= kZoneGraceMs) {
             z = static_cast<int>(InterlockedCompareExchange(&g_lastZoneV[h], 0, 0));
+            // test 5 (Jay: "constant grabbing issues ... grabbing the medkit or a grenade by accident"): the grace took from a slot with the
+            // hand 0.5 m away (a hand swinging past the chest, then a grip for something else). Now only while the hand is still at THAT
+            // slot, within 1.5x its reach.
+            const float nd = g_nearDistV[h];
+            if (z >= 0 && (static_cast<int>(InterlockedCompareExchange(&g_nearV[h], 0, 0)) != z || nd < 0.0f || nd > SlotReach(z) * 1.5f || SlotIsKit(z))) { z = -1; }
             grace = z >= 0;
         }
         if (!blocked && !busy && z >= 0 && empty) {
@@ -1183,6 +1849,48 @@ bool VestPadOwns(int hand, bool blocked)
     return res;
 }
 
+void VestPadL2Final(unsigned char* p, bool gameMenu)
+{
+    if (!p) { return; }
+    // U2: the trigger that took the lamp lights it - L2 255 while it stays pulled, once the game has the UV lamp selected (before that
+    // L2 is 0: the hook, still the quick item, must not fire). The RIGHT hand's trigger is not R2 meanwhile (no punch).
+    const bool wantR = InterlockedCompareExchange(&g_uvWantV[0], 0, 0) != 0, wantL = InterlockedCompareExchange(&g_uvWantV[1], 0, 0) != 0;
+    if ((wantR || wantL) && !gameMenu) {
+        p[0x08] = InterlockedCompareExchange(&g_uvLitOkV, 0, 0) ? 255 : 0;
+        if (wantR) { p[0x09] = 0; InterlockedExchange(&g_uvMuteR2V, 1); }
+        InterlockedExchange(&g_uvMuteL2V, 1);   // after the let-go: L2 held off until the button reads released
+        InterlockedExchange(&g_uvL2V, p[0x08]);
+        return;
+    }
+    if (InterlockedCompareExchange(&g_uvMuteL2V, 0, 0)) {
+        if (gameMenu || p[0x08] < 30) { InterlockedExchange(&g_uvMuteL2V, 0); } else { p[0x08] = 0; }
+    }
+    if (InterlockedCompareExchange(&g_uvMuteR2V, 0, 0)) {   // the right trigger let go of the lamp: no punch on its way out
+        if (gameMenu || p[0x09] < 30) { InterlockedExchange(&g_uvMuteR2V, 0); } else { p[0x09] = 0; }
+    }
+    InterlockedExchange(&g_uvL2V, gameMenu ? 0 : p[0x08]);
+}
+
+bool UvLampNear(int h)
+{
+    const float d = h >= 0 && h <= 1 ? g_uvDistV[h] : -1.0f;
+    return UvLampEnable && InterlockedCompareExchange(&g_uvOwnedV, 0, 0) && d >= 0.0f && d <= UvLampReach + 0.09f;
+}
+int UvLampHeldBy() { return static_cast<int>(InterlockedCompareExchange(&g_uvHeldV, 0, 0)); }
+
+// Test 7: six holds (2.6 - 10.5 s) found no light object near the player or under it - the game's UV light hangs off the camera and
+// its beam follows LookController's pitch ([HEADLAMP]). So while the lamp is in a hand its beam takes that hand's pitch (the controller's
+// forward, -Z), not the head's: it tilts up and down with the lamp. Its yaw stays the body's (the head's).
+bool UvLampBeamHand = true;
+bool UvLampAimPitch(float* deg)
+{
+    if (!UvLampBeamHand || !UvLampInHand || !UvLampEnable || !deg || UvLampHeldBy() < 0) { return false; }
+    const LONG64 at = InterlockedCompareExchange64(&g_uvAimMs, 0, 0);
+    if (at == 0 || GetTickCount64() - static_cast<ULONGLONG>(at) > 250) { return false; }   // the drawn lamp's lens, this moment
+    *deg = g_uvAimDeg;
+    return std::isfinite(*deg);
+}
+
 bool VestOwnsPress(int hand) { return VestEnable && InterlockedCompareExchange(&g_pressOwnedV[hand ? 1 : 0], 0, 0) != 0; }
 
 void VestPadByte(unsigned char* p, bool gameMenu)
@@ -1191,6 +1899,21 @@ void VestPadByte(unsigned char* p, bool gameMenu)
     const LONG64 now = static_cast<LONG64>(GetTickCount64());
     if (now < InterlockedCompareExchange64(&g_healUntil, 0, 0)) { *reinterpret_cast<uint32_t*>(p) |= 0x40u; }
     if (now < InterlockedCompareExchange64(&g_useUntil, 0, 0) && !ThrowableHoldsL2()) { p[0x08] = 255; }
+}
+
+// Physics fork test 2 log: crafting parts let go 0.09 - 0.22 m from a belt slot, and grenades let go at the belt, fell to the ground
+// (the slot reach is 0.07 m, the belt slots were never a stow, the pouch takes only medkits). Near the body = into the inventory.
+float VestBodyStowM = 0.25f;
+bool VestNearBody(int hand, float slowerMps)
+{
+    if (!VestEnable) { return false; }
+    const int h = hand ? 1 : 0;
+    if (GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_zoneMs[h], 0, 0)) > 250) { return false; }
+    const float d = g_nearDistV[h];
+    if (!(d >= 0.0f && d <= VestBodyStowM)) { return false; }
+    if (slowerMps <= 0.0f) { return true; }
+    float v[3];
+    return FistSwapHandVelocity(h, v) && std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) < slowerMps;   // a throw is fast
 }
 
 bool VestThrowFeed(uintptr_t* entry, bool* inZone)
@@ -1205,7 +1928,8 @@ bool VestThrowFeed(uintptr_t* entry, bool* inZone)
     // put back = let go at the slot (the tight reach, not the sticky press zone: a throw from close to the chest stays a throw)
     const int th = InterlockedCompareExchange(&g_throwHandV, 0, 0) ? 1 : 0;
     *inZone = !s_saw || (VestZoneOf(th) >= 0 && InterlockedCompareExchange(&g_tightZoneV[th], 0, 0) >= 0) ||
-              HolsterInSatchel(th);   // test 49: let go at the satchel = into the inventory (Jay: grab and store the rest)
+              HolsterInSatchel(th) ||   // test 49: let go at the satchel = into the inventory (Jay: grab and store the rest)
+              VestNearBody(th, 1.5f);   // physics fork test 2: let go slowly near the vest / belt = back into the inventory
     return true;
 }
 
@@ -1238,6 +1962,12 @@ void VestGameTick(uintptr_t player, void* vis)
     if (player != g_player || level != g_level) {
         if (g_player) { LOG("[VEST] player or level changed - slot models are made again (assignments kept)"); }
         ResetVisuals("vest player or level changed");
+        if (g_uv.carry.active) { HandCarryForget(g_uv.carry, "uv lamp: player or level changed"); }
+        for (HandVis& hv : g_uv.hand) { if (hv.carry.active) { HandCarryForget(hv.carry, "uv lamp: player or level changed"); } }
+        g_uv = UvLamp{};
+        g_probe.phase = 0;
+        InterlockedExchange(&g_uvHeldV, -1);
+        for (int h = 0; h < 2; ++h) { InterlockedExchange(&g_uvWantV[h], 0); }
         for (int h = 0; h < 2; ++h) {
             g_ctl[h] = HandCtl{};
             // Test vest-11: the reset zeroed the seen count while the pad's count was not - the last grip before a death REPLAYED at
@@ -1258,6 +1988,10 @@ void VestGameTick(uintptr_t player, void* vis)
             for (int z = 0; z < kSlots; ++z) {
                 const holsterkeep::Vest& v = d.v[z];
                 if (v.id < 0 || g_slots[z].id >= 0 || v.kind <= kNone || v.kind > kThrowable) { continue; }
+                if (armory::FakeFirecrackerId(v.id)) {
+                    LOG("[VEST] %s slot: item ID %d is a leftover grenade with the firecracker's model - taken off the vest", kSlotNames[z], v.id);
+                    continue;
+                }
                 Slot& s = g_slots[z];
                 s.id = v.id;
                 s.type = v.type;
@@ -1285,6 +2019,7 @@ void VestGameTick(uintptr_t player, void* vis)
         const uintptr_t sel = SelectedEquip(player);
         if (sel != s_lastSel) {
             s_lastSel = sel;
+            if (sel && ItemTypeOf(sel) == kHookType) { g_hookEntry = sel; g_hookPlayer = player; }
             if (sel) {
                 int n = 0;
                 RefreshInventory();
@@ -1297,7 +2032,11 @@ void VestGameTick(uintptr_t player, void* vis)
             }
         }
     }
-    SelectionBack(player, g_ctl[0].state == kIdle && g_ctl[1].state == kIdle, GetTickCount64());
+    {
+        const bool idle = g_ctl[0].state == kIdle && g_ctl[1].state == kIdle && g_uv.held < 0;
+        SelectionBack(player, idle, GetTickCount64());
+        LampNeverStays(player, idle, GetTickCount64());
+    }
     void* body = const_cast<void*>(BoneProbeCapturedModel());
     if (!body || !Bones(body)) { return; }
     const ULONGLONG now = GetTickCount64();
@@ -1331,7 +2070,7 @@ void VestGameTick(uintptr_t player, void* vis)
             float c[3];
             SlotOff(stick[h], c);
             const float dx = l[0] - c[0], dy = l[1] - c[1], dz = l[2] - c[2];
-            if (std::sqrt(dx * dx + dy * dy + dz * dz) <= SlotReach(stick[h]) * kStickyExit) { zone = stick[h]; }
+            if (std::sqrt(dx * dx + dy * dy + dz * dz) <= SlotReach(stick[h]) * StickyExit(stick[h])) { zone = stick[h]; }
         }
         if (zone < 0 && nearIdx >= 0 && nd <= SlotReach(nearIdx)) { zone = nearIdx; }
         if (zone < 0 && stick[h] >= 0) {
@@ -1355,6 +2094,7 @@ void VestGameTick(uintptr_t player, void* vis)
             if (s.carry.active) { HandCarrySetWorldLocal(s.carry, s.rel); }
         }
     }
+    UvLampTick(player, body, frameOk, now);   // the UV lamp on the collarbone (it takes its editor press before the vest's)
     // HOLSTER EDIT (vest part): grab a slot (its model, or the marker of an empty one) and drag it; the torso keeps it on the body.
     {
         static bool editWas = false;
@@ -1364,7 +2104,7 @@ void VestGameTick(uintptr_t player, void* vis)
                 static int drag[2] = { -1, -1 }, hover[2] = { -1, -1 };
                 static float offAt[2][3], handAt[2][3];
                 static ULONGLONG tickAt[2] = {};
-                if (g_ctl[h].state != kIdle || InterlockedCompareExchange(&g_wDragV[h], 0, 0) >= 0) { continue; }
+                if (g_ctl[h].state != kIdle || InterlockedCompareExchange(&g_wDragV[h], 0, 0) >= 0 || InterlockedCompareExchange(&g_uvDragV[h], 0, 0) >= 0) { continue; }
                 const float sq = Squeeze(h);
                 const bool was = down[h];
                 down[h] = was ? sq >= 0.35f : sq >= 0.5f;

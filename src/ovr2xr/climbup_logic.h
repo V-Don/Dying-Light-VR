@@ -66,6 +66,63 @@ inline Room RoomOnTop(Vec3 lip, Vec3 into, CastFn&& cast)
     return hit.point.y >= lip.y + kCrouchRoomM ? Room::Crouch : Room::None;
 }
 
+// Physics fork test 11 (Jay: windows and ledges under a roof take several tries; "bring back the old parkour animations"): one ray 0.5 m in
+// missed a roof edge, a lintel or an awning in the body's way, so the standing body rose into it and hung there (test 10: two stalls, one NO
+// ROOM in nine climbs). Every place the standing body passes is looked at: up over four columns from outside the wall to the landing, and in
+// at three heights. Anything there = tight: the GAME climbs it (its own traversal crouches), our lift does not try.
+constexpr float kFitColumnM[4] = { -0.45f, 0.0f, 0.15f, 0.50f };
+constexpr float kFitHeightM[3] = { 1.0f, 1.45f, 1.80f };
+constexpr float kFitFromM = 0.10f, kFitOutM = 0.45f, kFitInM = 0.85f;
+struct Fit { bool tight = false; float clearM = kStandRoomM; };
+template <class CastFn>
+inline Fit BodyFit(Vec3 lip, Vec3 into, CastFn&& cast)
+{
+    Fit f{};
+    into.y = 0.0f;
+    const float l = Length(into);
+    if (!(l > 1e-4f)) return f;
+    into = Mul(into, 1.0f / l);
+    RayHit hit{};
+    for (const float in : kFitColumnM) {
+        Vec3 from = Add(lip, Mul(into, in)), to = from;
+        from.y = lip.y + kFitFromM; to.y = lip.y + kStandRoomM;
+        if (CastChain(from, to, cast, hit)) { f.tight = true; f.clearM = std::fmin(f.clearM, hit.point.y - lip.y); }
+    }
+    for (const float up : kFitHeightM) {
+        Vec3 from = Sub(lip, Mul(into, kFitOutM)), to = Add(lip, Mul(into, kFitInM));
+        from.y = to.y = lip.y + up;
+        if (CastChain(from, to, cast, hit)) { f.tight = true; f.clearM = std::fmin(f.clearM, up); }
+    }
+    return f;
+}
+
+// The hand-over to the game's climb: asked when the game's own ledge record is the held edge, kNativeTries times; no record within
+// kNativeWaitMs, or every try declined = our crouched lift (crouch room) or keep hanging.
+constexpr int kNativeTries = 2;
+constexpr uint64_t kNativeWaitMs = 500, kNativeAgainMs = 250;
+struct Native {
+    bool on = false, crouchRoom = false;
+    uint64_t order = 0, sinceMs = 0, nextMs = 0;
+    int tries = 0;
+    Vec3 lip{}, into{};
+};
+enum class Ask { Wait, Request, GiveUp };
+inline void NativeStart(Native& n, uint64_t order, Vec3 lip, Vec3 into, bool crouchRoom, uint64_t nowMs)
+{
+    n = {};
+    n.on = true; n.order = order; n.lip = lip; n.into = into; n.crouchRoom = crouchRoom; n.sinceMs = nowMs;
+}
+// target = the game's ledge record is the held edge now. A Request counts as a try; nowMs after a declined one restarts the wait.
+inline Ask NativeTick(Native& n, bool target, uint64_t nowMs)
+{
+    if (!n.on) return Ask::Wait;
+    if (n.tries >= kNativeTries) return Ask::GiveUp;
+    if (nowMs < n.nextMs) return Ask::Wait;
+    if (target) { ++n.tries; return Ask::Request; }
+    return nowMs - n.sinceMs >= kNativeWaitMs ? Ask::GiveUp : Ask::Wait;
+}
+inline void NativeDeclined(Native& n, uint64_t nowMs) { n.sinceMs = nowMs; n.nextMs = nowMs + kNativeAgainMs; }
+
 struct State {
     bool active = false;
     Vec3 lip{}, into{};
@@ -78,12 +135,26 @@ struct State {
     bool haveMid = false;
     Vec3 mid{};
     float midFrom = 0.0f;   // how far the body was from it at the start (the progress)
+    // test 11: a stalled lift goes back the way it came (out, then down to where it began), then the game is asked.
+    bool canBack = false, back = false;
+    float fromFeetY = 0.0f, fromPast = 0.0f;
+    uint64_t backMs = 0;
 };
+constexpr float kBackMps = 2.0f, kBackNearM = 0.05f;
+constexpr uint64_t kBackMaxMs = 900;
 constexpr float kMidOverLipM = 0.12f;   // a narrow top: the feet this far over it before the body goes in (what hangs on the pole is in the way)
 constexpr float kMidDoneM = 0.06f;      // ... and this close to the middle = on it
 inline float OverLip(const State& s) { return s.haveMid ? kMidOverLipM : kOverLipFeetM; }
 inline float MidDist(const State& s, Vec3 p) { const float x = s.mid.x - p.x, z = s.mid.z - p.z; return std::sqrt(x * x + z * z); }
 enum class Verdict { Continue, Done, Stall };
+inline float PastLip(const State& s, Vec3 bodyCentre);
+// Call after Start; feet = the body's place then.
+inline void SetBack(State& s, Vec3 feet) { s.canBack = !s.haveMid; s.fromFeetY = feet.y; s.fromPast = PastLip(s, feet); }
+inline void StartBack(State& s, uint64_t nowMs) { s.back = true; s.backMs = nowMs; s.overLip = false; }
+inline bool BackDone(const State& s, Vec3 feet, uint64_t nowMs)
+{
+    return s.back && (feet.y <= s.fromFeetY + kBackNearM || nowMs - s.backMs >= kBackMaxMs);
+}
 
 inline void Start(State& s, Vec3 lip, Vec3 into, bool crouch, uint64_t nowMs)
 {
@@ -129,6 +200,10 @@ inline float LiftSpeed(const State& s, Vec3 feet, Vec3 bodyCentre)
 inline Vec3 LiftVelocity(const State& s, Vec3 feet)
 {
     if (!s.active || !(s.speedMps > 0.0f) || !std::isfinite(s.speedMps)) return {};
+    if (s.back) {
+        if (PastLip(s, feet) > s.fromPast + kBackNearM) return Mul(s.into, -kBackMps);
+        return { 0.0f, -kBackMps, 0.0f };
+    }
     if (!s.overLip && feet.y < s.lip.y + OverLip(s)) return { 0.0f, s.speedMps, 0.0f };
     if (s.haveMid) {
         const float d = MidDist(s, feet);

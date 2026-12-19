@@ -103,7 +103,7 @@ def job(a):
     v, t = H.asked(V, T, o)
     open(os.path.join(d, n + ".bin"), "wb").write(struct.pack("<2I", len(v), len(t)) + b"".join(struct.pack("<3f", *x) for x in v) + b"".join(struct.pack("<3I", *x) for x in t))
     parts, most = [p for k, p in enumerate(solid) if k not in skip], o.get("most", MOST)
-    ok = o.get("tol", 0.02) - 0.0006; o = dict(o); o["limit"] = ok; o["tol"] = o.get("fine", o.get("tol"))
+    ok = o.get("tol", 0.02) - 0.0006; o = dict(o); o["limit"] = ok; o["tol"] = o.get("fine", 0.015 if o.get("lines") and "body" not in o else o.get("tol"))     # a start written by hand is pulled in closer than its limit
     shut, keep = lambda g: 0, None
     if "body" in o:                  # a thing that small can be solid and still be near what is drawn: its opening must stay open
         w = H.opening(V, T, o)
@@ -123,6 +123,8 @@ def job(a):
     if o.get("lines"):
         L, s = [x for _, x in H.shapes(V, T, o["lines"])[0]], H.sample(v, t)
         a, b = H.measure(L, s); dark, C = H.closed(v, t), H.Cloud(s)
+        L = [(c, ax, [max(x, H.THIN / 2) for x in h]) for c, ax, h in map(H.tidy, L)]
+        if o.get("raw"): return m, ("lines", L, 0.0), ["as written"]
         got.append(("start", L, max(a[0], max(C.far(p) for p, _ in H.skin(L) if not dark(p)))))
     if o.get("lines"): got.append(("lines",) + run(d, n, [x for _, x in H.shapes(V, T, o["lines"])[0]], most, keep, o.get("tol")))
     if not good() and o.get("parts", 2 <= len(parts) <= 60): got.append(("parts",) + run(d, n, [H.tidy(H.tight(H.sample(*p, 0.02))) for p in parts], most, keep, o.get("tol")))

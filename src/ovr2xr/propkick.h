@@ -10,6 +10,8 @@ extern bool PropKick;   // prop_kick - DEFAULT ON (off = no kick of ours at all;
 extern bool KickMagnet; // kick_magnet - N1: a kick takes the best thing in a zone before the feet, also out of the air. DEFAULT ON (needs prop_kick)
 
 extern bool BatMagnet;  // bat_magnet - a swung bat, axe, shovel, hammer takes a tossed throwable out of the air and sends it as a kick does. DEFAULT ON
+extern bool KickWakeFrozen;   // kick_wake_frozen - local test 4: a frozen item is woken (StartPhysics) before a kick takes or sends it. DEFAULT ON
+extern bool KickWindow;   // kick_window - test 5 K2: a throwable or weapon let go of without a throw is the kick target for 2 s within 2.5 m of the feet, below the knees. DEFAULT ON
 // The kick's own aim for whatever else sends something off (fistswap.cpp, the bat): from this point at this speed, at whoever the player looks at. out = the
 // velocity, *said = what it aims at. from = null: only looks round (call it as the thing comes into reach: the enemies are led) and answers the level look.
 bool KickAimFrom(uintptr_t player, const float* from, float mps, float* out, char* said, int n);

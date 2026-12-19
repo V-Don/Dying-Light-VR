@@ -1369,10 +1369,11 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
                 s.skinM = 0.0f;
                 if (who) { WeaponBodyBoneAt(who->ai, tp, &el, &s.skinM, nb, sizeof(nb)); }
                 s.moreM = std::fmax(0.0f, std::fmin(0.35f, std::fmin(s.skinM, 0.12f) + paid));   // through what the hitbox has over the skin, then what the energy pays for
+                s.hard = w.tips[tipI].kind != 0;
+                s.moreM = lodge::HeadMore(s.hitM, s.moreM, s.hard);   // test 11: a swung axe bites, it does not bury itself
                 s.depthM = s.hitM + s.moreM;
                 s.mps = pierceMps;
-                s.hard = w.tips[tipI].kind != 0;
-                s.pullN = lodge::PullN(paid, s.hard);
+                s.pullN = lodge::BodyPullN(paid, s.hard);
                 w.chop = w.tips[tipI].kind == 1;
                 for (int k = 0; k < 3; ++k) { s.outW[k] = -ax[k]; }
                 if (Offer(w, side, near_[at].id, near_[at].bone, x, grip, gc2, now)) {
@@ -1400,7 +1401,7 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
             s.hitM = s.depthM = w.bite.let;
             s.mps = w.cut.into;
             s.hard = HoldsHard(w);
-            s.pullN = lodge::PullN(w.bite.let, s.hard);
+            s.pullN = lodge::BodyPullN(w.bite.let, s.hard);
             for (int k = 0; k < 3; ++k) { s.outW[k] = -w.way[k]; }
             Offer(w, side, w.id, w.biteBone, x, grip, gc2, now);
             w.asked = true;

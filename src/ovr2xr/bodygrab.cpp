@@ -2710,7 +2710,8 @@ bool BodyAt(void* p, int i, void** out)
 bool BodyGrabIsAi(void* obj)
 {
     uintptr_t vt = 0, s37 = 0;
-    return obj && Resolve() && ReadPtr(reinterpret_cast<uintptr_t>(obj), &vt) && ReadPtr(vt + 8 * kIsDeadSlot, &s37) && s37 == g_gd + g_rIsDead;
+    // test 7 (dlvr_crash.log 19:54:54): an impact scan handed in 0x128 (a field of a null object) - caught, but not to be read at all
+    return reinterpret_cast<uintptr_t>(obj) >= 0x10000 && Resolve() && ReadPtr(reinterpret_cast<uintptr_t>(obj), &vt) && ReadPtr(vt + 8 * kIsDeadSlot, &s37) && s37 == g_gd + g_rIsDead;
 }
 int BodyGrabBodyNear(void* obj, const float pt[3], int* bodyIndex, float pos[3], float* mass)
 {

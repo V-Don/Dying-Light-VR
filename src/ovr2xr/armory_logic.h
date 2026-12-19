@@ -2,6 +2,7 @@
 // A WALL is seen from the front: x to the right, y up from the floor, back = away from the viewer. A weapon's origin is its grip and its blade goes up.
 #pragma once
 #include <cmath>
+#include <cstring>
 
 namespace armory {
 
@@ -28,6 +29,19 @@ inline Spot At(const Grid& g, int i)   // x from the first column; a higher row 
     return { static_cast<float>(i / g.rows) * g.colW, g.topY - g.rowH * static_cast<float>(row), g.stepBack * static_cast<float>(g.rows - 1 - row) };
 }
 
+// Physics fork test 11 (Jay: the firecracker "explodes like a grenade"): BloodGranade 29, FreezingGrenade 454 and PoisonGrenade 1012 are
+// leftovers of the game's scripts (ItemType_Grenade, ExplodeDelay 0.6 - 1.2 s, damage 100) that borrow the firecracker's model. The list
+// keeps one item per model, the lowest ID, so they hid the real firecracker (Throwable_Decoy, 1048: 14 s of noise, no damage).
+inline bool FakeFirecracker(const char* lowerName)
+{
+    const char* const kNames[] = { "bloodgranade", "freezinggrenade", "poisongrenade" };
+    for (const char* n : kNames) { if (std::strcmp(n, lowerName) == 0) { return true; } }
+    return false;
+}
+inline bool FakeFirecrackerId(int id) { return id == 29 || id == 454 || id == 1012; }
+constexpr int kFirecrackerId = 1048;
+// The plain item comes first for a model that several share.
+inline int ModelRank(const char* lowerName) { return std::strcmp("throwable_decoy", lowerName) == 0 ? 0 : 1; }
 // Ten of every explosive and throwable (Jay after test 48): one is taken, the next comes.
 constexpr int kThrowStock = 10;
 constexpr float kNextFromM = 2.5f, kNextS = 0.35f;

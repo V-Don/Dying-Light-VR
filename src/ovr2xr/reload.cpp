@@ -43,6 +43,7 @@
 #include "boneblend.h"      // InstallSingleGameDetour - the shared verify / suspend / commit path
 #include "wristquad.h"      // wristquad::OnThisLaunch - gates the wrist HUD's gun-family read (stage B)
 #include "pumpsound.h"      // PumpSoundInstall - the pump shotgun's rack-sound detour (+110D890)
+#include "gravglove.h"      // GravGloveMagPointed (public test 2 W2)
 #include "bownock.h"        // BowNockCatchM / HoldM / SeatM / CatchDeg / CatchLenM - the crossbow's lay / seat tolerances (no new key)
 #include "camhook.h"        // BoneProbeCapturedEntity
 #include "controllers.h"    // GetControllerSqueeze / PulseController
@@ -54,6 +55,7 @@
 #include "gunsound.h"       // GunSoundPlay / GunSoundTick - the game's reload sounds at the player's steps (solid guns Task 5)
 #include "magrail_logic.h"  // the held mag on the well's line: Decide / Measure / Draw (Jay 2026-11-02 (4))
 #include "holster.h"        // HolsterLeftPouchHeld / HolsterHaptic
+#include "lidhand.h"        // LidInvList - A2: the ammo entries of the held guns
 #include "reload_fx.h"      // per gun: racks + the game's reload sounds per step (solid guns plan Task 3)
 #include "reload_guns.h"    // Classify / RackPullFor / BoltLocalX + the SMG rows
 #include "reload_hands.h"   // the left hand's poses: ActiveHandPose / RackRowFor / MagRowFor / LockedHand / HandBlendT
@@ -4928,6 +4930,22 @@ struct LooseMag {
 LooseMag g_loose;
 constexpr float kLooseCatchM = 0.15f;
 
+// Public test 2 W2: the gravity gloves' door (gravglove.cpp, its own thread may differ). Published after every LooseStep; a pull / a
+// catch waits here for the next one. COST: one SRW lock per reload update while manual_reload is on.
+SRWLOCK g_looseLock = SRWLOCK_INIT;
+struct LoosePub { bool on = false; float p[3] = {}; ULONGLONG ms = 0; bool pull = false; float v[3] = {}; bool caught = false; } g_loosePub;
+constexpr float kGloveCatchM = 0.38f;   // gravglove_logic.h kCatchM
+
+void LoosePublish()
+{
+    AcquireSRWLockExclusive(&g_looseLock);
+    g_loosePub.on = g_loose.on;
+    g_loosePub.p[0] = g_loose.W[3]; g_loosePub.p[1] = g_loose.W[7]; g_loosePub.p[2] = g_loose.W[11];
+    g_loosePub.ms = GetTickCount64();
+    if (!g_loose.on) { g_loosePub.pull = g_loosePub.caught = false; }
+    ReleaseSRWLockExclusive(&g_looseLock);
+}
+
 void LooseSpawn(uintptr_t item, const float W[12], const float v[3], const char* how)
 {
     g_loose = LooseMag{};
@@ -4947,6 +4965,18 @@ void LooseStep(uintptr_t player)
 {
     if (!g_loose.on) { return; }
     const ULONGLONG now = GetTickCount64();
+    {   // public test 2 W2: a glove's pull - the velocity from now, and a mag at rest moves again (its 20 s start again when it lands)
+        float pv[3];
+        bool pulled = false;
+        AcquireSRWLockExclusive(&g_looseLock);
+        if (g_loosePub.pull) { pulled = true; memcpy(pv, g_loosePub.v, sizeof(pv)); g_loosePub.pull = false; }
+        ReleaseSRWLockExclusive(&g_looseLock);
+        if (pulled) {
+            for (int i = 0; i < 3; ++i) { g_loose.v[i] = std::isfinite(pv[i]) ? std::fmax(std::fmin(pv[i], 15.0f), -15.0f) : 0.0f; }
+            if (g_loose.resting) { g_loose.resting = false; g_loose.lastMs = now; }
+            g_loose.spin = 1.5f;
+        }
+    }
     const float dt = std::fmin(static_cast<float>(now - g_loose.lastMs) / 1000.0f, 0.05f);
     g_loose.lastMs = now;
     if ((g_loose.resting && now - g_loose.restAt > 20000) || now - g_loose.at > 60000) {
@@ -5044,10 +5074,23 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     in.catchM = kLooseCatchM;
     if (g_loose.on && g_loose.item != st->item) { g_loose.on = false; }   // another gun: its mag bone is not this one
     LooseStep(g_curPlayer);
+    LoosePublish();
     in.looseMag = g_loose.on;
     if (g_loose.on && hand) {
         in.handToLooseMagM = Len3(hand[0] - g_loose.W[3], hand[1] - g_loose.W[7], hand[2] - g_loose.W[11]);
         if (cmdPos) { in.handToLooseMagM = std::fmin(in.handToLooseMagM, Len3(cmdPos[0] - g_loose.W[3], cmdPos[1] - g_loose.W[7], cmdPos[2] - g_loose.W[11])); }
+    }
+    {   // public test 2 W2: the glove's catch counts once, within its own reach
+        AcquireSRWLockExclusive(&g_looseLock);
+        const bool caught = g_loosePub.caught;
+        g_loosePub.caught = false;
+        ReleaseSRWLockExclusive(&g_looseLock);
+        in.looseCatchNow = caught && g_loose.on && in.handToLooseMagM <= kGloveCatchM;
+        if (caught && EventLine()) {
+            LOG("reload: [MAGDROP] the gravity glove brought the mag to the hand (%.2f m from it) - %s", in.handToLooseMagM,
+                in.looseCatchNow ? (in.gripDown ? "caught if the mag is out of the gun now" : "*** the grip is open: not caught ***")
+                                 : "*** too far / no mag out: not caught ***");
+        }
     }
     in.leftInPouch = HolsterLeftPouchHeld();
     int rounds = 0, maxR = 0;
@@ -5273,7 +5316,7 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
         }
         if (okW) { LooseSpawn(st->item, Wm, v, before == reload::Step::Idle ? "the mag release" : o.looseFresh ? "a fresh mag let go" : "the gun's own mag let go"); }
     }
-    if (o.clearLoose) { g_loose.on = false; }
+    if (o.clearLoose) { g_loose.on = false; LoosePublish(); }
     if (o.ev == reload::Event::Catch) {
         st->haveRel = false;
         st->relRow = nullptr;
@@ -5480,7 +5523,10 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     // reload_logic.h ReloadOwnsLeftPress / TwoHandPressRefused). On the Commando in.handToSlideM is to the NEARER handle.
     const bool atPart = (in.handToMagM <= p.grabM) ||   // the grab's own (widened) zone - trace 20261116_1126
                         (o.step == reload::Step::NeedsRack && in.handToSlideM <= p.rackGrabM);
-    Publish(o.withholdR2, reload::ReloadOwnsLeftPress(o.step != reload::Step::Idle, atPart));
+    // public test 2 W2: with the mag out in the world (Empty), a press of the reloading hand while it points at that mag is the gravity
+    // glove's (it brings the mag; the catch is the reload's again). One interlocked read + a clock read, only in Empty.
+    const bool gloveMag = o.step == reload::Step::Empty && GravGloveMagPointed(ReloadHandRight() ? 0 : 1);
+    Publish(o.withholdR2, reload::ReloadOwnsLeftPress(o.step != reload::Step::Idle && !gloveMag, atPart));
     // The left hand's poses for the solve and the finger pass (plan 2026-11-01-reload-hand-poses Task 3 step 1): the rack lock while
     // Racking on a gun with a rack row, locked to bone_chamber as drawn (the pistol's slide is the game's - reload.cpp above; the
     // SMG's bolt is ours); the fingers from the active pose's row. A gun with no row for a pose keeps today's hand for it.
@@ -5681,9 +5727,108 @@ const char* ReloadWristFamily(uintptr_t* model, int* type)
     return g_wfName;
 }
 
+// ===== A2 (test 4, Jay: "unlimited ammo ... means unlimited ammo in the inventory for that equipped gun ... the user still has to
+// reload, grabbing mags off the belt"): the held guns' RESERVE kept at `mags` magazines (cheats.cpp: 10 while cheat_unlimited_ammo is
+// on, raise only; exactly 3 when it goes off). Per held gun (fire controllers PlayerDI +3096 / +3104): its ammo ID (+6F2F50), clip max
+// (+DAF5C0), spare (+BD0270, sub 1); the ammo's first inventory entry (LidInvList) gets ItemInfo::SetCount (+6F2EC0, entry + 64) so
+// the spare comes out at mags x clip. No entry of that ammo = nothing to set (logged). Its own head-checked reads, no detour, so it
+// works with manual_reload off. Game thread. Log tag [AMMO].
+namespace {
+void* volatile g_ammoVis = nullptr;   // the last PlayerFppVis ReloadTick saw
+using SetCountFn = unsigned long long(__fastcall*)(void* info, int count);
+const unsigned char kSetCountHead[22] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20,
+                                          0x48, 0x8B, 0x41, 0x18, 0x48, 0x8B, 0xF1 };   // = lidhand's kGunSetCountHead
+struct AmmoFns { CtlIntFn max = nullptr; AmmoIdFn ammoId = nullptr; SpareFn spare = nullptr; SetCountFn setCount = nullptr; };
+bool AmmoResolve(AmmoFns* f)
+{
+    static int s = 0;
+    static AmmoFns k;
+    if (s == 0) {
+        const HMODULE gd = GetModuleHandleA("gamedll_x64_rwdi.dll");
+        const uintptr_t b = reinterpret_cast<uintptr_t>(gd);
+        const uintptr_t aMax = b + DLVR_RELOAD_GD_RVA(kMaxRva), aId = b + DLVR_RELOAD_GD_RVA(kAmmoIdRva),
+                        aSp = b + DLVR_RELOAD_GD_RVA(kSpareRva), aSet = b + DLVR_RELOAD_GD_RVA(0x6F2EC0);
+        const bool ok = gd && HeadMatches(aMax, kRoundsHead, sizeof(kRoundsHead)) && HeadMatches(aId, kAmmoIdHead, sizeof(kAmmoIdHead)) &&
+                        HeadMatches(aSp, kSpareHead, sizeof(kSpareHead)) && HeadMatches(aSet, kSetCountHead, sizeof(kSetCountHead));
+        if (ok) {
+            k.max = reinterpret_cast<CtlIntFn>(aMax);
+            k.ammoId = reinterpret_cast<AmmoIdFn>(aId);
+            k.spare = reinterpret_cast<SpareFn>(aSp);
+            k.setCount = reinterpret_cast<SetCountFn>(aSet);
+        }
+        s = ok ? 1 : -1;
+        LOG("reload: [AMMO] the reserve keeper %s", ok ? "is READY (+DAF5C0 clip max, +6F2F50 ammo id, +BD0270 spare, +6F2EC0 SetCount)"
+                                                       : "is OFF - a function's first bytes do not match this build");
+    }
+    *f = k;
+    return s > 0;
+}
+bool AmmoGun(const AmmoFns& f, uintptr_t player, uintptr_t ctrl, int* id, int* max, int* spare)
+{
+    int slot = -1;
+    uintptr_t item = 0;
+    if (!ctrl || !ReadInt(ctrl + kCtlSlotOff, &slot) || slot < 0 || !CallV1(player, kSelItemVfn, static_cast<unsigned>(slot), &item) || !item) {
+        return false;
+    }
+    __try {
+        const int* p = f.ammoId(item + kItemClipOff);
+        if (!p) { return false; }
+        *id = *p;
+        *max = f.max(ctrl);
+        *spare = f.spare(player, p, 1);
+        return *max > 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool AmmoSet(const AmmoFns& f, uintptr_t entry, int count)
+{
+    __try { f.setCount(reinterpret_cast<void*>(entry + 64), count); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+}  // namespace
+
+int ReloadAmmoReserve(int mags, bool raiseOnly, const char* why)
+{
+    AmmoFns f;
+    void* vis = g_ammoVis;
+    uintptr_t player = 0;
+    if (mags < 0 || !vis || !AmmoResolve(&f) || !ReadPtr(reinterpret_cast<uintptr_t>(vis) + kVisPlayerOff, &player) || !player) { return -1; }
+    int changed = 0, lastId = -1;
+    for (int g = 0; g < 2; ++g) {
+        uintptr_t ctrl = 0;
+        int id = -1, max = 0, spare = -1;
+        if (!ReadPtr(player + (g ? kFireCtl2Off : kFireCtlOff), &ctrl) || !AmmoGun(f, player, ctrl, &id, &max, &spare)) { continue; }
+        if (id == lastId) { continue; }   // two guns on one ammo: once
+        lastId = id;
+        const int want = mags * max;
+        if (spare == want || (raiseOnly && spare >= want)) { continue; }
+        static uintptr_t e[512];
+        static int ids[512], counts[512];
+        const int n = LidInvList(e, ids, counts, 512);
+        int k = 0;
+        while (k < n && ids[k] != id) { ++k; }
+        static int s_lines = 0;
+        if (k >= n) {
+            if (s_lines++ < 40) { LOG("reload: [AMMO] %s: the gun's ammo (ID %d) has no inventory entry - its reserve (%d) cannot be set", why, id, spare); }
+            continue;
+        }
+        int set = counts[k] + (want - spare);
+        if (set < 0) { set = 0; }
+        const bool ok = AmmoSet(f, e[k], set);
+        int after = -1;
+        AmmoGun(f, player, ctrl, &id, &max, &after);
+        if (ok) { ++changed; }
+        if (s_lines++ < 200) {
+            LOG("reload: [AMMO] %s: gun %d ammo ID %d, clip %d - the reserve %d -> %d (%d mags; its entry %d -> %d)%s", why, g, id, max, spare,
+                after, mags, counts[k], set, ok ? "" : " *** the write faulted ***");
+        }
+    }
+    return changed;
+}
+
 void ReloadTick(void* playerVis, const float* leftPos, const float* leftR9, bool leftAchieved, const float* leftCmdPos,
                 const float* leftHolderT, void* playerModel, int lHandId, const float* gunHolderW)
 {
+    g_ammoVis = playerVis;
     g_fl.on = false;   // set below, per tick
     g_stageOn = false;   // staged again below only while a step draws the mag in the hand (never stale across a return)
     const MagPublish publishOnReturn;   // RUN SG3: publishes the staged mag-in-hand under g_magLock on EVERY return below
@@ -6125,6 +6270,28 @@ bool ReloadWithholdsR2()
     // [LOADBEARING: manual reload R2 withhold] (manual_reload) the gun does not fire until the reload is complete (spec goal 8).
     const bool fresh = static_cast<LONG64>(GetTickCount64()) - g_publishMs <= static_cast<LONG64>(kPublishFreshMs);
     return fresh && g_withholdR2 != 0;
+}
+
+// Public test 2 W2: the gravity gloves' door to the dropped mag (reload.h).
+bool ReloadLooseMagWorld(float p[3])
+{
+    AcquireSRWLockShared(&g_looseLock);
+    const bool ok = g_loosePub.on && GetTickCount64() - g_loosePub.ms <= 250;
+    if (ok) { p[0] = g_loosePub.p[0]; p[1] = g_loosePub.p[1]; p[2] = g_loosePub.p[2]; }
+    ReleaseSRWLockShared(&g_looseLock);
+    return ok;
+}
+void ReloadLooseMagPull(const float v[3])
+{
+    AcquireSRWLockExclusive(&g_looseLock);
+    if (g_loosePub.on) { g_loosePub.pull = true; g_loosePub.v[0] = v[0]; g_loosePub.v[1] = v[1]; g_loosePub.v[2] = v[2]; }
+    ReleaseSRWLockExclusive(&g_looseLock);
+}
+void ReloadLooseMagCatch()
+{
+    AcquireSRWLockExclusive(&g_looseLock);
+    if (g_loosePub.on) { g_loosePub.caught = true; }
+    ReleaseSRWLockExclusive(&g_looseLock);
 }
 
 }  // namespace dlvr

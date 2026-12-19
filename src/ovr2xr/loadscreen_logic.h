@@ -15,6 +15,17 @@ namespace loadscreen {
 constexpr float kDistanceM = 1.8f;
 constexpr float kHeightM   = -0.25f;
 constexpr float kScale     = 1.0f;
+// The CUTSCENE screen (test 8, Jay: "still motion sickness inducing ... put that theatre mode farther away"). The loading panel covers the angle
+// the picture had in the game's view at ANY distance (SizeM), so distance alone changes nothing: the cutscene screen's WIDTH is fixed.
+constexpr float kCinemaDistanceM = 5.0f;
+constexpr float kCinemaHeightM   = 0.0f;
+constexpr float kCinemaWidthM    = 4.6f;   // 49 degrees wide
+// the panel's size for a picture of this size: the cinema's width, the picture's own proportions
+inline void CinemaSize(float w, float h, float* width, float* height)
+{
+    *width = kCinemaWidthM;
+    *height = w > 0.0f ? kCinemaWidthM * h / w : 0.0f;
+}
 
 enum class Edge { None, Start, End };
 

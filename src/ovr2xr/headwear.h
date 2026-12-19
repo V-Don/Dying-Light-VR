@@ -7,6 +7,7 @@
 namespace dlvr {
 
 extern bool PropOverHead;   // prop_over_head - DEFAULT ON (needs prop_open_real and prop_shape_fit to be more than a picture)
+extern bool BlindProbe;     // blind_probe - B1 (2026-12-18): log only, [BLIND] who asks a bucketed zombie's "is the player hidden" question. DEFAULT ON
 
 void HeadWearTick(uintptr_t player);                                      // player 0 = everything is let go
 void HeadWearHeld(void* obj, int id, int body, float kg, const char* mesh);   // a hand took it (off a head too)

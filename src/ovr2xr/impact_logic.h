@@ -30,7 +30,9 @@ enum class Knock { None, Stagger, KnockDown };
 struct Config {
     float scale = 0.12f;            // impact_damage_scale - damage per joule above the floor
     float minJ = 15.0f;             // impact_min_j - the energy floor (a tossed can does nothing)
-    float cap = 150.0f;             // impact_cap - one impact's damage at most
+    // impact_cap - one impact's damage at most. 150 -> 1000 (Jay 2026-12-17: "raise the impact cap so a big drop can kill"): 150 was reached
+    // from 1265 J, so a 75 kg crate hit as hard from 1.7 m as from a roof. Now a crate dropped 3 m (2200 J) does 263, from 6 m 528.
+    float cap = 1000.0f;
     float playerMinMps = 5.7f;      // PLANCK's player-inflicted minimum (400 units)
     float playerMinKg = 0.1f;
     float worldMinMps = 7.1f;       // PLANCK's base-game minimum (500 units): a LIGHT thing moving on its own

@@ -49,6 +49,41 @@ int main()
         CHECK(Split(hand, pin, out, stretch).over < 0.01f);
     }
     CHECK(!MayPull(0) && !MayPull(249) && MayPull(250));
+    // X1a: a tip row under the skin (or in the hitbox's 2 cm) sticks; one 3 cm off does not
+    CHECK(RowIn(-0.05f) && RowIn(0.02f) && !RowIn(0.03f));
+    // a CAME ALONG lodge stays in only with tip rows, in a body (not a prop, not a grab on the stuck), still in
+    CHECK(StaysIn(true, true, false, false, 0.05f) && !StaysIn(false, true, false, false, 0.05f) && !StaysIn(true, false, false, false, 0.05f));
+    CHECK(!StaysIn(true, true, true, false, 0.05f) && !StaysIn(true, true, false, true, 0.05f) && !StaysIn(true, true, false, false, 0.004f));
+    {   // X1b: one hand torn off when the BODY pulls away hard enough for 60 ms; never two hands, never the player's own yank
+        Recoil r;
+        CHECK(BodyPullN(0.346f, true) <= 130.0f && BodyPullN(0.05f, true) > BodyPullN(0.05f, false) && BodyPullN(0.1f, false) == PullN(0.1f, false));
+        CHECK(HeadMore(0.061f, 0.202f, true) < 0.08f && HeadMore(0.283f, 0.153f, true) == 0.0f && HeadMore(0.061f, 0.202f, false) == 0.202f);
+        {   // test 10's second chop (26 cm deep, 317 N): the same hand, 0.17 m out, now has it moving
+            const SlideIn was{ 0.17f, 0.263f, PullN(0.202f, true), false }, is{ 0.17f, 0.14f, BodyPullN(0.202f, true), false };
+            CHECK(SlideStep(0.0f, was).slide == 0.0f && SlideStep(0.0f, is).slide > 0.0f);
+        }
+        CHECK(!TornOff(r, 1000, false, 0.30f, 1.2f) && !TornOff(r, 1050, false, 0.30f, 1.2f) && TornOff(r, 1060, false, 0.30f, 1.2f));
+        r = Recoil{};
+        CHECK(!TornOff(r, 1000, true, 0.30f, 1.2f) && !TornOff(r, 1100, true, 0.30f, 1.2f));      // two hands: dragged instead
+        r = Recoil{};
+        CHECK(!TornOff(r, 1000, false, 0.40f, 0.1f) && !TornOff(r, 1100, false, 0.40f, 0.1f));    // the bone still: the player's yank
+        r = Recoil{};
+        CHECK(!TornOff(r, 1000, false, 0.20f, 1.2f) && !TornOff(r, 1100, false, 0.20f, 1.2f));    // 240 N: the grip holds
+        CHECK(!TornOff(r, 1200, false, 0.30f, 1.2f) && !TornOff(r, 1230, false, 0.10f, 1.2f) && !TornOff(r, 1300, false, 0.30f, 1.2f));   // the clock restarts
+    }
+    {   // X1b: the drag - both hands, alive, the body pulling away; capped 1.5 m/s, flat, eased over 0.2 s
+        CHECK(DragWanted(true, true, 0.5f) && !DragWanted(false, true, 0.5f) && !DragWanted(true, false, 0.5f) && !DragWanted(true, true, 0.1f));
+        CHECK(std::fabs(DragSpeed(0.5f, 0.10f) - 0.5f) < 1e-4f && std::fabs(DragSpeed(0.5f, 0.25f) - 1.1f) < 1e-4f && DragSpeed(4.0f, 1.0f) == kDragMaxMps);
+        float v[2];
+        const float up[3] = { 0.0f, 3.0f, 0.0f }, side[3] = { 3.0f, 2.0f, 4.0f };
+        CHECK(!DragWay(up, 1.0f, v) && v[0] == 0.0f && v[1] == 0.0f);   // straight up: no drag
+        CHECK(DragWay(side, 1.5f, v) && std::fabs(v[0] - 0.9f) < 1e-4f && std::fabs(v[1] - 1.2f) < 1e-4f);
+        float k = 0.0f;
+        k = DragEase(k, true, 0.1f); CHECK(std::fabs(k - 0.5f) < 1e-4f);
+        k = DragEase(k, true, 0.2f); CHECK(k == 1.0f);
+        k = DragEase(k, false, 0.1f); CHECK(std::fabs(k - 0.5f) < 1e-4f);
+        k = DragEase(k, false, 0.5f); CHECK(k == 0.0f);
+    }
     std::printf("lodge_logic_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;
 }

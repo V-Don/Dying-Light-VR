@@ -15,7 +15,7 @@ PHYS_SET(bool, PropSpikeStick, true)   // physdmg.cpp
 PHYS_SET(bool, ImpactDamage, true)   // impact.cpp
 PHYS_SET(float, ImpactDamageScale, 0.12f)   // impact.cpp
 PHYS_SET(float, ImpactMinJ, 15.0f)   // impact.cpp
-PHYS_SET(float, ImpactCap, 150.0f)   // impact.cpp
+PHYS_SET(float, ImpactCap, 1000.0f)   // impact.cpp
 PHYS_SET(float, ImpactStaggerMomentum, 40.0f)   // impact.cpp
 PHYS_SET(float, ImpactKnockMomentum, 120.0f)   // impact.cpp
 PHYS_SET(float, ImpactSlamDvMps, 3.0f)   // impact.cpp
@@ -82,3 +82,10 @@ PHYS_SET(bool, GunClub, true)   // weaponbody.cpp (2026-12-16, W4: a swung gun d
 PHYS_SET(bool, WeaponOwnBody, true)   // weaponbody.cpp (2026-12-16, W4: a held weapon rests on the player's own body, not on the way to a holster; [WBODY])
 PHYS_SET(bool, PropBoxLimit, true)   // propopen.cpp (2026-12-17, test 53: 240 boxes on running props at most, far and resting ones go back to their plain shape; [OPEN])
 PHYS_SET(bool, BatMagnet, true)   // fistswap.cpp LiveTick (2026-12-17: a swung bat, axe or shovel sends a tossed grenade at the enemies, as the kick does; [BAT])
+PHYS_SET(bool, KickWakeFrozen, true)   // propkick.cpp (2026-12-18, local test 4 K1: a frozen throwable or weapon is woken before a kick sends it, and given its speed again if it has not moved; [KICK])
+PHYS_SET(bool, HitCamProbe, true)   // playerbody.cpp (2026-12-18, local test 4 S1: log only - what a hit reaction does to the feet, the eye and the body yaw, one line a reaction; [HITCAM])
+PHYS_SET(bool, BlindProbe, true)   // headwear.cpp (2026-12-18, B1: log only - who asks a bucketed zombie's "is the player hidden" question, every 2 s while a bucket is on; [BLIND])
+PHYS_SET(bool, PropSwapCalm, true)   // propopen.cpp (2026-12-18, test 5 H1: no fitted boxes into a neighbour deeper than the plain shape stood; 1 s after a swap a prop nothing of the player's touched is held to 1 m/s sideways and up; [OPEN])
+PHYS_SET(bool, KickWindow, true)   // propkick.cpp (2026-12-18, test 5 K2: a throwable or weapon let go of without a throw is THE kick target for 2 s within 2.5 m of the feet and below the knees; [KICK] WINDOW)
+PHYS_SET(bool, PileGuard, true)   // propopen.cpp (2026-12-18, test 6 H2: frozen props standing 50 mm or more in each other are a pile; a member woken by nothing of the player's is put back where it was placed; a buried prop is put back; [PILE])
+PHYS_SET(bool, PropStabLevelProbe, true)   // propstab.cpp (2026-12-18, W1 probe, LOG ONLY: a sharp tip moving in with no prop near - the level's mesh and surface id within 12 cm; READY / RAN lines; [PROPSTAB] LEVEL)

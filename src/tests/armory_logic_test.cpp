@@ -86,6 +86,9 @@ int main()
         CHECK(std::fabs(armory::Away(p, a, b) - 3.0f) < 1e-4f && std::fabs(armory::Away(q, a, b) - 4.0f) < 1e-4f && std::fabs(armory::Away(r, a, b) - 5.0f) < 1e-4f);
         CHECK(std::fabs(armory::Away(q, a, a) - 4.0f) < 1e-4f);
     }
+    CHECK(armory::FakeFirecracker("freezinggrenade") && armory::FakeFirecracker("bloodgranade") && !armory::FakeFirecracker("throwable_decoy") && !armory::FakeFirecracker("throwable_poisongrenade"));
+    CHECK(armory::FakeFirecrackerId(454) && !armory::FakeFirecrackerId(armory::kFirecrackerId));
+    CHECK(armory::ModelRank("throwable_decoy") < armory::ModelRank("throwable_bleedingdecoy"));
     std::printf("armory_logic_test: %d checks, %d failed\n", g_n, g_bad);
     return g_bad ? 1 : 0;
 }

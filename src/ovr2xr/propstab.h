@@ -14,6 +14,7 @@ namespace dlvr {
 extern bool  PropStab;             // prop_stab             - DEFAULT ON
 extern bool  PropLever;            // prop_lever            - DEFAULT ON
 extern float PropLeverTorqueMax;   // prop_lever_torque_max - Nm, one hand. DEFAULT 120
+extern bool  PropStabLevelProbe;   // prop_stab_level_probe - W1, LOG ONLY: a sharp tip moving in with no prop near: the level's mesh and surface id within 12 cm of it. DEFAULT ON
 
 // P3: let go while lodged = the weapon stays in the prop and rides it; taking hold of it again levers on. The LAYER keeps the weapon
 // (stabstick.cpp's stuck list, the engine's attach); this record carries the lodge across.

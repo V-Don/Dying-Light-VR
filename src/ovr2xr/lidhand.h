@@ -9,10 +9,14 @@
 
 namespace dlvr {
 
+extern bool DoorGripOpen;   // door_grip_open - DEFAULT ON: a grip at a door's handle runs the game's own open / close
+
 extern bool  LidByHand;     // lid_by_hand - the feature (needs vr_grip; NOT loot_by_hand - the camouflage poll installs the detour).
                             // Constant for the session: set once from LidByHandMenu in LoadLayerConfig (2026-12-04).
 extern bool  LidByHandMenu; // lid_by_hand's settings-row / file value - applies at the next launch
 extern float LidOpenFrac;   // lid_open_frac - the open point as a fraction of the lid's own open angle (Tier D)
+extern bool  DoorProbe;     // door_probe - D0 (test 6): log-only [DOORPROBE] lines on the game's doors / other triggers
+extern bool  LidOpenAtGrab; // lid_open_at_grab - L1 (test 5): the game's open at the GRAB of a closed lid, the hand keeps the lid
 extern bool  DiagPickupEquip;
 extern bool VestStowProbe;
 // The vest (vest.cpp): the inventory as entries / ItemIDs / stack counts. -1 = the snapshot failed. Game thread.
@@ -69,6 +73,7 @@ void* LidDropEntryAt(void* player, void* entry, int count, const float* W, char*
 void* LidTossEntry(void* player, void* entry, int count, const float* W, const float vel[3], char* out, size_t n);
 // Stab-and-stick (test vest-23): drop one of entry at W with no physics started (it is attached to a bone next). Game thread.
 bool LidObjWorld(void* obj, float out[12]);
+bool LidObjWorldBox(void* obj, float out[6]);   // the engine's world box (min xyz, max xyz) - any IControlObject
 bool LidObjGetVel(void* obj, float v[3]);
 bool LidObjSetVel(void* obj, const float v[3]);
 bool LidObjIgnorePlayer(void* obj, float sec);   // it passes the player's body for this long

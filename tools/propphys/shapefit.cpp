@@ -367,10 +367,10 @@ int main(int argc, char** argv)
     }
     for (float tol : { 0.006f, 0.008f, 0.010f, 0.012f, 0.014f, 0.016f, 0.0185f, kMost }) {
         if (!best.empty() && bt > 0 && score > 1e8f) { break; }
-        if ((score < 1e8f && tol * 600 - 3.6f > score)) { continue; }
+        if ((score < 1e8f && tol * 150 - 0.9f > score)) { continue; }
         std::mt19937 rng(12345); size_t left;
         const std::vector<Box> B = cover(tol, most, rng, &left);
-        const float s = B.size() + 0.6f * (tol * 1000 - 6) + (static_cast<int>(B.size()) > most ? 100 + 5.0f * B.size() : 0) + (left ? 1000 : 0);
+        const float s = B.size() + 0.15f * (tol * 1000 - 6) + (static_cast<int>(B.size()) > most ? 100 + 5.0f * B.size() : 0) + (left ? 1000 : 0);
         std::fprintf(stderr, "  %.1f mm: %zu boxes, %zu of %zu points left\n", tol * 1000, B.size(), left, thin.size());
         if (!B.empty() && s < score) { score = s; best = B; bt = tol; }
     }

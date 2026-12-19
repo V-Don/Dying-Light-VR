@@ -285,7 +285,57 @@ class Shapes(unittest.TestCase):
         c, h, out = L.merge([([0, 0, 0], [1, 1, 1]), ([0, 0, 0], [1, 1, 1]), ([0, -0.5, 0], [1, 1, 1.2])])
         self.assertEqual((c, h), ([0.5] * 3, [0.5] * 3)); self.assertAlmostEqual(out, 0.5)
 
+class CartHoldsTank(unittest.TestCase):
+    """public test 2: Jay put the propane tank back into the shopping cart and it "would only sit on top of it". The cart's 22 boxes stand
+    within 2 mm of its drawn wires and leave room. The tank's own game body is a square box 0.44 x 0.72 x 0.44 m: 0.62 m across its corners,
+    and the basket is 0.50 - 0.60 m inside, so it goes in only square to the cart. Our round tank goes in turned any way a real one can."""
+    AT = [(x, z) for z in (-0.25, -0.15, -0.05, 0.05) for x in (-0.04, -0.02, 0.0)]
+    YS = [0.40 + 0.01 * i for i in range(31)]
+
+    def setUp(self):
+        import gen_shapes as H
+        F = H.fitted()
+        self.cart = [b for _, b in F["shoping_cart_b"]]
+        self.tank = [b for _, b in F["gas_cylinder_b_ho"]]
+        self.game = [((0.0, 0.36, 0.0), [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)], [0.22, 0.36, 0.22])]   # [PROPSHAPE] gas_cylinder_b 44x72x44
+
+    def low(self, prop, yaw, lying=False, roll=0.0):
+        import boxcheck as K, math
+        r = K.lowest(K.turned(prop, math.radians(yaw), lying, math.radians(roll)), self.cart, self.AT, self.YS)
+        return r and r[0]
+
+    def test_the_floor_is_where_a_tank_lands(self):
+        for yaw, lying, roll in ((0, False, 0), (30, False, 0), (45, False, 0), (0, True, 0), (0, True, 30), (0, True, 45)):
+            y = self.low(self.tank, yaw, lying, roll)
+            self.assertIsNotNone(y, (yaw, lying, roll)); self.assertLess(y, 0.50, (yaw, lying, roll))   # the floor, not the wires at 0.75 - 0.90
+
+    def test_the_games_square_tank_catches_the_wires(self):
+        self.assertLess(self.low(self.game, 0), 0.50)                    # square to the cart it goes in
+        for yaw in (30, 45): self.assertIsNone(self.low(self.game, yaw), yaw)                 # turned, its corners stand on the wires
+        y = self.low(self.game, 0, True, 45); self.assertTrue(y is None or y >= 0.60, y)   # rolled: on the wires
+
+    def test_the_boxes_are_exact(self):
+        import boxcheck as K
+        a = ((0.0, 0.0, 0.0), [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)], [0.5, 0.5, 0.5])
+        wire = ((0.0, 0.0, 0.0), [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)], [0.007, 2.0, 0.007])   # a 14 mm wire through its middle
+        self.assertTrue(K.overlap(a, wire))
+        self.assertFalse(K.overlap(a, ((0.0, 0.0, 0.52), wire[1], wire[2])))
+        s = 0.5 ** 0.5
+        self.assertTrue(K.overlap(a, ((0.0, 0.0, 0.69), [(s, 0.0, -s), (0.0, 1.0, 0.0), (s, 0.0, s)], [0.5, 0.5, 0.5])))    # corner to face
+        self.assertFalse(K.overlap(a, ((0.0, 0.0, 1.22), [(s, 0.0, -s), (0.0, 1.0, 0.0), (s, 0.0, s)], [0.5, 0.5, 0.5])))
+
+
 class Fitted(unittest.TestCase):
+    def test_written_boxes(self):
+        """a box and a round written out in the spec come out where they were written, in as many boxes as asked"""
+        import math, gen_shapes as H
+        V, T = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [(0, 1, 2)]
+        out = H.shapes(V, T, [("a", "at", (), {}, (-1, 3, 0, 1, 2, 3)), ("b", "round", (), {}, (0.5, 0.0, 0.2, 0.0, 1.0, 3))])[0]
+        self.assertEqual(out[0][1][0], (1.0, 0.5, 2.5)); self.assertEqual(out[0][1][2], [2.0, 0.5, 0.5]); self.assertEqual(len(out), 4)
+        for _, (c, ax, h) in out[1:]:
+            self.assertEqual(c, (0.5, 0.5, 0.0))
+            self.assertTrue(h[0] < 0.2 < math.hypot(h[0], h[2]) < 0.22)
+
     """shapefit.tsv, shape_spec.py, shapelist.tsv and what shape_props.inc makes of them"""
     def test_boxes_are_boxes(self):
         import gen_shapes as H

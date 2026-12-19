@@ -725,7 +725,7 @@ void RideTick(const Track& t, V3 pos, V3 vel, const EnemyBody* bodies, int nb, f
     const float f[3] = { t.mass * o.dv.x / dt, t.mass * o.dv.y / dt, t.mass * o.dv.z / dt };
     const float at[3] = { pos.x, pos.y, pos.z };
     BodyGrabPushBody(t.obj, t.body, at, f);
-    PropGuardWrote(t.obj, propguard::kShove, o.dv.y);
+    PropGuardWrote(t.obj, propguard::kRide, o.dv.y);   // test 6 H2: a zombie carries it, not the player
 }
 
 // The player's feet this tick (the player object's world position; checked once against the head) and their velocity.

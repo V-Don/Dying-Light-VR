@@ -78,6 +78,7 @@ bool HeavyPropHandTaken(int hand);
 extern bool PropBigPush;       // prop_big_push - DEFAULT ON (off = blasts push by distance only, and only what is frozen; palms press as before)
 // the player pushes obj now, or ran into it a moment ago: H1 does not turn it back
 bool HeavyPropPushed(const void* obj);
+bool HeavyPropPressed(const void* obj);   // test 6 H2: HeavyPropPushed by the hands only (running into it is not counted)
 // K1 (propkick.cpp): this impulse (N s) along dir, once; a frozen prop is woken for it. at = null: through its middle.
 bool HeavyPropKicked(void* obj, const float at[3], const float dir[3], float J);
 bool HeavyPropMeshName(void* obj, char* out, int n);   // the mesh the object is drawn with; false = not readable

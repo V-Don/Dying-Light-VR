@@ -77,3 +77,5 @@ VRCORE_FN(bool, PushGrabGunBash, (int a0, void * a1, void * a2, bool a3, float c
 VRCORE_FN(float, PushGrabArmMps, (int a0), (a0))
 VRCORE_FN(int, WeaponHandHold, (int a0), (a0))
 VRCORE_FN(bool, CamHookGetRenderedViewMatrix, (float * a0, unsigned * a1), (a0, a1))
+VRCORE_FN(long, RigReactionType, (), ())
+VRCORE_FN(long, CheatHiddenCallers, (bool a0, unsigned long long * a1, long * a2, long a3, long * a4), (a0, a1, a2, a3, a4))

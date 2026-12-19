@@ -29,6 +29,16 @@ bool PropGuardReturn(void* obj, int id, const char* mesh, const float placed[12]
 void PropGuardWrote(const void* obj, unsigned what, float upMps = 0.0f);
 // a blast went off: props within r are excused for a second
 void PropGuardBlast(const float p[3], float r);
+// test 6 H2: what of the player's touched this prop within `ms` (propguard::Wrote bits, the touches only; 0 = nothing). names = their names, or "".
+unsigned PropGuardTouchedWithin(const void* obj, unsigned ms, char* names = nullptr, int n = 0);
+// test 6 H2: a blast (PropGuardBlast) within its radius of p in the last `ms`
+bool PropGuardBlastNear(const float p[3], unsigned ms);
+// test 6 H2: its world transform now (the one PropGuardPutBack takes)
+bool PropGuardPose(void* obj, float W[12]);
+// test 6 H2: put it back at `placed`, at rest - NOT anchored: the player may take it after. False = its physics would not stop, or the place was not written.
+bool PropGuardPutBack(void* obj, int id, const float placed[12]);
+// test 6 H2: its body's speed written by the body's own setter (the one PutToRest and the lift guard use). False = no body, no setter, or a fault.
+bool PropGuardSetBodyVel(void* obj, const float v[3]);
 // One update, after the index's own work.
 void PropGuardTick(uintptr_t player);
 

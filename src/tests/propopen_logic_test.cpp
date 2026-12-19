@@ -125,6 +125,39 @@ int main()
         CHECK(Meet(a, { { 0.9f, 0, 0 }, {}, { 0.5f, 0.1f, 0.1f } }) && !Meet(a, { { 1.0f, 0, 0 }, {}, { 0.5f, 0.1f, 0.1f } }) && Meet(a, a));
         const Q turned = { 0.0f, 0.38268f, 0.0f, 0.92388f };   // 45 degrees: its corner reaches 0.71 m
         CHECK(Meet(a, { { 1.15f, 0, 0 }, turned, { 0.5f, 0.5f, 0.5f } }) && !Meet(a, { { 1.15f, 0, 1.15f }, turned, { 0.5f, 0.5f, 0.5f } }));
+        // test 5 H1: how deep
+        CHECK(std::fabs(Depth(a, { { 0.9f, 0, 0 }, {}, { 0.5f, 0.1f, 0.1f } }) - 0.1f) < 1e-4f);
+        CHECK(Depth(a, { { 1.0f, 0, 0 }, {}, { 0.5f, 0.1f, 0.1f } }) == 0.0f && Depth(a, { { 3.0f, 2.0f, 0 }, {}, { 0.5f, 0.5f, 0.5f } }) == 0.0f);
+        CHECK(std::fabs(Depth(a, { { 0, 0.95f, 0 }, {}, { 0.5f, 0.5f, 0.5f } }) - 0.05f) < 1e-4f);   // one stacked on the other, 5 cm in
+        CHECK(std::fabs(Depth(a, { { 1.15f, 0, 0 }, turned, { 0.5f, 0.5f, 0.5f } }) - (0.5f + 0.70711f - 1.15f)) < 1e-3f);
+        // a chair's plain box stood 2 cm in the table; its legs stand 5 cm in it: no. Its legs 2.5 cm: yes. In a hand: always.
+        const Box leg[2] = { { { -0.2f, 0, 0 }, {}, { 0.03f, 0.4f, 0.03f } }, { { 0.2f, 0, 0 }, {}, { 0.03f, 0.4f, 0.03f } } };
+        const Box table = { { 0.0f, 0.85f, 0.0f }, {}, { 0.6f, 0.5f, 0.6f } };
+        CHECK(std::fabs(Deepest(leg, 2, &table, 1) - 0.05f) < 1e-4f);
+        CHECK(!FitMay(0.05f, 0.02f, false) && FitMay(0.025f, 0.02f, false) && FitMay(0.05f, 0.02f, true) && FitMay(0.005f, 0.0f, false));
+        // the first second: sideways and up held to 1 m/s, a fall left alone
+        const V3 c1 = Calm({ 3.0f, -4.0f, 4.0f }), c2 = Calm({ 0.3f, 2.5f, 0.0f });
+        CHECK(std::fabs(std::sqrt(c1.x * c1.x + c1.z * c1.z) - kCalmMps) < 1e-4f && c1.y == -4.0f && std::fabs(c1.x / c1.z - 0.75f) < 1e-4f);
+        CHECK(c2.x == 0.3f && c2.y == kCalmMps);
+        // test 6 H2: a school chair's plain box 261 mm in a table = a pile; 40 mm = not
+        const Box chair = { { 0.0f, 0.45f, 0.0f }, {}, { 0.25f, 0.45f, 0.25f } };
+        CHECK(Depth(chair, { { 0.0f, 0.45f + 0.9f - 0.261f, 0.0f }, {}, { 0.6f, 0.45f, 0.4f } }) >= kPileM);
+        CHECK(Depth(chair, { { 0.0f, 0.45f + 0.9f - 0.04f, 0.0f }, {}, { 0.6f, 0.45f, 0.4f } }) < kPileM);
+        // who woke it: nothing of the player's = kept (switch on); any of the player's = not kept; switch off = never kept
+        WokeBy none;
+        CHECK(PileKeeps(true, none) && !PileKeeps(false, none));
+        WokeBy w1; w1.wrote = 2u; WokeBy w2; w2.held = true; WokeBy w3; w3.kicked = true; WokeBy w4; w4.playersThing = true; WokeBy w5; w5.stuck = true;
+        CHECK(!PileKeeps(true, w1) && !PileKeeps(true, w2) && !PileKeeps(true, w3) && !PileKeeps(true, w4) && !PileKeeps(true, w5));
+        // the push-out of one the player woke: 1.5 m/s sideways and up, a fall left alone
+        const V3 o1 = PileOut({ 2.4f, 2.9f, -1.8f }), o2 = PileOut({ 0.5f, -3.0f, 0.0f });
+        CHECK(std::fabs(std::sqrt(o1.x * o1.x + o1.z * o1.z) - kPileOutMps) < 1e-4f && o1.y == kPileOutMps && o2.x == 0.5f && o2.y == -3.0f);
+        // buried: the lowest point of an upright box, of one turned 90 degrees about z, and how deep in the floor
+        CHECK(std::fabs(Lowest(chair) - 0.0f) < 1e-5f);
+        const Q onSide = { 0.0f, 0.0f, 0.70711f, 0.70711f };
+        CHECK(std::fabs(Lowest({ { 0.0f, 0.25f, 0.0f }, onSide, { 0.25f, 0.45f, 0.25f } }) - 0.0f) < 1e-4f);
+        CHECK(!Buried(chair, true, 0.0f) && !Buried(chair, true, 0.1f) && Buried(chair, true, 0.2f) && !Buried(chair, false, 0.5f));
+        CHECK(std::fabs(UnderFloor({ { 0.0f, 0.1f, 0.0f }, {}, { 0.25f, 0.45f, 0.25f } }, 0.0f) - 0.35f) < 1e-5f);   // test 6: half of a chair in the floor
+        CHECK(KeptTold(1) && KeptTold(3) && !KeptTold(4) && KeptTold(10) && !KeptTold(11) && KeptTold(20));
     }
     CHECK(opened >= 15 && Find("bucket_b.msh") && Find("BUCKET_A") && !Find("barrel_a.msh") && !Find(nullptr));
     CHECK(!Opens(*Find("park_trash_bin_b")) && !Opens(*Find("dlc_wl_stadium_crate_bottom")) && !Opens(*Find("shoping_cart_b")));

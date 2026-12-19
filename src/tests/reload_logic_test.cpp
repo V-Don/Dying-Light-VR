@@ -978,6 +978,38 @@ static void Tier2_DroppedMagIsCaughtAndSeatedWithoutRefill()
     CHECK(o.ev == Event::Done && o.step == Step::Idle && !o.callAddBullet);
 }
 
+// Public test 2 W2: the gravity glove brings the dropped mag; the hand closed on it a little before it arrived (no press edge now, and
+// 0.30 m off, past the 0.15 m catch) - caught all the same. Not with the grip open, and never without a mag out.
+static void GloveCatch_CaughtWithoutAnEdgeButNotOpen()
+{
+    for (int open = 0; open < 2; ++open) {
+        Driver d;
+        Input in = Pistol(7, 12, 30);
+        in.catchMags = true;
+        in.ejectPress = true;
+        Out o = d.Step(in);
+        CHECK(o.step == Step::Empty && o.spawnLoose);
+        in.ejectPress = false;
+        in.looseMag = true;
+        in.handToLooseMagM = 0.30f;
+        in.gripDown = true;                   // the edge is spent here, out of reach: no catch
+        o = d.Step(in);
+        CHECK(o.step == Step::Empty && o.ev != Event::Catch);
+        in.gripDown = open == 0;
+        in.looseCatchNow = true;
+        o = d.Step(in);
+        if (open == 0) { CHECK(o.ev == Event::Catch && o.step == Step::MagInHand && o.clearLoose && o.ownMag); }
+        else { CHECK(o.step == Step::Empty && o.ev != Event::Catch); }
+    }
+    Driver d;                                 // no mag out: the glove's word alone catches nothing
+    Input in = Pistol(7, 12, 30);
+    in.catchMags = true;
+    in.gripDown = true;
+    in.looseCatchNow = true;
+    Out o = d.Step(in);
+    CHECK(o.ev != Event::Catch);
+}
+
 static void Tier2_PulledMagDoesNotSnapStraightBack()
 {
     Driver d;
@@ -1032,6 +1064,7 @@ static void Tier2_OffKeepsTheOldDrop()
 int main()
 {
     Tier2_DroppedMagIsCaughtAndSeatedWithoutRefill();
+    GloveCatch_CaughtWithoutAnEdgeButNotOpen();
     Tier2_PulledMagDoesNotSnapStraightBack();
     Tier2_FreshMagLetGoAtTheWellSeats();
     Tier2_OffKeepsTheOldDrop();

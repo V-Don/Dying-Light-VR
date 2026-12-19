@@ -1,5 +1,6 @@
 // playerbody.cpp - the player's own body, solid (playerbody.h).
 #include "playerbody.h"
+#include "camhook.h"          // CamHookGetRenderedViewMatrix - [HITCAM] the drawn camera
 
 #include <windows.h>
 #include <cmath>
@@ -10,6 +11,7 @@
 #include "boneblend.h"     // RigTrackingFrameRead
 #include "handcoll.h"      // HandCollisionWorldPos - the player's feet
 #include "heavyprop.h"     // HeavyPropObjXf
+#include "hitcam_logic.h"
 #include "limbparts_logic.h"
 #include "holster.h"       // HolsterBodyRead - the headset's neck, the hips, where the body faces
 #include "physbody.h"      // BodyElemId, BodyElemSkin
@@ -181,7 +183,7 @@ void PushOut(void* obj, int body, const Solid* s, int ns, const char* what, ULON
     }
     const float f[3] = { -n.x * J / kSolverStepS, -n.y * J / kSolverStepS, -n.z * J / kSolverStepS };
     const bool ok = BodyGrabPushBody(obj, body, c, f);
-    if (prop) { PropGuardWrote(obj, propguard::kShove, -n.y * J / m); }
+    if (prop) { PropGuardWrote(obj, propguard::kBody, -n.y * J / m); }   // test 6 H2: the body, told apart from a hand's shove
     ++g_pushes;
     if (g_lines < 120) {
         static const char* const kName[kParts] = { "head", "chest", "hips", "right thigh", "left thigh" };
@@ -328,8 +330,83 @@ int PlayerBodyShapes(PlayerShape out[5])
     return g_now.n;
 }
 
+// ---- S1 (local test 4, Jay: "dramatically shaking the camera, making me sick. Let's lower the shake from enemy attacks"): MEASURE FIRST. ----
+// While a hit reaction plays (and 300 ms after it), every update: how far the feet were moved, how far the eye anchor moved against the
+// body beyond what the real head did (hitcam::Excess - the game's own jolt), and how far the body yaw turned. One line a reaction, with the
+// same numbers from the 5 s before it (no reaction) to compare. Reads only what is already read (RigReactionType, RigTrackingFrameRead,
+// HandCollisionWorldPos); writes nothing.
+namespace hit {
+struct Last { bool on = false; hitcam::V3 eye, feet, head; float cby = 1.0f, sby = 0.0f; bool cam = false; hitcam::V3 off; } g_last;   // off = the rendered camera - the tracked eye
+struct Sum { float feetM = 0.0f, feetMax = 0.0f, eyeM = 0.0f, eyeMax = 0.0f, yaw = 0.0f, yawMax = 0.0f, camM = 0.0f, camMax = 0.0f, offMax = 0.0f; unsigned n = 0, nCam = 0; };
+Sum g_hit, g_calm;
+long g_type = -1;
+ULONGLONG g_from = 0, g_off = 0, g_calmFrom = 0;
+bool g_in = false;
+void Add(Sum& s, float feet, float eye, float yaw)
+{
+    s.feetM += feet; s.feetMax = std::fmax(s.feetMax, feet);
+    s.eyeM += eye; s.eyeMax = std::fmax(s.eyeMax, eye);
+    s.yaw += std::fabs(yaw); s.yawMax = std::fmax(s.yawMax, std::fabs(yaw));
+    ++s.n;
+}
+void Tick(uintptr_t player)
+{
+    if (!HitCamProbe || !player) { g_last.on = false; return; }
+    const ULONGLONG now = GetTickCount64();
+    float feet[3], anchor[3], head[3], cby = 1.0f, sby = 0.0f;
+    if (!HandCollisionWorldPos(reinterpret_cast<void*>(player), feet) || !RigTrackingFrameRead(anchor, &cby, &sby, head, nullptr)) { g_last.on = false; return; }
+    const long type = RigReactionType();
+    const hitcam::V3 e = { anchor[0], anchor[1], anchor[2] }, f = { feet[0], feet[1], feet[2] }, h = { head[0], head[1], head[2] };
+    const bool react = hitcam::IsHitReaction(type);
+    if (react && !g_in) {   // a hit lands
+        g_in = true;
+        g_type = type;
+        g_from = now;
+        g_hit = Sum{};
+    }
+    if (react) { g_off = 0; g_type = type; } else if (g_in && !g_off) { g_off = now; }
+    // test 5 S1: the camera that is DRAWN against the eye the headset gives (anchor = the tracked eye in the world): what the game adds to the view
+    float cam[12];
+    unsigned age = 999;
+    const bool camOk = CamHookGetRenderedViewMatrix(cam, &age) && age <= 50;
+    const hitcam::V3 off = camOk ? hitcam::Sub({ cam[3], cam[7], cam[11] }, e) : hitcam::V3{};
+    if (camOk && hitcam::Len(off) < hitcam::kTeleportM) {
+        Sum& s = g_in ? g_hit : g_calm;
+        s.offMax = std::fmax(s.offMax, hitcam::Len(off));
+        if (g_last.on && g_last.cam) {
+            const float step = hitcam::Len(hitcam::Sub(off, g_last.off));
+            if (step < hitcam::kTeleportM) { s.camM += step; s.camMax = std::fmax(s.camMax, step); ++s.nCam; }
+        }
+    }
+    if (g_last.on) {
+        const hitcam::V3 x = hitcam::Excess(g_last.eye, g_last.feet, g_last.head, e, f, h, cby, sby);
+        const float fm = hitcam::Len(hitcam::Sub(f, g_last.feet)), em = hitcam::Len(x), yd = hitcam::YawStepDeg(g_last.cby, g_last.sby, cby, sby);
+        if (fm < hitcam::kTeleportM && em < hitcam::kTeleportM) { Add(g_in ? g_hit : g_calm, fm, em, yd); }
+    }
+    g_last = { true, e, f, h, cby, sby, camOk && hitcam::Len(off) < hitcam::kTeleportM, off };
+    if (g_in && g_off && now - g_off >= hitcam::kSettleMs) {
+        g_in = false;
+        if (g_lines < 400) {
+            ++g_lines;
+            const float cs = g_calmFrom ? static_cast<float>(g_from - g_calmFrom) / 1000.0f : 0.0f;
+            LOG("[HITCAM] reaction %ld for %llu ms (+%llu settling), %u updates: the FEET were moved %.0f mm (largest %.0f in one update) | the EYE moved %.0f mm "
+                "against the body beyond the real head (largest %.0f in one update) | the BODY YAW turned %.1f deg (largest %.1f in one update; a stick turn counts too) || "
+                "the DRAWN CAMERA off the tracked eye: moved %.0f mm (largest %.0f in one update, %u updates read), at most %.0f mm off || "
+                "the %.1f s before, no reaction (%u updates): feet largest %.0f, eye largest %.0f mm, yaw largest %.1f deg, the drawn camera largest %.0f mm in one update, at most %.0f mm off",
+                g_type, g_off - g_from, hitcam::kSettleMs, g_hit.n, g_hit.feetM * 1000.0f, g_hit.feetMax * 1000.0f, g_hit.eyeM * 1000.0f, g_hit.eyeMax * 1000.0f,
+                g_hit.yaw, g_hit.yawMax, g_hit.camM * 1000.0f, g_hit.camMax * 1000.0f, g_hit.nCam, g_hit.offMax * 1000.0f, cs, g_calm.n, g_calm.feetMax * 1000.0f,
+                g_calm.eyeMax * 1000.0f, g_calm.yawMax, g_calm.camMax * 1000.0f, g_calm.offMax * 1000.0f);
+        }
+        g_calm = Sum{};
+        g_calmFrom = now;
+    }
+    if (!g_in && (!g_calmFrom || now - g_calmFrom > 5000)) { g_calm = Sum{}; g_calmFrom = now; }   // the calm window: the last 5 s at most
+}
+}  // namespace hit
+
 void PlayerBodyTick(uintptr_t player)
 {
+    hit::Tick(player);
     if (!PlayerBodySolid || !player || !Follow(player)) { g_now = PlayerBodyNow{}; return; }
     Loose(player, GetTickCount64());
 }

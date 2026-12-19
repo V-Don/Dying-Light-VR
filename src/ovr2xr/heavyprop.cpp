@@ -1,6 +1,7 @@
 // heavyprop.cpp - heavy world objects: unfixed, held by the point, tipped, lifted at one end, rolled, steered, rolled through enemies,
 // kicked (heavyprop.h; the rules in heavyprop_logic.h). Round C of the physics combat plan.
 #include "heavyprop.h"
+#include "cart.h"              // CartBarAt
 #include "barpull.h"           // R4
 
 #include <windows.h>
@@ -440,6 +441,7 @@ void GripStart(uintptr_t player, int h, void* o, V3 hand, ULONGLONG now)
         if (!HeavyUnfix) { InterlockedExchangePointer(&g_claimObj[h], nullptr); return; }
         if (!g.waking) {
             const char* why = "?";
+            PropGuardWrote(o, propguard::kGrip);   // test 6 H2: the hand's wake is the player's, before the grip's first write
             const int r = BodyGrabWakePhysics(o, &why);
             char cls[40];
             ClassName(o, cls, sizeof(cls));
@@ -468,6 +470,7 @@ void GripStart(uintptr_t player, int h, void* o, V3 hand, ULONGLONG now)
     float snapM = 0.0f;
     PropPhysInfo fam;
     if (!limb && PropIndexHandleAt(o, hp, 0.12f, hw, &handleName) && PropPalmLay && !lay::RealHandle(handleName, PropIndexPhys(o, &fam) ? fam.key : nullptr)) { handleName = nullptr; }
+    if (!limb && !handleName && CartBarAt(o, hp, 0.15f, hw)) { handleName = "the cart's bar"; }   // public test 2: a hand near the bar takes the bar
     if (handleName) {
         holdPt = ToV(hw);
         snapM = heavy::Len(heavy::Sub(holdPt, hand));
@@ -1810,6 +1813,13 @@ float HeavyPropLightMaxKg() { return HeavyProps ? HeavyLightMaxKg : 60.0f; }
 bool HeavyPropHandActive(int hand) { return hand >= 0 && hand <= 1 && (g_g[hand].obj != nullptr || PropStabLodged(hand) || BarPullHandActive(hand)); }
 bool HeavyPropHandTaken(int hand) { return HeavyPropHandActive(hand) || (hand >= 0 && hand <= 1 && (g_g[hand].waking || InterlockedCompareExchange(&g_claim[hand], 0, 0) != 0)); }
 bool HeavyPropObjXf(void* obj, float W[12], float I[12]) { return obj && ObjXf(obj, W, I); }
+bool HeavyPropPressed(const void* obj)   // test 6 H2: the hands only (not running into it)
+{
+    const ULONGLONG now = GetTickCount64();
+    if (!PropBigPush || !obj) { return false; }
+    for (const Press& p : g_press) { if (p.obj == obj && now - p.ms < 300) { return true; } }
+    return false;
+}
 bool HeavyPropPushed(const void* obj)
 {
     const ULONGLONG now = GetTickCount64();

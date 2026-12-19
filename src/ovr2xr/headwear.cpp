@@ -5,12 +5,16 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <utility>
 
 #include "bodygrab.h"          // AisNear / ObjectAlive / PushBody
 #include "fistswap.h"   // FistSwapHandEmpty
 #include "boneblend.h"         // RigTrackingFrameRead, RigGripWorldRead
 #include "bodymap_logic.h"
-#include "cheats.h"            // CheatBlindAi
+#include "blindprobe_logic.h"   // B1: the [BLIND] caller key
+#include "cheats.h"            // CheatBlindAi, CheatHiddenCallers
+#include "handcoll.h"          // HandCollisionWorldPos
 #include "headpose.h"          // GetHeadPose
 #include "headwear_logic.h"
 #include "heavyprop.h"         // HeavyPropObjXf
@@ -409,9 +413,82 @@ void HeadWearHeld(void* obj, int id, int body, float kg, const char* mesh)
     }
 }
 
+namespace {
+
+// ---- B1 probe (log only): who asks a bucketed zombie whether it sees the player, every 2 s while a bucket is on ----
+struct BlindSeen { void* ai = nullptr; V3 at; bool have = false; };
+struct BlindProbeState { ULONGLONG at = 0; bool on = false; V3 me; bool haveMe = false; BlindSeen ai[8]; unsigned lines = 0; };
+BlindProbeState g_bp;
+
+void BlindProbeTick(uintptr_t player, ULONGLONG now)
+{
+    bool any = false;
+    for (const Worn& w : g_worn) { any = any || (w.obj && w.blind); }
+    if (!g_bp.on && !(any && BlindProbe)) { return; }
+    if (any && BlindProbe && g_bp.on && now - g_bp.at < 2000) { return; }
+    const bool last = !(any && BlindProbe);   // the last bucket came off (or the switch went off): one closing line, then quiet
+    constexpr long kMax = 48;
+    unsigned long long key[kMax];
+    long n[kMax], lost = 0;
+    const long got = CheatHiddenCallers(!last, key, n, kMax, &lost);
+    const float secs = g_bp.on ? static_cast<float>(now - g_bp.at) * 0.001f : 0.0f;
+    float feet[3];
+    const bool haveMe = HandCollisionWorldPos(reinterpret_cast<void*>(player), feet);
+    char who[600] = "";
+    size_t at = 0;
+    for (const Worn& w : g_worn) {
+        if (!w.obj || !w.blind || at >= sizeof(who) - 120) { continue; }
+        BlindSeen* s = nullptr;
+        for (BlindSeen& b : g_bp.ai) { if (b.ai == w.who.ai) { s = &b; break; } }
+        for (BlindSeen& b : g_bp.ai) { if (!s && !b.ai) { s = &b; *s = BlindSeen{}; s->ai = w.who.ai; } }
+        float p[3];
+        if (!s || !haveMe || !HandCollisionWorldPos(w.who.ai, p)) { continue; }
+        const V3 me = ToV(feet), it = ToV(p);
+        const float away = Len(Sub(it, me));
+        if (s->have && g_bp.haveMe) {
+            at += std::snprintf(who + at, sizeof(who) - at, " | blind %p: %.1f m away, %+.2f m closer, walked %.2f m", w.who.ai, away, Len(Sub(s->at, g_bp.me)) - away, Len(Sub(it, s->at)));
+        } else {
+            at += std::snprintf(who + at, sizeof(who) - at, " | blind %p: %.1f m away", w.who.ai, away);
+        }
+        s->at = it;
+        s->have = true;
+    }
+    // the callers, most asked first
+    int order[kMax];
+    for (int i = 0; i < got; ++i) { order[i] = i; }
+    for (int i = 1; i < got; ++i) { for (int j = i; j > 0 && n[order[j]] > n[order[j - 1]]; --j) { std::swap(order[j], order[j - 1]); } }
+    char mine[900] = "", others[600] = "";
+    size_t a = 0, b = 0;
+    long nMine = 0, nOthers = 0;
+    for (int k = 0; k < got; ++k) {
+        const unsigned long long q = key[order[k]];
+        if (blindprobe::Other(q)) {
+            nOthers += n[order[k]];
+            if (b < sizeof(others) - 40) { b += std::snprintf(others + b, sizeof(others) - b, " +%X x%ld%s", blindprobe::Ret(q), n[order[k]], blindprobe::Flag(q) ? " (flag)" : ""); }
+        } else {
+            nMine += n[order[k]];
+            if (a < sizeof(mine) - 60) { a += std::snprintf(mine + a, sizeof(mine) - a, " +%X<-+%X x%ld%s", blindprobe::Ret(q), blindprobe::Parent(q), n[order[k]], blindprobe::Flag(q) ? " (flag)" : ""); }
+        }
+    }
+    const float moved = haveMe && g_bp.haveMe ? Len(Sub(ToV(feet), g_bp.me)) : 0.0f;
+    if (g_bp.lines < 200 && (g_bp.on || last)) {
+        ++g_bp.lines;
+        LOG("[BLIND] %s%.1f s: the player went %.1f m/s%s | asked for a blind one %ld times:%s | for the others %ld times:%s%s%s", last ? "BUCKET OFF, the last " : "", secs, secs > 0.0f ? moved / secs : 0.0f, who,
+            nMine, nMine ? mine : " never", nOthers, nOthers ? others : " never", lost ? " | *** not counted: " : "", lost ? (std::to_string(lost) + " ***").c_str() : "");
+    }
+    g_bp.at = now;
+    g_bp.me = haveMe ? ToV(feet) : g_bp.me;
+    g_bp.haveMe = haveMe;
+    g_bp.on = !last;
+    if (last) { for (BlindSeen& s : g_bp.ai) { s = BlindSeen{}; } }
+}
+
+}  // namespace
+
 void HeadWearTick(uintptr_t player)
 {
     const ULONGLONG now = GetTickCount64();
+    if (player) { BlindProbeTick(player, now); }
     if (!player) {
         for (Worn& w : g_worn) { Off(w, "no player"); }
         for (Thing& t : g_thing) { t = Thing{}; }

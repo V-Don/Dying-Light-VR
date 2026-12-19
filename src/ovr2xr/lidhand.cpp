@@ -41,6 +41,7 @@
 #include "objmarks.h"       // ObjMarksTick - the quest objective markers at depth, ticked right after that (trace 20261210_1600)
 #include "vismarks.h"       // VisMarksTick - the enemy visibility markers at depth, ticked right after those (trace 20261210_1820)
 #include "rtti_vtable.h"    // RttiFindVtable
+#include "rtticam.h"        // RttiClassNameOf - the door probe names classes (D0)
 #include "throwable_logic.h"  // throwable::HandHistory - a carriable's let-go velocity (trace 20261126_1500)
 #include "twohand.h"        // RigTwoHandHaptic - the buzz strength (trace 20261118_1905: reuse, no new key)
 #include "weaponholster_logic.h"
@@ -108,6 +109,11 @@ bool  LidByHandMenu = true;   // the menu / file value - same compiled default
 //      (my call 0.5, spec §4.4). tree=INERT at lid_by_hand=0. ALSO the lever / safe-zone switch's flip point (switchhand.cpp, trace
 //      20261209_1435): the game's TurnOn / TurnOff fires at this fraction of the handle's travel from the end it started at.
 float LidOpenFrac = 0.5f;
+// L1 (test 5): the game's open at the grab of a closed lid (hidden row lid_open_at_grab). Off = the open at the open point, as before.
+bool LidOpenAtGrab = true;
+// D0 (test 6): the log-only door probe (hidden row door_probe)
+bool DoorProbe = true;
+bool DoorGripOpen = true;   // door_grip_open (the push, Jay: "door handles if possible"): a grip at a door's handle runs the game's own open / close
 bool DiagPickupEquip = false;
 bool VestStowProbe = false;
 float VestStowZones[4][4] = {
@@ -289,6 +295,10 @@ struct InvVec { void** d; uint32_t n; uint32_t cap; uint32_t grow; uint32_t pad;
 static_assert(sizeof(InvVec) == 24, "the game's inventory out vector is 24 bytes (INV-760)");
 using InvEnumFn = void(__fastcall*)(void* cont, InvVec* out, int cat);
 using SetXformFn = void(__fastcall*)(void* co, const float* m);   // IControlObject::SetWorldXform
+// D1 probe v2 (log only): IModelObject::GetElementNameCStr(int) and GetElementExtentsLocal(int) - the extents (6 floats, min then max)
+// come back by value through the hidden pointer in rdx (engine +1424F0: writes [rdx]..[rdx+0x14], returns rdx), the element in r8d
+using ElemNameFn = const char*(__fastcall*)(void* model, int elem);
+using ElemExtLocalFn = float*(__fastcall*)(void* model, float* out, int elem);
 
 // ---- CARRIED OBJECTS by hand (plan 2026-11-26-carried-objects-by-hand, trace 20261126_1500; facts ENGINE_ARCHITECTURE "WORLD SWITCHES
 // + CARRIED OBJECTS", ghidra-project/ida/woc1..woc6, OUR gamedll 97046bba). Gas canisters / crates / bricks: the game's own take (action
@@ -332,6 +342,9 @@ ElemNumFn       g_elemNum = nullptr;
 uintptr_t       g_vtContainer = 0, g_vtItem = 0;
 // world items (trace 20261120_2210): 0 = that class not found by RTTI (named at READY) - only that kind is not taken by hand
 uintptr_t       g_vtDropped = 0, g_vtFlare = 0, g_vtSpawner = 0, g_vtSpawnerR = 0, g_vtSpawnerC = 0;
+uintptr_t       g_vtDoor = 0;   // D0: DoorDI (the door probe)
+ElemNameFn      g_elemName = nullptr;      // D1 probe v2
+ElemExtLocalFn  g_elemExtLocal = nullptr;  // D1 probe v2
 DropItemFn      g_dropItem = nullptr;    // null = its head bytes do not match (EGL) - a let-go chest / placed item goes home instead
 SetXformFn      g_setXform = nullptr;    // null = the dropped item stays where the game's drop put it (named at READY)
 // carried objects (trace 20261126_1500): 0 / null = that class / call not found (named on the CARRIED OBJECTS line) - only it is off
@@ -392,6 +405,9 @@ struct LidState {
     // the object's IGSObject id this slot belongs to (trace 20261125_1610 v2) - checked against the object itself every tick
     int   gid = -1;
     bool  gidOk = false;
+    // L1 evidence (test 6): this grab opened the lid for the game (OPEN AT GRAB); the widest angle the hand took it to since
+    bool  grabOpened = false;
+    float grabMaxDeg = 0.0f;
 };
 LidState g_lids[kMaxLids];
 struct HandState {
@@ -1290,9 +1306,14 @@ bool Ready()
         g_vtSpawner = RttiFindVtable(gdb, ".?AVItemSpawner@@", 0, &t[2]);
         g_vtSpawnerR = RttiFindVtable(gdb, ".?AVItemSpawnerRandom@@", 0, &t[3]);
         g_vtSpawnerC = RttiFindVtable(gdb, ".?AVChallengeItemSpawner@@", 0, &t[4]);
+        int tDoor = -1;
+        g_vtDoor = RttiFindVtable(gdb, ".?AVDoorDI@@", 0, &tDoor);   // D0: the door probe (0 = no DOOR lines)
         void* dp = reinterpret_cast<void*>(gdb + DLVR_LID_GD_RVA(kDropItemRva));
         g_dropItem = DropHeadOk(static_cast<const unsigned char*>(dp)) ? reinterpret_cast<DropItemFn>(dp) : nullptr;
         g_setXform = reinterpret_cast<SetXformFn>(GetProcAddress(en, "?SetWorldXform@IControlObject@@QEAAXAEBVmtx34@@@Z"));
+        // D1 probe v2 (log only; missing = the PART lines say so, nothing else changes)
+        g_elemName = reinterpret_cast<ElemNameFn>(GetProcAddress(en, "?GetElementNameCStr@IModelObject@@QEBAPEBDH@Z"));
+        g_elemExtLocal = reinterpret_cast<ElemExtLocalFn>(GetProcAddress(en, "?GetElementExtentsLocal@IModelObject@@QEBA?AVextents@@H@Z"));
         auto rv = [gdb](uintptr_t v) { return static_cast<unsigned long long>(v ? v - gdb : 0); };
         // [PROBE: LIDHAND] gate=lid_by_hand  site=FLAT  log-only=no
         LOG("lidhand: [LIDHAND] WORLD ITEMS (logged unconditionally) - DroppedItem vt +%llX (want +153F4E0), Flare +%llX (want +1792720), "
@@ -2222,7 +2243,9 @@ void ReleaseItem(int side, bool lost, bool explodedLive = false, bool promote = 
         // only where the release reads it (review minor 5): OnItemRelease returns Drop for a Carriable without it
         const bool haveAction = lh::ReleaseNeedsAction(H.kind) && SafeAction(item, g_player, &action);
         // The SATCHEL (Jay 2026-12-11) replaces the over-shoulder take: the lower back, either hand. satchel_enable=0 = the shoulder.
-        const bool inShoulder = SatchelEnable ? HolsterInSatchel(side) : InShoulder(side);
+        // physics fork test 2: anywhere near the vest / belt counts too (crafting parts let go 0.09 - 0.22 m from a belt slot fell)
+        const bool nearBody = !equip && !use && !promote && VestNearBody(side, 0.0f);
+        const bool inShoulder = (SatchelEnable ? HolsterInSatchel(side) : InShoulder(side)) || nearBody;
         float vestLocal[3] = {};
         bool vestTracked = false;
         const int vestZone = (equip || use || promote) ? -1 : VestEnable ? VestFreeZoneOf(side) : VestStowProbe ? VestStowZone(side, vestLocal, vestTracked) : -1;
@@ -2236,7 +2259,8 @@ void ReleaseItem(int side, bool lost, bool explodedLive = false, bool promote = 
             const int vn = VestZoneDebug(side, vl, &vd);
             LOG("lidhand: [VEST] %s hand let go of a carried item: hand at %.3f %.3f %.3f (chest frame), nearest vest slot %d at %.3f m "
                 "(reach %.2f) -> %s", kSideName[side], vl[0], vl[1], vl[2], vn, vd, VestRadius,
-                vestZone >= 0 ? "onto that EMPTY slot" : vn >= 0 && vd <= VestRadius ? "that slot is FULL" : "not on the vest");
+                vestZone >= 0 ? "onto that EMPTY slot" : nearBody ? "near the body: INTO THE INVENTORY"
+                              : vn >= 0 && vd <= VestRadius ? "that slot is FULL" : "not on the vest");
         } else if (VestStowProbe) {
             LOG("lidhand: [VEST-STOW-PROBE] %s hand release: zone %d (-1 miss), tracking %s, local %.3f %.3f %.3f m, action %d, kind %s, "
                 "result %s; stow goes to ordinary inventory, not a retained slot",
@@ -2742,6 +2766,435 @@ void GunThrowTick()
 
 }  // namespace
 
+// ---- D0, THE DOOR PROBE (test 6; plan "D1 - doors by hand", MAIN 2026-12-18 "YES, for test 6"): LOG ONLY - nothing is written to a door
+// or a trigger. HUD side (DoorProbeOnGather): every gathered DoorDI once ([DOORPROBE] DOOR) and every gathered trigger no lidhand kind
+// claims once ([DOORPROBE] OTHER TRIGGER - the cutscene doors, D2); 64 objects at most. Game side (DoorProbeGrip): a grip press within
+// kDoorProbeGripM of a seen door's handle ([DOORPROBE] GRIP), 100 at most. The doors seen go HUD -> game as single aligned pointers.
+constexpr int   kDoorProbeRing = 16;
+constexpr float kDoorProbeGripM = 0.30f;
+void* volatile  g_doorSeen[kDoorProbeRing] = {};
+LONG            g_doorSeenNext = 0;
+
+// an element's world matrix: its parent's world . its local (false = unread)
+bool DoorElemWorld(void* obj, int elem, float out[12])
+{
+    float pw[12], loc[12];
+    if (elem < 0 || !SafeParentWorld(obj, elem, pw) || !SafeLocal(obj, elem, loc)) { return false; }
+    Mul34(pw, loc, out);
+    return true;
+}
+
+// the stage key for the object's current state (the read half of SafeOpenJump - nothing is played)
+int DoorStageKey(void* obj)
+{
+    __try {
+        const uintptr_t vt = *reinterpret_cast<const uintptr_t*>(obj);
+        const StageKeyFn kf = *reinterpret_cast<const StageKeyFn*>(vt + kStageKeySlotOff);
+        return kf(obj);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
+}
+
+void DoorProbe2Parts(void* obj, int nEl);   // D1 probe v2, below
+
+void DoorProbeOnGather(void* obj, void* player)
+{
+    // door_grip_open keeps the ring of gathered doors whatever the probe does (no cap; one ring slot per distinct door)
+    if (DoorGripOpen && obj && g_vtDoor && IsVt(obj, g_vtDoor)) {
+        bool in = false;
+        for (int k = 0; k < kDoorProbeRing && !in; ++k) { in = g_doorSeen[k] == obj; }
+        if (!in) { const LONG slot = InterlockedIncrement(&g_doorSeenNext) - 1; g_doorSeen[slot % kDoorProbeRing] = obj; }
+    }
+    if (!DoorProbe || !obj) { return; }
+    static void* s_said[64] = {};
+    static int   s_n = 0;
+    for (int k = 0; k < s_n; ++k) { if (s_said[k] == obj) { return; } }
+    if (s_n >= 64) { return; }
+    s_said[s_n++] = obj;
+    char cls[96] = "(no RTTI)";
+    RttiClassNameOf(reinterpret_cast<uintptr_t>(obj), cls, sizeof(cls));
+    char mesh[96] = "(name not read)";
+    if (g_getMeshName) { SafeMeshName(obj, mesh, sizeof(mesh)); }
+    int action = -999;
+    SafeAction(obj, player, &action);
+    const int state = State(obj);
+    if (!(g_vtDoor && IsVt(obj, g_vtDoor))) {
+        // [PROBE: DOORPROBE] gate=door_probe  site=FLAT  log-only=yes
+        LOG("lidhand: [DOORPROBE] OTHER TRIGGER %p class %s mesh '%s' | action %d | word +824 %d (the state, if a PersistentTriggerObjectDI) "
+            "| %d of 64 objects", obj, cls, mesh, action, state, s_n);
+        return;
+    }
+    if (!DoorGripOpen) { const LONG slot = InterlockedIncrement(&g_doorSeenNext) - 1; g_doorSeen[slot % kDoorProbeRing] = obj; }
+    int nEl = -1, eDoor = -1, eHandle = -1;
+    SafeElemNum(obj, &nEl);
+    SafeElemId(obj, "bone_door", &eDoor);
+    SafeElemId(obj, "bone_handle", &eHandle);
+    float Wd[12] = {}, Wh[12] = {}, Ld[12] = {};
+    const bool dOk = DoorElemWorld(obj, eDoor, Wd);
+    const bool hOk = DoorElemWorld(obj, eHandle, Wh);
+    const bool lOk = eDoor >= 0 && SafeLocal(obj, eDoor, Ld);
+    float box[6] = {};
+    const bool bOk = SafeBox(obj, box);
+    const float dh = dOk && hOk ? std::sqrt((Wd[3] - Wh[3]) * (Wd[3] - Wh[3]) + (Wd[7] - Wh[7]) * (Wd[7] - Wh[7]) +
+                                            (Wd[11] - Wh[11]) * (Wd[11] - Wh[11])) : -1.0f;
+    // [PROBE: DOORPROBE] gate=door_probe  site=FLAT  log-only=yes
+    LOG("lidhand: [DOORPROBE] DOOR %p class %s mesh '%s' | state %d, action %d, stage key %d | elements %d | bone_door %d world "
+        "(%.3f, %.3f, %.3f)%s, local rot [%.3f %.3f %.3f / %.3f %.3f %.3f / %.3f %.3f %.3f] pos (%.3f, %.3f, %.3f)%s | bone_handle %d world "
+        "(%.3f, %.3f, %.3f)%s, %.3f m from bone_door | box %s(%.2f, %.2f, %.2f)..(%.2f, %.2f, %.2f) | %d of 64 objects", obj, cls, mesh,
+        state, action, DoorStageKey(obj), nEl, eDoor, Wd[3], Wd[7], Wd[11], dOk ? "" : " UNREAD", Ld[0], Ld[1], Ld[2], Ld[4], Ld[5],
+        Ld[6], Ld[8], Ld[9], Ld[10], Ld[3], Ld[7], Ld[11], lOk ? "" : " UNREAD", eHandle, Wh[3], Wh[7], Wh[11], hOk ? "" : " UNREAD", dh,
+        bOk ? "" : "UNREAD ", box[0], box[1], box[2], box[3], box[4], box[5], s_n);
+    DoorProbe2Parts(obj, nEl);   // D1 probe v2: the door's parts (log only)
+}
+
+// a grip press (game thread): the nearest seen door's handle (else its door bone, else its box), within kDoorProbeGripM
+void DoorProbeGrip(int side, const float hw[3])
+{
+    static LONG s_n = 0;
+    if (!DoorProbe || !g_vtDoor || s_n >= 100) { return; }
+    void* best = nullptr;
+    float bd = 1.0e9f;
+    const char* what = "";
+    for (int k = 0; k < kDoorProbeRing; ++k) {
+        void* obj = g_doorSeen[k];
+        if (!obj || !IsVt(obj, g_vtDoor)) { continue; }
+        int eh = -1, ed = -1;
+        SafeElemId(obj, "bone_handle", &eh);
+        SafeElemId(obj, "bone_door", &ed);
+        float W[12], p[3];
+        const char* w = "bone_handle";
+        if (DoorElemWorld(obj, eh, W) || (w = "bone_door", DoorElemWorld(obj, ed, W))) {
+            p[0] = W[3]; p[1] = W[7]; p[2] = W[11];
+        } else {
+            float b[6];
+            if (!SafeBox(obj, b)) { continue; }
+            w = "the box";
+            const float d = looting::BoxDist(b, hw);
+            if (d < bd) { bd = d; best = obj; what = w; }
+            continue;
+        }
+        const float d = std::sqrt((p[0] - hw[0]) * (p[0] - hw[0]) + (p[1] - hw[1]) * (p[1] - hw[1]) + (p[2] - hw[2]) * (p[2] - hw[2]));
+        if (d < bd) { bd = d; best = obj; what = w; }
+    }
+    if (!best || bd > kDoorProbeGripM) { return; }
+    const LONG n = InterlockedIncrement(&s_n);
+    uintptr_t h = 0, pick = 0;
+    const uintptr_t pl = reinterpret_cast<uintptr_t>(g_player);
+    const bool pickOk = pl && ReadPtr(pl + 5272, &h) && h && ReadPtr(pl + 5280, &pick);
+    // [PROBE: DOORPROBE] gate=door_probe  site=HEADSET  log-only=yes
+    LOG("lidhand: [DOORPROBE] GRIP %s hand: door %p %.3f m from the handle (measured to %s) | state %d | the game's pick %p (%s) | "
+        "%ld of 100", kSideName[side], best, bd, what, State(best), reinterpret_cast<void*>(pick),
+        !pickOk ? "unread" : pick == reinterpret_cast<uintptr_t>(best) ? "THIS door" : pick ? "something else" : "none", n);
+}
+
+// DOORS BY THE HANDLE (the push; test 7's probe: every school door swings 90 deg about a vertical line at one edge, its parts with it):
+// a grip that closes at a door's handle - within kDoorGripM of its box, at handle height (0.7 - 1.5 m over its bottom) and away from its
+// middle (an edge, kDoorEdgeM) - with an empty hand runs the game's own execute, once, when the game's CanExecute agrees: the game swings
+// the door its own way (open or closed), a locked one is refused by the game. Any controller: it is the grip. Game thread.
+void DoorGripOpenTry(int side, const float hw[3])
+{
+    constexpr float kDoorGripM = 0.12f, kDoorEdgeM = 0.25f;
+    if (!DoorGripOpen || !g_vtDoor || !g_player || !FistSwapHandEmpty(reinterpret_cast<uintptr_t>(static_cast<void*>(g_player)), side) || g_carried[side]) { return; }
+    void* best = nullptr;
+    float bd = 1.0e9f;
+    for (int k = 0; k < kDoorProbeRing; ++k) {
+        void* obj = g_doorSeen[k];
+        float b[6];
+        if (!obj || !IsVt(obj, g_vtDoor) || !SafeBox(obj, b)) { continue; }
+        const float up = hw[1] - b[1];
+        const float cx = (b[0] + b[3]) * 0.5f, cz = (b[2] + b[5]) * 0.5f;
+        const float off = std::sqrt((hw[0] - cx) * (hw[0] - cx) + (hw[2] - cz) * (hw[2] - cz));
+        const float d = looting::BoxDist(b, hw);
+        if (up < 0.7f || up > 1.5f || off < kDoorEdgeM || d > kDoorGripM) { continue; }
+        if (d < bd) { bd = d; best = obj; }
+    }
+    if (!best) { return; }
+    static void* s_last = nullptr;
+    static ULONGLONG s_lastMs = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (best == s_last && now - s_lastMs < 1200) { return; }   // the game's swing runs: one grip, one call
+    int action = -1;
+    const bool aOk = SafeAction(best, g_player, &action);
+    bool ce = false;
+    const bool ceOk = aOk && SafeCanExecute(best, g_player, action, &ce);
+    const int s0 = State(best);
+    bool called = false;
+    if (ceOk && ce) { called = SafeExecute(g_player, best); }
+    s_last = best;
+    s_lastMs = now;
+    if (called) { PulseController(side == 0 ? kRightHand : kLeftHand, 0.5f, 40); }
+    char mesh[96] = "(name not read)";
+    if (g_getMeshName) { SafeMeshName(best, mesh, sizeof(mesh)); }
+    static LONG s_n = 0;
+    if (InterlockedIncrement(&s_n) <= 60) {
+        // [PROBE: DOORGRIP] gate=door_grip_open  site=HEADSET  log-only=no
+        LOG("lidhand: [DOORGRIP] %s hand at the handle of door %p '%s' (%.2f m from its box): action %d%s, CanExecute %s, execute %s, state %d -> %d",
+            kSideName[side], best, mesh, bd, action, aOk ? "" : " (*** NOT READ ***)", !ceOk ? "*** NOT READ ***" : ce ? "1" : "0 (the game refuses: locked / blocked)",
+            called ? "called - the game swings it" : (ceOk && ce) ? "*** FAULTED ***" : "not called", s0, State(best));
+    }
+}
+
+// ---- D1 PROBE v2 (test 7; MAIN 2026-12-18 "D1 step 1: YES"): LOG ONLY - nothing is written to a door. The school doors have no
+// bone_door / bone_handle (D0), so the hinge is MEASURED from the game's own swing. HUD side (DoorProbe2Parts, from DoorProbeOnGather):
+// per door once, its world xform and every part's name / parent / local extents / local position ([DOORPROBE2] WHOLE, [DOORPROBE2]
+// PART). Game side (DoorProbe2Tick): a seen door whose state changes is sampled every tick - the object's world xform and each part's
+// world matrix - until 1.5 s after its LAST state change (4 s at most); then for the object and each part that turned, the turning line
+// (axis + a point on it) is solved from the start and end matrices, in world and in the door's START frame ([DOORPROBE2] HINGE); nothing
+// turned -> [DOORPROBE2] NOTHING MOVED. One swing at a time, 24 swings at most.
+constexpr int   kDoor2MaxParts = 8;
+constexpr float kDoor2QuietSec = 1.5f;
+constexpr float kDoor2MaxSec = 4.0f;
+constexpr int   kDoor2Series = 40;   // the angle every 0.1 s
+
+void DoorProbe2Parts(void* obj, int nEl)
+{
+    float X[12] = {}, box[6] = {};
+    const bool xOk = SafeGetXform(obj, X);
+    const bool bOk = SafeBox(obj, box);
+    // [PROBE: DOORPROBE2] gate=door_probe  site=FLAT  log-only=yes
+    LOG("lidhand: [DOORPROBE2] WHOLE door %p | world xform%s rows [%.3f %.3f %.3f %.3f / %.3f %.3f %.3f %.3f / %.3f %.3f %.3f %.3f] | "
+        "world box %s(%.2f, %.2f, %.2f)..(%.2f, %.2f, %.2f) | %d parts | names %s, local extents %s", obj, xOk ? "" : " UNREAD", X[0], X[1],
+        X[2], X[3], X[4], X[5], X[6], X[7], X[8], X[9], X[10], X[11], bOk ? "" : "UNREAD ", box[0], box[1], box[2], box[3], box[4], box[5],
+        nEl, g_elemName ? "read" : "MISSING", g_elemExtLocal ? "read" : "MISSING");
+    for (int e = 0; e < nEl && e < kDoor2MaxParts; ++e) {
+        char name[64] = "(unread)";
+        float ext[8] = {}, loc[12] = {};
+        int parent = -9;
+        bool eOk = false;
+        __try {
+            if (g_elemName) {
+                const char* p = g_elemName(obj, e);
+                if (p) { strncpy_s(name, sizeof(name), p, _TRUNCATE); }
+            }
+            if (g_elemExtLocal) { eOk = g_elemExtLocal(obj, ext, e) != nullptr; }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { eOk = false; }
+        SafeElemParent(obj, e, &parent);
+        const bool lOk = SafeLocal(obj, e, loc);
+        // [PROBE: DOORPROBE2] gate=door_probe  site=FLAT  log-only=yes
+        LOG("lidhand: [DOORPROBE2] PART door %p part %d of %d '%s' parent %d | local extents %s(%.3f, %.3f, %.3f)..(%.3f, %.3f, %.3f) size "
+            "%.3f x %.3f x %.3f | local pos%s (%.3f, %.3f, %.3f)", obj, e, nEl, name, parent, eOk ? "" : "UNREAD ", ext[0], ext[1], ext[2],
+            ext[3], ext[4], ext[5], ext[3] - ext[0], ext[4] - ext[1], ext[5] - ext[2], lOk ? "" : " UNREAD", loc[3], loc[7], loc[11]);
+    }
+}
+
+namespace {
+
+// the rotation angle (degrees) of b relative to a (rotation parts only)
+float Door2Angle(const float a[12], const float b[12])
+{
+    // trace(Rb . Ra^T) = sum over i, j of b[i][j] * a[i][j]
+    float tr = 0.0f;
+    for (int i = 0; i < 3; ++i) { for (int j = 0; j < 3; ++j) { tr += b[4 * i + j] * a[4 * i + j]; } }
+    const float c = std::fmax(-1.0f, std::fmin(1.0f, 0.5f * (tr - 1.0f)));
+    return std::acos(c) * 57.2957795f;
+}
+
+// the turning line from a to b: world axis u, the point on the line nearest a's position, the slide along u, and the move of a's origin
+bool Door2Line(const float a[12], const float b[12], float u[3], float c[3], float* slide)
+{
+    float R[9];   // R = Rb . Ra^T
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            R[3 * i + j] = b[4 * i + 0] * a[4 * j + 0] + b[4 * i + 1] * a[4 * j + 1] + b[4 * i + 2] * a[4 * j + 2];
+        }
+    }
+    const float pa[3] = { a[3], a[7], a[11] };
+    float t[3];   // t = pb - R . pa
+    for (int i = 0; i < 3; ++i) { t[i] = b[4 * i + 3] - (R[3 * i] * pa[0] + R[3 * i + 1] * pa[1] + R[3 * i + 2] * pa[2]); }
+    u[0] = R[7] - R[5];
+    u[1] = R[2] - R[6];
+    u[2] = R[3] - R[1];
+    const float n = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    if (n < 1.0e-4f) { return false; }
+    for (int i = 0; i < 3; ++i) { u[i] /= n; }
+    *slide = u[0] * t[0] + u[1] * t[1] + u[2] * t[2];
+    const float tp[3] = { t[0] - *slide * u[0], t[1] - *slide * u[1], t[2] - *slide * u[2] };
+    // (I - R + u u^T) c = t_perp -> c is the line's point nearest the world origin
+    float M[9];
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) { M[3 * i + j] = (i == j ? 1.0f : 0.0f) - R[3 * i + j] + u[i] * u[j]; }
+    }
+    const float det = M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6]);
+    if (std::fabs(det) < 1.0e-6f) { return false; }
+    float co[3];
+    for (int k = 0; k < 3; ++k) {   // Cramer: column k replaced by t_perp
+        float m[9];
+        for (int i = 0; i < 9; ++i) { m[i] = M[i]; }
+        for (int i = 0; i < 3; ++i) { m[3 * i + k] = tp[i]; }
+        co[k] = (m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6])) / det;
+    }
+    // slide the point along the line to the one nearest a's position
+    const float s = u[0] * (pa[0] - co[0]) + u[1] * (pa[1] - co[1]) + u[2] * (pa[2] - co[2]);
+    for (int i = 0; i < 3; ++i) { c[i] = co[i] + s * u[i]; }
+    return true;
+}
+
+struct Door2Swing {
+    void*   obj = nullptr;
+    int     nParts = 0;
+    int     state0 = -1, stateNow = -1, changes = 0;
+    int64_t q0 = 0, qLast = 0;
+    float   start[1 + kDoor2MaxParts][12] = {};
+    float   now[1 + kDoor2MaxParts][12] = {};
+    bool    ok[1 + kDoor2MaxParts] = {};
+    float   series[1 + kDoor2MaxParts][kDoor2Series] = {};
+    int     nSeries = 0;
+};
+Door2Swing g_door2;
+int        g_door2Done = 0;
+void*      g_door2Obj[kDoorProbeRing] = {};
+int        g_door2State[kDoorProbeRing] = {};
+
+// matrix k of a door: 0 = the object's world xform, 1.. = part k-1's world matrix
+bool Door2Read(void* obj, int k, float out[12])
+{
+    if (k == 0) { return SafeGetXform(obj, out); }
+    __try {
+        const float* m = g_getWorldElem(obj, k - 1);
+        if (!m) { return false; }
+        memcpy(out, m, 12 * sizeof(float));
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+void Door2Report(Door2Swing& w, double secs)
+{
+    char mesh[96] = "(name not read)";
+    if (g_getMeshName) { SafeMeshName(w.obj, mesh, sizeof(mesh)); }
+    ++g_door2Done;
+    // [PROBE: DOORPROBE2] gate=door_probe  site=HEADSET  log-only=yes
+    LOG("lidhand: [DOORPROBE2] SWING door %p mesh '%s' | state %d -> %d (%d changes) | sampled %.2f s | %d of 24 swings", w.obj, mesh,
+        w.state0, w.stateNow, w.changes, secs, g_door2Done);
+    int movers = 0;
+    for (int k = 0; k <= w.nParts; ++k) {
+        if (!w.ok[k]) { continue; }
+        const float* a = w.start[k];
+        const float* b = w.now[k];
+        const float ang = Door2Angle(a, b);
+        const float dx = b[3] - a[3], dy = b[7] - a[7], dz = b[11] - a[11];
+        const float mv = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (ang < 1.0f && mv < 0.005f) { continue; }
+        ++movers;
+        float u[3] = {}, c[3] = {}, slide = 0.0f;
+        const bool lineOk = ang >= 1.0f && Door2Line(a, b, u, c, &slide);
+        // in the door's START frame (the object's start xform): axis = R0^T u, point = R0^T (c - p0)
+        const float* s0 = w.ok[0] ? w.start[0] : a;
+        float ul[3], cl[3];
+        const float dc[3] = { c[0] - s0[3], c[1] - s0[7], c[2] - s0[11] };
+        for (int j = 0; j < 3; ++j) {
+            ul[j] = s0[j] * u[0] + s0[4 + j] * u[1] + s0[8 + j] * u[2];
+            cl[j] = s0[j] * dc[0] + s0[4 + j] * dc[1] + s0[8 + j] * dc[2];
+        }
+        char ser[kDoor2Series * 8 + 8] = "";
+        size_t len = 0;
+        for (int i = 0; i < w.nSeries && len + 8 < sizeof(ser); ++i) {
+            len += static_cast<size_t>(_snprintf_s(ser + len, sizeof(ser) - len, _TRUNCATE, i ? " %.0f" : "%.0f", w.series[k][i]));
+        }
+        char who[32];
+        if (k == 0) { strcpy_s(who, "the whole object"); } else { _snprintf_s(who, sizeof(who), _TRUNCATE, "part %d", k - 1); }
+        // [PROBE: DOORPROBE2] gate=door_probe  site=HEADSET  log-only=yes
+        LOG("lidhand: [DOORPROBE2] HINGE door %p %s: turned %.1f deg, origin moved %.3f m | %s world axis (%.3f, %.3f, %.3f) through "
+            "(%.3f, %.3f, %.3f), slide %.3f m | in the door's start frame: axis (%.3f, %.3f, %.3f) through (%.3f, %.3f, %.3f) | deg every "
+            "0.1 s: %s", w.obj, who, ang, mv, lineOk ? "line" : "NO LINE (turned too little)", u[0], u[1], u[2], c[0], c[1], c[2], slide,
+            ul[0], ul[1], ul[2], cl[0], cl[1], cl[2], ser);
+    }
+    if (!movers) {
+        // [PROBE: DOORPROBE2] gate=door_probe  site=HEADSET  log-only=yes
+        LOG("lidhand: [DOORPROBE2] NOTHING MOVED door %p: the object and its %d parts kept their matrices (under 1 deg, under 5 mm) - "
+            "the game moved something we do not read", w.obj, w.nParts);
+    }
+}
+
+}  // namespace
+
+// every game tick: watch the seen doors' states; sample one swing at a time
+void DoorProbe2Tick()
+{
+    if (!DoorProbe || !g_vtDoor || g_door2Done >= 24) { return; }
+    static int64_t s_f = 0;
+    if (!s_f) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); s_f = f.QuadPart; }
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    Door2Swing& w = g_door2;
+    for (int k = 0; k < kDoorProbeRing; ++k) {
+        void* obj = g_doorSeen[k];
+        if (!obj || !IsVt(obj, g_vtDoor)) { g_door2Obj[k] = nullptr; continue; }
+        const int st = State(obj);
+        if (g_door2Obj[k] != obj) { g_door2Obj[k] = obj; g_door2State[k] = st; continue; }
+        if (st == g_door2State[k]) { continue; }
+        const int was = g_door2State[k];
+        g_door2State[k] = st;
+        if (w.obj == obj) { w.stateNow = st; ++w.changes; w.qLast = q.QuadPart; continue; }
+        if (w.obj) { continue; }   // one swing at a time
+        // a new swing: the start matrices are this tick's (the state flips as the game starts the swing)
+        w = Door2Swing{};
+        w.obj = obj;
+        w.state0 = was;
+        w.stateNow = st;
+        w.changes = 1;
+        w.q0 = w.qLast = q.QuadPart;
+        int nEl = 0;
+        SafeElemNum(obj, &nEl);
+        w.nParts = nEl < 0 ? 0 : nEl > kDoor2MaxParts ? kDoor2MaxParts : nEl;
+        for (int m = 0; m <= w.nParts; ++m) {
+            w.ok[m] = Door2Read(obj, m, w.start[m]);
+            memcpy(w.now[m], w.start[m], sizeof(w.start[m]));
+        }
+    }
+    if (!w.obj) { return; }
+    if (!IsVt(w.obj, g_vtDoor)) { w.obj = nullptr; return; }   // gone mid-swing: no report
+    const double since0 = static_cast<double>(q.QuadPart - w.q0) / static_cast<double>(s_f);
+    const double sinceLast = static_cast<double>(q.QuadPart - w.qLast) / static_cast<double>(s_f);
+    for (int m = 0; m <= w.nParts; ++m) {
+        if (w.ok[m] && !Door2Read(w.obj, m, w.now[m])) { w.ok[m] = false; }
+    }
+    while (w.nSeries < kDoor2Series && since0 >= 0.1 * w.nSeries) {
+        for (int m = 0; m <= w.nParts; ++m) { w.series[m][w.nSeries] = w.ok[m] ? Door2Angle(w.start[m], w.now[m]) : -1.0f; }
+        ++w.nSeries;
+    }
+    if (sinceLast >= kDoor2QuietSec || since0 >= kDoor2MaxSec) {
+        Door2Report(w, since0);
+        w.obj = nullptr;
+    }
+}
+
+
+// Q1's evidence: the game picked a container the hand does not handle in its state - the pick is LEFT to the game (X works). Once per
+// object (32 objects at most), HUD thread.
+void KeptPickSay(const char* what, void* obj, int state, const char* name)
+{
+    static void* s_said[32] = {};
+    static LONG  s_n = 0;
+    for (LONG k = 0; k < s_n; ++k) { if (s_said[k] == obj) { return; } }
+    if (s_n >= 32) { return; }
+    s_said[s_n++] = obj;
+    char mesh[96] = "(name not read)";
+    if (g_getMeshName) { SafeMeshName(obj, mesh, sizeof(mesh)); }
+    // [PROBE: LIDHAND] gate=lid_by_hand  site=HEADSET  log-only=no
+    LOG("lidhand: [LIDHAND] PICK KEPT FOR X - the game picked %s %s %p (mesh '%s') in state %d (not closed): the hand has nothing to "
+        "do with it, its prompt and X stay the game's (%ld of 32 objects logged)", what, name, obj, mesh, state, s_n);
+}
+
+// Q1's probe: every distinct object the game picks while lid_by_hand runs, once (64 at most): its class, mesh, state word and whether
+// the hand withheld it. The keys' answer for test 7 - whatever the game offers X on is named here. HUD thread.
+void PickSeenSay(void* pick, bool withheld)
+{
+    static void* s_said[64] = {};
+    static LONG  s_n = 0;
+    for (LONG k = 0; k < s_n; ++k) { if (s_said[k] == pick) { return; } }
+    if (s_n >= 64) { return; }
+    s_said[s_n++] = pick;
+    char cls[96] = "(no RTTI)";
+    RttiClassNameOf(reinterpret_cast<uintptr_t>(pick), cls, sizeof(cls));
+    char mesh[96] = "(name not read)";
+    if (g_getMeshName) { SafeMeshName(pick, mesh, sizeof(mesh)); }
+    // [PROBE: LIDHAND] gate=lid_by_hand  site=HEADSET  log-only=yes
+    LOG("lidhand: [LIDHAND] PICK SEEN %p class %s mesh '%s' word +824 %d -> %s (%ld of 64 objects logged)", pick, cls, mesh, State(pick),
+        withheld ? "WITHHELD (the hand handles it)" : "the game's (X works)", s_n);
+}
+
 bool LidHandOnNearby(void* player, void* const* gameData, unsigned gameCount, void* const* gazeData, unsigned gazeCount,
                      void** promptOut)
 {
@@ -2820,6 +3273,7 @@ bool LidHandOnNearby(void* player, void* const* gameData, unsigned gameCount, vo
                 items[ni] = obj; ikind[ni] = kind; ++ni;
                 if (kind != static_cast<int>(lh::ItemKind::Chest)) { ++nw; }
             } else if (kind < 0) {
+                DoorProbeOnGather(obj, player);   // D0: a door / an unclaimed trigger, once each (log only)
                 // RUN CO1 diagnostic: the first 12 gathered triggers NO kind claims, by vtable + mesh - a canister of a class we do not
                 // test (e.g. a derived GasTankObject) shows here. COST: one interlocked increment per unclaimed candidate after 12.
                 static LONG s_u = 0;
@@ -2882,12 +3336,21 @@ bool LidHandOnNearby(void* player, void* const* gameData, unsigned gameCount, vo
             }
             continue;
         }
+        // Q1 (test 6 BLOCKER, Jay: "game breaking" - the school wardrobe's quest keys): the hand handles a lid container only while it is
+        // CLOSED (state 2: the grab opens it). Once open its items are their own triggers; if the game still picks the OPENED container
+        // (or one in any other state), the game has something left to do with it (a quest give) - its prompt and X stay the game's.
+        if (State(lids[k]) != kStateClosed) {
+            KeptPickSay("lid container", lids[k], State(lids[k]), RowObject(rows[k]));
+            continue;
+        }
         nullIt = true;
     }
-    // a grip-loot container (a purse, trace 20261121_2145): hand only, as every lid container - its prompt and X are withheld; a
-    // locked one keeps the game's prompt (the same rule as a lid)
+    // a grip-loot container (a purse, trace 20261121_2145): hand only while CLOSED, as a lid (Q1) - the grip's open is the money
+    // pickup; a locked or an opened one keeps the game's prompt
     for (int k = 0; k < nloot && !nullIt; ++k) {
-        nullIt = reinterpret_cast<uintptr_t>(loots[k]) == pick && State(loots[k]) != kStateLocked;
+        if (reinterpret_cast<uintptr_t>(loots[k]) != pick) { continue; }
+        if (State(loots[k]) == kStateClosed) { nullIt = true; continue; }
+        if (State(loots[k]) != kStateLocked) { KeptPickSay("grip-loot container", loots[k], State(loots[k]), "purse"); }
     }
     // a carriable the grip takes (trace 20261126_1815; Jay: "Stop working on carriables. Along with supressing RT throwing"): hand only,
     // as a lid - X has no target, so the game's carry (and its RT throw) never starts; its prompt goes to the HUD with the grip icon.
@@ -2896,6 +3359,7 @@ bool LidHandOnNearby(void* player, void* const* gameData, unsigned gameCount, vo
         nullIt = carriablePick = reinterpret_cast<uintptr_t>(items[k]) == pick &&
                                  lh::PickWithheldForItem(static_cast<lh::ItemKind>(ikind[k]));
     }
+    PickSeenSay(reinterpret_cast<void*>(pick), nullIt);
     if (carriablePick && InterlockedIncrement(&g_nCarryNull) == 1) {
         // [PROBE: CARRYHAND] gate=lid_by_hand  site=HEADSET  log-only=no
         LOG("lidhand: [CARRYHAND] FIRST CARRIABLE PICK WITHHELD - the game picked carriable %p: X has no target (no game carry, no RT "
@@ -2909,6 +3373,31 @@ bool LidHandOnNearby(void* player, void* const* gameData, unsigned gameCount, vo
     // the lid / purse the null hid goes to the HUD prompt only (looting.cpp PickGetHook); a carried item gets none
     if (nullIt && !carried && promptOut) { *promptOut = reinterpret_cast<void*>(pick); }
     return nullIt;
+}
+
+// A 2-DOOR object (trace 20261121_1549, Jay: the other door "Stays shut"): the game's open pose moves BOTH doors, so every other door
+// of L's object is held at its angle read NOW (before the execute), and gets `hold`. Shared by the open point and L1's open at the grab.
+void HoldOtherDoors(int side, const LidState& L, const Snapshot& s, bool haveSnap, int* others, int* held)
+{
+    for (int k = 0; haveSnap && k < s.nl; ++k) {
+        if (s.lid[k] != L.obj || s.row[k] == L.row) { continue; }
+        ++*others;
+        LidState tmp{}; tmp.obj = s.lid[k]; tmp.row = s.row[k]; tmp.bone = s.bone[k];
+        float now = 0.0f;
+        if (!LidNowDeg(tmp, &now)) { continue; }
+        const int j = NewLidSlot(s.lid[k], s.row[k], s.bone[k]);
+        if (j < 0) { continue; }
+        LidState& O = g_lids[j];
+        O.hold = true;
+        if (g_hand[1 - side].lid != j) {   // the other hand drives it: leave its angle to that hand
+            O.deg = lh::ClampLid(now, RowEnd(O.row));
+            O.writing = true;
+            O.gameClip = false;
+            O.easing = false;
+            O.checkHold = false;
+        }
+        ++*held;
+    }
 }
 
 void LidHandTick()
@@ -2939,6 +3428,8 @@ void LidHandTick()
                                  g_hand[1].lid >= 0 || g_hand[1].item != nullptr || FuseHandHolding(1) };
         SwitchHandTick(padOwned, swOwns);
     }
+    // D1 probe v2 (log only) - before this feature's gate, so lid_by_hand=0 still measures the doors (its own gate: door_probe)
+    if (g_ready == 1) { DoorProbe2Tick(); }
     if (!LidByHand || g_ready != 1 || !g_player) {
         g_busy[0] = g_busy[1] = 0;
         g_zone[0] = g_zone[1] = 0;
@@ -3084,6 +3575,7 @@ void LidHandTick()
         H.prevDown = down;
         float hw[3];
         const bool haveHand = HandWorldPos(side, hw);
+        if (edge && haveHand) { DoorProbeGrip(side, hw); DoorGripOpenTry(side, hw); }   // D0: log only; the handle by hand
         bool isNear = false;   // (not `near`: windows.h defines near / far as empty macros)
         bool inZone = false;   // g_zone[side] at the end of this tick (trace 20261119_1215: the hip holsters yield to it)
         // ---- a carried item ----
@@ -3184,6 +3676,15 @@ void LidHandTick()
                 // [PROBE: LIDHAND] gate=lid_by_hand  site=HEADSET  log-only=no
                 LOG("lidhand: [LIDHAND] RELEASE %s hand's lid %s at %.1f %s (%s)", kSideName[side], RowObject(L.row), L.deg,
                     RowUnit(L.row), !down ? "grip opened" : !haveHand ? "no hand pose" : "the container is gone");
+                if (L.grabOpened) {
+                    // [PROBE: LIDHAND] gate=lid_open_at_grab  site=HEADSET  log-only=yes - L1's evidence: the hand kept the lid from the
+                    // grab to here (no let-go at the open point); "past the open point yes" = its loot was reachable by hand
+                    LOG("lidhand: [LIDHAND] OPEN AT GRAB RELEASE %s hand: %s %p held from the grab, widest %.1f %s, let go at %.1f "
+                        "(open point %.1f: past it %s) | state %d", kSideName[side], RowObject(L.row), L.obj, L.grabMaxDeg,
+                        RowUnit(L.row), L.deg, LidOpenFrac * RowOpenBase(L.row),
+                        L.grabMaxDeg >= LidOpenFrac * RowOpenBase(L.row) ? "yes" : "no", State(L.obj));
+                    L.grabOpened = false;
+                }
                 H.lid = -1;
             } else {
                 const float openDeg = RowOpenBase(L.row);
@@ -3214,31 +3715,13 @@ void LidHandTick()
                     deg = lh::ClampLid(H.lidAtGrab + lh::HandAngleDeg(pivotW, axisW, H.grabW, hw), openDeg);
                 }
                 WriteLid(L, deg);
+                if (L.grabOpened && deg > L.grabMaxDeg) { L.grabMaxDeg = deg; }
                 isNear = true;
                 inZone = true;
                 if (lh::CrossesOpenPoint(prev, deg, openDeg, LidOpenFrac) && State(L.obj) == kStateClosed) {
-                    // A 2-DOOR object (trace 20261121_1549, Jay: the other door "Stays shut"): the game's open pose moves BOTH doors, so
-                    // every other door of this object is held at its angle read NOW (before the execute), and all its doors get `hold`.
+                    // A 2-DOOR object (trace 20261121_1549, Jay: the other door "Stays shut"): see HoldOtherDoors
                     int others = 0, held = 0;
-                    for (int k = 0; haveSnap && k < s.nl; ++k) {
-                        if (s.lid[k] != L.obj || s.row[k] == L.row) { continue; }
-                        ++others;
-                        LidState tmp{}; tmp.obj = s.lid[k]; tmp.row = s.row[k]; tmp.bone = s.bone[k];
-                        float now = 0.0f;
-                        if (!LidNowDeg(tmp, &now)) { continue; }
-                        const int j = NewLidSlot(s.lid[k], s.row[k], s.bone[k]);
-                        if (j < 0) { continue; }
-                        LidState& O = g_lids[j];
-                        O.hold = true;
-                        if (g_hand[1 - side].lid != j) {   // the other hand drives it: leave its angle to that hand
-                            O.deg = lh::ClampLid(now, RowEnd(O.row));
-                            O.writing = true;
-                            O.gameClip = false;
-                            O.easing = false;
-                            O.checkHold = false;
-                        }
-                        ++held;
-                    }
+                    HoldOtherDoors(side, L, s, haveSnap, &others, &held);
                     if (others > 0) { L.hold = true; }
                     const bool ok = SafeExecute(g_player, L.obj);
                     const int st = State(L.obj);
@@ -3697,6 +4180,32 @@ void LidHandTick()
                     L.writing = true;
                     L.easing = false;      // a grab mid-ease takes the lid from our eased angle (trace 20261119_1310)
                     L.checkHold = false;
+                    // L1 (test 5, Jay: "parts/weapons spawns inside loot containers should spawn when we grab the door to that container,
+                    // not after we get it half way open"): a CLOSED hinge / clip lid is opened for the game HERE - its execute makes the
+                    // loot now - and the hand keeps it: the lid gets `hold` (written every tick, even shut, so the game's open pose never
+                    // shows; an opened object leaves the gathered triggers, `hold` puts it back on the grab list), its other doors are
+                    // held as at the open point, and the stage jumps to its end so no clip plays under our writes. The items stay out of
+                    // reach until a door is past the open point (the item gate). A FREE LIFT cover keeps its lift rule.
+                    if (LidOpenAtGrab && !H.free && State(L.obj) == kStateClosed) {
+                        int others = 0, held = 0;
+                        HoldOtherDoors(side, L, s, haveSnap, &others, &held);
+                        L.hold = true;
+                        const bool ok = SafeExecute(g_player, L.obj);
+                        const int st = State(L.obj);
+                        InterlockedIncrement(&g_nOpen);
+                        int key = -1;
+                        const bool jumped = ok && st == kStateOpened && SafeOpenJump(L.obj, &key);
+                        WriteLid(L, H.lidAtGrab);   // our angle again at once, over whatever the execute's pose wrote
+                        L.grabOpened = ok && st == kStateOpened;
+                        L.grabMaxDeg = H.lidAtGrab;
+                        // [PROBE: LIDHAND] gate=lid_by_hand  site=HEADSET  log-only=no
+                        LOG("lidhand: [LIDHAND] OPEN AT GRAB %s %p at %.1f %s: the game's own execute (+B9B930) %s -> state %d (want 1) "
+                            "| open jump (stage key %d): %s | the hand keeps the lid (held), items reachable past %.1f | other doors %d, "
+                            "held shut %d%s", RowObject(L.row), L.obj, H.lidAtGrab, RowUnit(L.row), ok ? "called" : "*** FAULTED ***",
+                            st, key, jumped ? "jumped to its end" : !g_playStage ? "OFF (see READY)" : st != kStateOpened ? "not tried"
+                            : "*** REFUSED / FAULTED ***", LidOpenFrac * RowOpenBase(L.row), others, held,
+                            others > held ? " *** NOT ALL HELD ***" : !haveSnap ? " (no snapshot this tick)" : "");
+                    }
                     InterlockedIncrement(&g_nGrab);
                     if (RigTwoHandHaptic > 0.0f) { PulseController(side == 0 ? kRightHand : kLeftHand, RigTwoHandHaptic, 40); }
                     const float em[3] = { (edgeA[bl][0] + edgeB[bl][0]) / 2, (edgeA[bl][1] + edgeB[bl][1]) / 2,
@@ -3925,8 +4434,23 @@ void* LidTossEntry(void* player, void* entry, int count, const float* W, const f
 
 // Stage 4 (test vest-23): a tossed item's world pose and velocity. Game thread.
 bool LidObjWorld(void* obj, float out[12]) { return SafeGetXform(obj, out); }
+bool LidObjWorldBox(void* obj, float out[6]) { return obj && g_getExtents && SafeBox(obj, out); }
 bool LidObjGetVel(void* obj, float v[3]) { return obj && SafeGetLinVel(obj, v); }
-bool LidObjSetVel(void* obj, const float v[3]) { return obj && SafeSetLinVel(obj, v); }
+// test 7 (dlvr_crash.log 19:56:22, 3x): the props' calm set a velocity on an object with no physics body - the game's setter read 0
+// (caught). An object whose set faulted once is refused from then on (the last 16), so it faults once, not every update.
+bool LidObjSetVel(void* obj, const float v[3])
+{
+    static void* s_bad[16] = {};
+    static int s_next = 0;
+    if (reinterpret_cast<uintptr_t>(obj) < 0x10000) { return false; }
+    for (void* b : s_bad) { if (b == obj) { return false; } }
+    if (SafeSetLinVel(obj, v)) { return true; }
+    s_bad[s_next++ % 16] = obj;
+    static LONG s_n = 0;
+    // [PROBE: LIDHAND] gate=none  site=HEADSET  log-only=yes
+    if (InterlockedIncrement(&s_n) <= 16) { LOG("lidhand: [SETVEL] *** object %p has no physics to move (the game's velocity set faulted) - refused from now on ***", obj); }
+    return false;
+}
 bool LidObjIgnorePlayer(void* obj, float sec) { return SafeIgnoreFor(g_player, obj, sec); }
 
 // Stab-and-stick (test vest-23): the entry dropped and placed at W with the game's toss zeroed, its physics NOT started (it is attached

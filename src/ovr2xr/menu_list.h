@@ -38,7 +38,8 @@ constexpr Row kRows[] = {
     { "fist_xray_rate", kComfort, "Fighting and physics", false, "Bone-breaking punches", "How often a hard punch shows the bones crack." },
     { "gun_recoil", kComfort, "Fighting and physics", false, "Gun recoil", "How hard guns kick in your hands. 0 is none, 1 is normal." },
     { "player_tip_hurt", kComfort, "Fighting and physics", false, "Spikes hurt you", "Slamming your hand onto a spike or a blade costs a little health." },
-    { "gravity_gloves", kComfort, "Fighting and physics", false, "Gravity gloves", "Point your open palm at a weapon on the ground until it glows. Grip, yank your hand back, then let go and grip again to catch it." },
+    { "gravity_gloves", kComfort, "Fighting and physics", false, "Gravity gloves", "Reach out and point your open palm at a weapon on the ground until a halo rings it. Grip, yank your hand back, then let go and grip again to catch it." },
+    { "gravity_glove_arc", kComfort, "Fighting and physics", false, "Gravity glove arc", "An arc of light from your open palm to the weapon the gravity gloves point at." },
     { "loot_by_hand", kComfort, "Fighting and physics", false, "Search by hand", "Hold your hand on a body or a bag and grip to search it." },
     { "lid_by_hand", kComfort, "Fighting and physics", false, "Open lids by hand", "Grip the lid of a chest or a car boot and lift it." },
 
@@ -47,6 +48,8 @@ constexpr Row kRows[] = {
     { "comfort_cutscene_pitch", kComfort, "View", false, "Original cutscene camera", "Cutscenes tilt your view as on a flat screen. This can make you feel sick." },
     { "rig_cutscene_standdown", kComfort, "View", false, "Game moves your arms in cutscenes", "On: your arms play the scene. Off: they stay yours." },
     { "rig_finisher_standdown", kComfort, "View", false, "Game moves your arms in finishers", "On: your arms play takedowns and stun kills. Off: they stay yours." },
+    { "uv_lamp_in_hand", kComfort, "View", false, "UV lamp in your hand", "On: the trigger at your left collarbone takes the UV lamp into your hand. Off: it stays on your collarbone and shines where you look." },
+    { "cutscene_screen", kComfort, "View", false, "Cutscenes on a screen", "Cutscenes play on a big screen in front of you instead of moving your view." },
 
     { "shot_button", kComfort, "Testing", false, "Take pictures", "The button below saves a picture of what you see. If that button already does something, hold it half a second. Folder: DyingLightVR_Screenshots, next to the game." },
     { "video_button", kComfort, "Testing", false, "Record 10 s videos", "The button below records 10 seconds with the game's sound. A short buzz: it records. A long buzz: done. Then wait 2 seconds. No pictures while this is on. Folder: DyingLightVR_Videos, next to the game." },

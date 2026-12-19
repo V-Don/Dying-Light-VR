@@ -375,6 +375,7 @@ bool RigArmAnchorRead(int side, float elbow[3], float fore[9], float wrist[3], f
 // ladder). bones = the drawn legs' joints were read, game world: [0] right, [1] left.
 struct RigLegs { int state = -99, group = -99; bool onFoot = false, bones = false; float knee[2][3] = {}, ankle[2][3] = {}, toe[2][3] = {}; };
 bool RigLegsRead(RigLegs* out);   // false = neither the state nor the group could be read
+long RigReactionType();           // the player's ReactionController type (*(PlayerDI+3264)+304): -1 none, 10..19 a death, -99 not read
 // Round B (bodycombat.cpp): the last arm solve's tracking -> game world map: world = anchor + Ry(yaw) (p - head), (cby, sby) = (cos,
 // sin) of the body yaw, head = the tracking-space head point the hands are measured from. Any thread. False = no solve yet.
 void RigTrackingFramePublish(const float anchor[3], float cby, float sby, float hx, float hy, float hz);
@@ -391,6 +392,11 @@ bool RigGripPinchRead(float pinch[3]);
 bool SwingArmRead(float shoulder[3], float* dAsked, float* dAchieved, float* dMax);
 // The blade-length hit line: a weapon model's mesh name (itemrel::RhMeshName, guarded). False when unreadable.
 bool ItemMeshName(uintptr_t model, char* out, size_t n);
+// Public test 2 W1: Jay's posed throwable hold for `mesh` (throwable_poses.inc), mirrored to the LEFT hand, as a 3x4 local (row-major,
+// translation in column 3) in the LEFT HANDHOLDER element's frame. False = no row / throwable_hand_enable off / holder not latched.
+bool ThrowPoseLeftLocal(const char* mesh, float local[12]);
+// The handholder's AUTHORED local in its hand bone's frame (the mesh asset's). False = not latched yet.
+bool HandHolderAuthored(int side, float out[12]);
 // [LOADBEARING: item_place_rel] THE HELD ITEM's IDENTITY (a tester, 2026-11-08: the axe held sideways after a heal). A hand item model's
 // InventoryItem: WeaponVis+0xB0 while the +0xA8 handle is set - the pair OUR CorrectItemPosition tests (gamedll+0xC62AC0,
 // re_analysis/correct_item_position_decompiled.txt:56-57); Mac 2022 names it (WeaponVis::GetItemDesc / SetInventoryItem, ida/pru1_mac).
@@ -730,6 +736,7 @@ void HandPostForSide(int side, float post[9]);
 // SPEC-EYE-FORWARD: the view at the face's eyes (0..1.5 of the eye-bone -> face-eyes vector) and the eye's arc about the
 // neck on the camera only. Live once installed.
 extern float CamEyeForward;
+extern float CamEyeLookDownMm;   // cam_eye_lookdown_mm - test 5: forward at a steep look-down (view + hands). 70
 extern bool  CamEyeArc;
 // The view lifted straight up (mm), and how much of the arc's DROP on a look-down is kept (0..1). Both live once installed.
 extern float CamEyeUpMm;

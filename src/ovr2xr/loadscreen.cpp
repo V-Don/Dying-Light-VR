@@ -17,11 +17,14 @@
 #endif
 #include "loadscreen_logic.h"
 #include "uipanel.h"   // uipanel::GameEyeTan - each eye's own frustum for the HUD box (INV-735)
+#include "camhook.h"   // CamHookCutsceneActive - cutscene_screen
 #include "uipin.h"   // the level walk: the loading module's screens, the HUD, a menu (amendment 1)
 
 #define LOG(...) ::dlvr::LogTo("dlvr_ovr2xr.log", __VA_ARGS__)
 
 namespace dlvr {
+bool CutsceneScreen = true;
+bool CutsceneScreenNow() { return CutsceneScreen && CamHookCutsceneActive(); }
 namespace loadscreen {
 namespace {
 
@@ -59,6 +62,7 @@ std::vector<XrSwapchainImageD3D11KHR> g_images;
 int                                   g_scW = 0, g_scH = 0;
 
 float g_pos[3] = {}, g_quat[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+bool  g_cinema = false;   // this screen is a cutscene's: far, small, the left eye's picture for both eyes
 
 // This screen's tallies, printed by the OFF line.
 ULONGLONG g_startMs = 0;
@@ -216,7 +220,17 @@ void Tick()
     }
     // Amendment 1: the void SEQUENCE - the flag starts it; after the flag drops, the loading module's screens hold it until the
     // HUD or a menu shows. The level reads run only while a sequence or the LEVELS watch is on (not in play).
-    const bool flag = f == 1;
+    // cutscene_screen: a cutscene owning the camera starts the same void as the engine's flag (it ends with it: the HUD shows again).
+    const bool cut = CutsceneScreenNow();
+    static bool s_cutWas = false;
+    if (cut != s_cutWas) {
+        s_cutWas = cut;
+        if (cut && !g_cinema) { g_cinema = true; g_st.latched = false; }   // placed (again) as the cinema
+        // [PROBE: LOADSCREEN] gate=cutscene_screen  site=HEADSET  log-only=no
+        LOG("[CUTSCREEN] %s", cut ? "a cutscene owns the camera: it goes on the room-fixed screen, the game is told a still, level head"
+                                 : "the cutscene is over: the head is live again");
+    }
+    const bool flag = f == 1 || cut;
     if (flag) { g_watch = true; }
     int mod = 0, hud = 0, menu = 0;
     if (g_watch || g_st.seq) {
@@ -229,6 +243,7 @@ void Tick()
     s_prevFlag = flag;
     const Edge e = Step(g_st, SequenceActive(g_st, flag, mod, hud, menu));
     if (e == Edge::Start) {
+        g_cinema = cut;
         for (Cap& c : g_cap) { c.fresh = false; }
         g_startMs = GetTickCount64();
         g_submits = g_skips = g_captures = g_shown = 0;
@@ -326,14 +341,15 @@ int Render(XrSpace appSpace, bool viewsValid, bool posesValid, const XrPosef eye
         const float head[3] = { (eyes[0].position.x + eyes[1].position.x) * 0.5f, (eyes[0].position.y + eyes[1].position.y) * 0.5f,
                                 (eyes[0].position.z + eyes[1].position.z) * 0.5f };
         const float hq[4] = { eyes[0].orientation.x, eyes[0].orientation.y, eyes[0].orientation.z, eyes[0].orientation.w };
-        if (uipanel::Latch(head, hq, kDistanceM, kHeightM, g_pos, g_quat)) {
+        const float dist = g_cinema ? kCinemaDistanceM : kDistanceM, high = g_cinema ? kCinemaHeightM : kHeightM;
+        if (uipanel::Latch(head, hq, dist, high, g_pos, g_quat)) {
             g_st.latched = true;
             // [PROBE: LOADSCREEN] gate=none (always on)  site=HEADSET  log-only=no
             LOG("[LOADSCREEN] LATCHED %llu ms after ON: head (%.3f %.3f %.3f) m, panel centre (%.3f %.3f %.3f) m, turned %.1f deg "
-                "about the vertical | distance %.2f m, height %.2f m",
+                "about the vertical | distance %.2f m, height %.2f m%s",
                 static_cast<unsigned long long>(GetTickCount64() - g_startMs), head[0], head[1], head[2], g_pos[0], g_pos[1],
-                g_pos[2], 2.0f * std::atan2(g_quat[1], g_quat[3]) * 57.29578f, static_cast<double>(kDistanceM),
-                static_cast<double>(kHeightM));
+                g_pos[2], 2.0f * std::atan2(g_quat[1], g_quat[3]) * 57.29578f, static_cast<double>(dist),
+                static_cast<double>(high), g_cinema ? " | CINEMA: a flat picture, 4.6 m wide (49 degrees)" : "");
         }
     }
     uipanel::Rect box[2];
@@ -407,6 +423,8 @@ int Render(XrSpace appSpace, bool viewsValid, bool posesValid, const XrPosef eye
         float width = 0.0f, height = 0.0f;
         uipanel::SizeM(box[e], vp[e].extent.width, vp[e].extent.height, std::tan(fov0.angleLeft), std::tan(fov0.angleRight),
                        std::tan(fov0.angleDown), std::tan(fov0.angleUp), kDistanceM, kScale, &width, &height);
+        const int from = g_cinema && p.quad[0] ? 0 : e;   // the cinema is flat: both eyes see the left picture
+        if (g_cinema) { CinemaSize(static_cast<float>(box[from].w), static_cast<float>(box[from].h), &width, &height); }
         XrCompositionLayerQuad& q = out[n++];
         q = XrCompositionLayerQuad{ XR_TYPE_COMPOSITION_LAYER_QUAD };
         q.layerFlags = 0;                                                             // the picture is opaque
@@ -414,8 +432,8 @@ int Render(XrSpace appSpace, bool viewsValid, bool posesValid, const XrPosef eye
         q.eyeVisibility = e == 0 ? XR_EYE_VISIBILITY_LEFT : XR_EYE_VISIBILITY_RIGHT;   // OpenXR view 0 = the left eye
         q.subImage.swapchain = g_sc;
         q.subImage.imageArrayIndex = 0;
-        q.subImage.imageRect.offset = { e * bw, 0 };
-        q.subImage.imageRect.extent = { box[e].w, box[e].h };
+        q.subImage.imageRect.offset = { from * bw, 0 };
+        q.subImage.imageRect.extent = { box[from].w, box[from].h };
         q.pose.orientation = { g_quat[0], g_quat[1], g_quat[2], g_quat[3] };
         q.pose.position = { g_pos[0], g_pos[1], g_pos[2] };
         q.size = { width, height };

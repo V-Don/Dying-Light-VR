@@ -98,6 +98,7 @@ namespace dlvr { extern float LeftWeaponRot[3]; extern float LeftGunRot[3]; exte
 #include "periodic_log.h"   // LOG_PERIODIC - diag_periodic_logs
 namespace dlvr { float GunRecoil = 1.0f; float GunRecoilOmega = 28.0f; volatile LONG g_recoilShots[2] = { 0, 0 };
 void BoneblendNoteShot(int hand) { InterlockedIncrement(&g_recoilShots[hand ? 1 : 0]); } }
+namespace dlvr { volatile LONG g_rigReactionPub = -99; }   // PHYSICS S1: itemrel::g_rhReaction's copy for RigReactionType (end of file)
 
 namespace dlvr {
 
@@ -1584,6 +1585,7 @@ bool  AnimSuppressLookPath = true;
 //      SHIPPED 1.36 since 2026-10-02 = Jay's disk (INV-348, standing + seated).
 //      SHIPPED 1.15 since 2026-10-12 = Jay's disk, with vr_near_clip_cm 5 (INV-550; Jay: "Set the new values to ship").
 float CamEyeForward = 1.15f;
+float CamEyeLookDownMm = 70.0f;   // cam_eye_lookdown_mm (Jay, test 5): the view and hands go forward this far at a steep look-down
 // [DEP: cam_eye_arc] required-for=[EYEPOINT] + the eye's arc about the neck on the CAMERA only (SPEC-EYE-FORWARD term 2 =
 //      SPEC-HEAD-NECK-PIVOT Stage 3). (CamEyeArc) tree=LOADBEARING when on. Was DEFAULT OFF. Adds (raw head pos - the pos the
 //      engine was given), i.e. exactly what head_neck_pivot removed, mapped into the world by the rig's body yaw. Zero
@@ -21431,6 +21433,7 @@ const char* WantHide(uintptr_t vis, unsigned int hand, ULONGLONG now)
     int rt = -99;
     if (!rcOk || !SafeInt(rcP + kReactTypeOff, rt)) { rt = -99; }
     InterlockedExchange(&itemrel::g_rhReaction, rt);
+    InterlockedExchange(&::dlvr::g_rigReactionPub, rt);   // PHYSICS S1 ([HITCAM]): the same value, readable outside this file
     // weapon repair for item_rel_hold=3 (2026-10-27). Not a hide key: nothing below reads it. Both edges named, so a repair the
     // +16 read misses shows as NO line rather than a silent unheld swing.
     // COST: one guarded pointer read + one guarded byte read per filtered call; RttiClassNameOf only when the pointer changes.
@@ -22897,11 +22900,26 @@ void Anchor(uintptr_t a1)
     } else {
         g_driftSince = 0;
     }
-    const bool write = edge || relax || drift || LookPitchAnchor >= 2;
+    // the UV lamp in a hand: the beam (the look pitch) follows the lamp hand's pitch every update; at its let-go the head's again at once
+    float lampDeg = 0.0f;
+    const bool lampAim = UvLampAimPitch(&lampDeg);
+    static bool s_lampWas = false;
+    const bool lampEnd = s_lampWas && !lampAim;
+    if (lampAim != s_lampWas) {
+        static long s_lampSaid = 0;
+        if (++s_lampSaid <= 40) {
+            // [PROBE: UVLAMP] gate=uv_lamp_beam_hand  site=HEADSET  log-only=no (it writes the look pitch)
+            LOG("boneblend: [UVLAMP] BEAM %s - the look pitch %s (the lamp's lens %+.1f deg, head %+.1f deg)", lampAim ? "FROM THE HAND" : "BACK TO THE HEAD",
+                lampAim ? "follows the lamp hand while it is held" : "is the head's again", lampDeg, head);
+        }
+    }
+    s_lampWas = lampAim;
+    const float aimDeg = lampAim ? lampDeg : head;
+    const bool write = lampAim || lampEnd || edge || relax || drift || LookPitchAnchor >= 2;
     if (write) {
-        *p4472 = Clamp(head, -80.0f, 89.0f);
-        if (edge || relax || drift) {
-            *p4464 = Clamp(head, -70.0f, 89.0f);
+        *p4472 = Clamp(aimDeg, -80.0f, 89.0f);
+        if (edge || relax || drift || lampAim || lampEnd) {
+            *p4464 = Clamp(aimDeg, -70.0f, 89.0f);
             *reinterpret_cast<float*>(a1 + 4488) = 0.0f;   // integrator pitch rate (+BA1350 :233)
             *reinterpret_cast<float*>(a1 + 4480) = 0.0f;   // smoother pitch rate (+BA1110 :69-73)
         }
@@ -35914,6 +35932,44 @@ void EyePointApply(__int64 a1)
             }
         }
     }
+    // cam_eye_lookdown_mm (Jay, test 5: looking down "made our weapons nearly invisible, utilities on the chest were hard to see, and the
+    // chest almost seemed too bulky ... move the camera forward slightly"): the view AND the hand anchor go forward along the head's
+    // facing as the head pitches down - 0 at 25 deg, the full amount at 70 deg (smoothstep) - so the eyes clear the chest and the belt
+    // and thigh holsters show. In d1: the hands move with the view and stay on the controllers.
+    if (CamEyeLookDownMm > 0.0f) {
+        XrPosef hp;
+        float cby, sby;
+        ULONGLONG yawMs;
+        AcquireSRWLockShared(&g_epLock);
+        cby = g_epCby; sby = g_epSby; yawMs = g_epYawMs;
+        ReleaseSRWLockShared(&g_epLock);
+        if (yawMs != 0 && GetTickCount64() - yawMs <= 500 && GetHeadPose(hp)) {
+            const XrQuaternionf& q = hp.orientation;
+            // the head's forward (OpenXR -Z) rotated by q
+            const float fx = -(2.0f * (q.x * q.z + q.w * q.y)), fy = -(2.0f * (q.y * q.z - q.w * q.x)),
+                        fz = -(1.0f - 2.0f * (q.x * q.x + q.y * q.y));
+            const float s0 = 0.4226f, s1 = 0.9397f;   // sin 25, sin 70
+            float t = (-fy - s0) / (s1 - s0);
+            t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+            t = t * t * (3.0f - 2.0f * t);
+            const float hl = std::sqrt(fx * fx + fz * fz);
+            if (t > 0.0f && hl > 1e-3f) {
+                const float k = CamEyeLookDownMm * 0.001f * t / hl, ox = fx * k, oz = fz * k;
+                d1[0] += ox * cby + oz * sby;
+                d1[2] += -ox * sby + oz * cby;
+                static float s_maxMm = 0.0f;
+                static ULONGLONG s_said = 0;
+                const float mm = CamEyeLookDownMm * t;
+                if (mm > s_maxMm + 10.0f || (mm > s_maxMm && GetTickCount64() - s_said > 60000)) {
+                    s_maxMm = mm;
+                    s_said = GetTickCount64();
+                    // [PROBE: EYEPOINT] gate=cam_eye_lookdown_mm  site=HEADSET  log-only=yes
+                    LOG("[EYEPOINT] LOOKDOWN %.0f mm forward at %.0f deg down (cam_eye_lookdown_mm %.0f) - view and hands", mm,
+                        std::asin(-fy > 1.0f ? 1.0f : -fy) * 57.29578f, CamEyeLookDownMm);
+                }
+            }
+        }
+    }
     d1[1] += upM;   // cam_eye_up_mm: straight up (world Y), camera AND hand anchor
     // test 34 physical_crouch_real_view: the view (and the hand anchor) at the real head while the game is crouched
     // test 36: the MEASURED backstop - what the game's crouch still takes off the eye, given back (the test-34 duck x 0.8 model is gone)
@@ -38371,7 +38427,8 @@ void SubtreeGripWatch()
         const uintptr_t item = static_cast<uintptr_t>(g_lastItem[h]);
         // step 2 W3 (trace 20261211_1530): while hand 0's weapon is drawn in the LEFT hand, the right hand is an empty hand - the fists'
         // branch (its pins ours, finger tracking). Part of the key, so a flip re-latches. COST: one load.
-        const LONG fists = item ? ((g_heldFists[h] || (h == 0 && WeaponHandLeft())) ? 1 : 0) : 0;
+        // Public test 2 W1: and while a vest throwable is drawn LEFT (the right copy hidden): the right hand is empty to the eye. One load.
+        const LONG fists = item ? ((g_heldFists[h] || (h == 0 && (WeaponHandLeft() || VestLeftThrowActive()))) ? 1 : 0) : 0;
         if (item == g_gripItem[h] && fists == s_gripFists[h]) { continue; }
         g_gripItem[h] = item;
         s_gripFists[h] = fists;
@@ -39620,10 +39677,14 @@ volatile LONG64 g_tpFingerPassesL = 0;   // fix round 2 (trace 20261213_1904): p
 // finger pass): as before, but not while hand 0's item is drawn LEFT. Left (ThrowableFingersApplyLeft, after GunWieldFingersApply): while
 // a THROWABLE is wielded left, the right pose computed exactly as for the right hand, mirrored with wm::Finger(j, ...) into the LEFT pin
 // (kThrowPinName's order = kWmPin's: hand1, finger01, 01extra, 02, 03, 11-13, 21-23, 31-33, 41-43). COST left: + 17 x two 3x4 composes.
+// Public test 2 W1 (clips 151841_5, 154031_16: a vest grenade drawn LEFT sat on the wrist with the fingers open): a vest throw from the LEFT
+// hand (VestLeftThrowActive - the game readies the item on its right rig and hides that copy) takes the left pass too, and the right
+// pass stands down for it (the right hand is empty to the eye). COST: one more interlocked read per pass.
 static void ThrowableFingersPass(void* mats, bool left)
 {
     if (!mats || !ThrowableHandEnable || !RigSubtreeRest || !RigSubtreeFingers) { return; }
-    if (left ? !WeaponHandLeftThrowable() : WeaponHandLeft()) { return; }
+    const bool vestLeft = VestLeftThrowActive();
+    if (left ? !(WeaponHandLeftThrowable() || vestLeft) : (WeaponHandLeft() || vestLeft)) { return; }
     const LONG row = g_tpRow;
     const uintptr_t tpItem = g_tpItem;
     if (row < 0 || row >= kThrowPoseCount || !tpItem || g_lastItem[0] != tpItem) { return; }
@@ -39728,6 +39789,58 @@ static void ThrowableFingersPass(void* mats, bool left)
 }
 void ThrowableFingersApply(void* mats) { ThrowableFingersPass(mats, false); }
 void ThrowableFingersApplyLeft(void* mats) { ThrowableFingersPass(mats, true); }
+// Public test 2 W1 (Jay: "it would basically stay a fist"; the log: [FINGERTRACK] RIGHT WRITING with index 0 / thumb 0 the whole time a
+// grenade was readied, so the thumb and index were lifted OPEN off the posed hold): the side whose fingers ThrowableFingersPass writes
+// this pass - finger tracking stands down for it (Jay 2026-12-09: "Gripping it also should override finger tracking, so the fingers use
+// the pose"). Same tests as the pass itself. COST: two volatile loads + two interlocked reads.
+bool ThrowPoseOwnsHand(int side)
+{
+    if (!ThrowableHandEnable) { return false; }
+    const LONG row = g_tpRow;
+    const uintptr_t tpItem = g_tpItem;
+    if (row < 0 || row >= kThrowPoseCount || !tpItem || g_lastItem[0] != tpItem) { return false; }
+    const bool left = WeaponHandLeftThrowable() || VestLeftThrowActive();
+    return side == 1 ? left : !(left || WeaponHandLeft());
+}
+// Public test 2 W1: Jay's posed throwable hold for `mesh`, mirrored to the LEFT hand (wieldmirror.h, the left wield's own rule: P = the
+// row's right hold in the right socket frame, X = inv(C_D) x P x F_k with k = wm::Axis(P)), expressed in the LEFT HANDHOLDER element's
+// frame - the frame vest.cpp's hand copy hangs off. The drawn socket has the hand bone's basis; the element carries the holder local's
+// own turn (the engine's mirrored bone), so local = inv(H_L) x X with H_L = g_handHolderLocal[1]'s rotation (translation lies in the
+// socket point already). False = no row for the mesh, throwable_hand_enable off, or a holder local not latched yet (then the caller keeps
+// its own placement). An event (a vest draw). COST: a row lookup by name + two 3x4 products.
+bool HandHolderAuthored(int side, float out[12])
+{
+    if (side < 0 || side > 1 || !out || !g_haveHandHolder[side]) { return false; }
+    for (int k = 0; k < 12; ++k) { out[k] = g_handHolderLocal[side][k]; }
+    return true;
+}
+
+bool ThrowPoseLeftLocal(const char* mesh, float local[12])
+{
+    if (!ThrowableHandEnable || !mesh || !g_haveHandHolder[0] || !g_haveHandHolder[1]) { return false; }
+    const int row = ThrowPoseRowFor(mesh);
+    if (row < 0) { return false; }
+    const ThrowPoseRow& R = kThrowPoses[row];
+    const float* hh0 = g_handHolderLocal[0];
+    const float P[12] = { R.relR[0], R.relR[1], R.relR[2], R.relT[0] - hh0[3],
+                          R.relR[3], R.relR[4], R.relR[5], R.relT[1] - hh0[7],
+                          R.relR[6], R.relR[7], R.relR[8], R.relT[2] - hh0[11] };
+    float X[12];
+    dlvr::wm::Hold(P, dlvr::wm::Axis(P), X);
+    const float* h1 = g_handHolderLocal[1];
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) { local[4 * r + c] = h1[r] * X[c] + h1[4 + r] * X[4 + c] + h1[8 + r] * X[8 + c]; }
+        local[4 * r + 3] = h1[r] * X[3] + h1[4 + r] * X[7] + h1[8 + r] * X[11];
+    }
+    static volatile LONG s_said = 0;
+    if (InterlockedIncrement(&s_said) <= 6) {
+        // [PROBE: THROWPOSE] gate=throwable_hand_enable  site=HEADSET  log-only=no
+        LOG("boneblend: [THROWPOSE L] HOLD - row '%s' mirrored to the LEFT hand: the item sits (%.4f %.4f %.4f) m from the left handholder "
+            "(right hold (%.4f %.4f %.4f) from the hand), fingers from the same row mirrored", R.mesh, local[3], local[7], local[11],
+            R.relT[0], R.relT[1], R.relT[2]);
+    }
+    return true;
+}
 
 // [LOADBEARING: buggy hand poses] (buggy_hand_steer) BUGGY HAND POSES (Jay 2026-11-10: the game's own poses - "Both are already fine").
 // buggy_poses.inc (tools/buggy_hand_poses.py, controls C1-C3 + a negative control): m_fpp_unarmed_buggy_driver_180 frame 5 (the wheel
@@ -39895,7 +40008,8 @@ void FingerTrackApply(void* mats)
         // whatever this pass holds) toward OPEN; the LEFT hand (no posed grips) closes the same way an empty hand does.
         // A switch hold skips only this item test - the latch / refusal checks below still gate its write.
         // 1.2 step 2 W3 (trace 20261211_1530): the right hand is empty while hand 0's weapon is drawn in the left - tracked. One load.
-        const bool held = !swHold && g_lastItem[s] != 0 && !g_heldFists[s] && !(s == 0 && WeaponHandLeft());
+        // Public test 2 W1: so is the right hand while a vest throwable is drawn LEFT (its right-hand copy is hidden). One more read.
+        const bool held = !swHold && g_lastItem[s] != 0 && !g_heldFists[s] && !(s == 0 && (WeaponHandLeft() || VestLeftThrowActive()));
         if (held && !FingerTrackHeld) {
             reason = 1;
         } else if (!s_checked[s]) {
@@ -39958,11 +40072,13 @@ void FingerTrackApply(void* mats)
             const bool rlBusy = rlHere && (ReloadLockOn() || ReloadFingerPose(&tt, &ri) || ReloadWithholdsR2() || ReloadPumpAnim(&pc, &pf) ||
                                            ReloadDbAnim(&da, &df) || ReloadXbowHandFree());
             if (s == 1) {
-                if (thHere || rlBusy || HandPinAny(1, bp, bc, &bm)) {
+                if (thHere || rlBusy || HandPinAny(1, bp, bc, &bm) || ThrowPoseOwnsHand(1)) {
                     reason = 5;
                 }
             } else {
-                if (thHere || rlBusy || BowDrawFingerT(&tt) || BowNockFingerT(&tt) || HandPinAny(0, bp, bc, &bm)) { reason = 5; }
+                if (thHere || rlBusy || BowDrawFingerT(&tt) || BowNockFingerT(&tt) || HandPinAny(0, bp, bc, &bm) || ThrowPoseOwnsHand(0)) {
+                    reason = 5;
+                }
             }
         }
         const LONG was = InterlockedExchange(&g_ftReason[s], reason);
@@ -39978,7 +40094,7 @@ void FingerTrackApply(void* mats)
             static const char* const kWhy[7] = { "WRITING (the hand follows the controller)", "the hand HOLDS an item - its own grip owns it",
                                                  "waiting for the finger pins' authored latch", "REFUSED (see the CHECKED / REFUSED line)",
                                                  "fully OPEN (or the touches are not live) - the authored pin stands",
-                                                 "another feature (two-hand / a manual reload in progress / bow / buggy) holds this hand's fingers",
+                                                 "another feature (two-hand / a manual reload in progress / bow / buggy / a posed throwable) holds this hand's fingers",
                                                  "a switch handle in the hand - WRITING Jay's CLOSED shape (trace 20261209_1605)" };
             // [PROBE: FINGERTRACK] gate=finger_track  site=HEADSET  log-only=yes
             LOG("boneblend: [FINGERTRACK] %s %s%s | weights index %.2f thumb %.2f lower %.2f, touches %s | %ld state change(s) since the "
@@ -49440,5 +49556,8 @@ bool RigNativeHangStateAllowed(uintptr_t player, uintptr_t edge)
     return vt-camyaw::snap::g_gd==camyaw::lookpitch::LookVt() ||
         (iface==edge+0x20 && vt-camyaw::snap::g_gd==0x172CAF8);
 }
+
+// PHYSICS, local test 4 S1 ([HITCAM], playerbody.cpp): the reaction type item_hide_by_state's hook publishes (-99 = not read, -1 = none).
+long RigReactionType() { return static_cast<long>(g_rigReactionPub); }
 
 }  // namespace dlvr

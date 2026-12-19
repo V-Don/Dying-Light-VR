@@ -13,6 +13,7 @@ namespace dlvr {
 extern bool PlayerBodySolid;   // player_body_solid - DEFAULT ON
 extern bool PlayerBackstop;    // player_backstop - K3: the prop itself rests on the body, and what is inside comes out. DEFAULT ON (needs player_body_solid)
 extern bool PropLimbReal;      // prop_limb_real - DEFAULT ON (off = the engine's 3 kg for every limb, and the whole boxes, air included)
+extern bool HitCamProbe;       // hitcam_probe - S1 (local test 4): log only, [HITCAM] one line a hit reaction. DEFAULT ON
 
 // FOR WEAPONS, READ ONLY: the shapes of this update, in the world. part = pbody::Part (head, chest, hips, right thigh, left thigh). Returns how many:
 // 5, or 0 while the body is not known (no tracking yet, or the switch is off). Valid after PlayerBodyTick, the first call in PhysWorldTick.

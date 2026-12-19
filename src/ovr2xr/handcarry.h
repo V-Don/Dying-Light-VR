@@ -82,6 +82,12 @@ bool HandCarryObjLive(void* player, void* obj, int id);
 // called on it but the id read; HandCarryReleaseWorld detaches it later. Game thread. COST: one export call each.
 bool HandCarryParentElemOf(void* obj, int* elem);
 bool HandCarryObjWorld(void* obj, float m[12]);
+// U0b (the UV lamp probe): set any engine object's world xform (SEH-guarded). false = not ready / a fault.
+bool HandCarryObjSetWorld(void* obj, const float m[12]);
+// U2 (the UV lamp's light): the engine's object tree, on RAW IControlObject pointers (not the carry's obj - 24 convention).
+// Children: up to max into out, the count (-1 = not ready / a fault). Parent: nullptr = none / a fault. Game thread.
+int HandCarryCtlChildren(void* ctl, void** out, int max);
+void* HandCarryCtlParent(void* ctl);
 bool HandCarryAdoptAttached(HandCarry& c, void* obj, void* onModel, int onElem);
 
 }  // namespace dlvr

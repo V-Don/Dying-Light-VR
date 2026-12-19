@@ -220,4 +220,86 @@ inline bool Meet(const Box& a, const Box& b, float by = 0.01f)
     return true;
 }
 
+// ---- test 5 H1: A SHAPE THAT GOES IN MUST NOT BURST A PILE APART ----
+// How deep two boxes stand in each other: the least overlap over the 15 axes that could part them (metres; 0 = they do not meet).
+inline float Depth(const Box& a, const Box& b)
+{
+    const V3 e[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+    V3 A[3], B[3];
+    for (int k = 0; k < 3; ++k) { A[k] = hold::Rot(a.q, e[k]); B[k] = hold::Rot(b.q, e[k]); }
+    const V3 d = Sub(b.c, a.c);
+    float least = 1e9f;
+    const auto over = [&](V3 n) {
+        const float l = Len(n);
+        if (l < 1e-3f) { return; }   // two edges side by side: the face axes decide
+        n = Mul(n, 1.0f / l);
+        const float ra = a.half.x * std::fabs(Dot(A[0], n)) + a.half.y * std::fabs(Dot(A[1], n)) + a.half.z * std::fabs(Dot(A[2], n));
+        const float rb = b.half.x * std::fabs(Dot(B[0], n)) + b.half.y * std::fabs(Dot(B[1], n)) + b.half.z * std::fabs(Dot(B[2], n));
+        least = std::min(least, ra + rb - std::fabs(Dot(d, n)));
+    };
+    for (int i = 0; i < 3; ++i) { over(A[i]); over(B[i]); }
+    for (int i = 0; i < 3; ++i) { for (int k = 0; k < 3; ++k) { over(Cross(A[i], B[k])); } }
+    return least > 0.0f && least < 1e8f ? least : 0.0f;
+}
+// The deepest any of a's boxes stands in any of b's.
+inline float Deepest(const Box* a, int na, const Box* b, int nb)
+{
+    float most = 0.0f;
+    for (int i = 0; i < na; ++i) { for (int k = 0; k < nb; ++k) { most = std::max(most, Depth(a[i], b[k])); } }
+    return most;
+}
+constexpr float kFitDeeperM = 0.01f;     // the fitted boxes may stand this much deeper in a neighbour than the plain one did
+constexpr unsigned kFitAgainMs = 3000;   // a prop that could not take its boxes is asked again after this
+// May the fitted boxes go in? newD / oldD = how deep they / the plain shape stand in the neighbours. A prop the player holds always may.
+inline bool FitMay(float newD, float oldD, bool held) { return held || newD <= std::max(oldD, 0.0f) + kFitDeeperM; }
+// The first second after a swap: what a prop nothing of the player's touched may do. Down (it falls) stays; sideways and up are held to kCalmMps.
+constexpr unsigned kCalmMs = 1000;
+constexpr float kCalmMps = 1.0f, kWildMps = 2.0f;   // held to; logged above
+inline V3 Calm(V3 v)
+{
+    const float side = std::sqrt(v.x * v.x + v.z * v.z), k = side > kCalmMps ? kCalmMps / side : 1.0f;
+    return { v.x * k, std::min(v.y, kCalmMps), v.z * k };
+}
+
+// ---- test 6 H2: A PILE IS WOKEN BY THE PLAYER ONLY ----
+// The school's tables and chairs are placed standing in each other (their plain shapes 137-388 mm deep in a neighbour). Frozen, nothing pushes them; woken,
+// the solver shoves the pile apart in its first step (2-3 m/s) and the chain runs through it. So: two frozen props whose plain shapes stand kPileM or deeper
+// in each other are a PILE; a member that wakes with nothing of the player's on it is put back where it was placed, at rest.
+constexpr float kPileM = 0.05f;           // this deep in a frozen neighbour = a pile
+constexpr float kPileNearM = 4.0f;        // the frozen props looked at, from the player's middle
+constexpr int kPileNb = 6;                // neighbours kept for one member
+constexpr unsigned kPileTouchMs = 700;    // the player's touch counts this long before the wake (a grip, a kick, a shove, a blow, a lever)
+constexpr unsigned kPileOutMs = 3000;     // a member the player woke: its push-out out of its neighbours is held, at most this long
+constexpr float kPileOutMps = 1.5f;       // ... to this, sideways and up (a fall stays a fall); not while a hand holds it
+// What woke a member. player = the player's grip / kick / shove / weapon / thrown thing; nothing else counts (a neighbour, a zombie, the game's own wake).
+struct WokeBy { bool player = false, held = false, kicked = false, pushed = false, worn = false, stuck = false, playersThing = false; unsigned wrote = 0; };
+inline bool ByPlayer(const WokeBy& w) { return w.player || w.held || w.kicked || w.pushed || w.worn || w.stuck || w.playersThing || w.wrote != 0; }
+// Keep (put back) a member that woke? Only with the switch on, and only when nothing of the player's woke it.
+inline bool PileKeeps(bool on, const WokeBy& w) { return on && !ByPlayer(w); }
+// The push-out of a member the player woke: like Calm, to kPileOutMps.
+inline V3 PileOut(V3 v)
+{
+    const float side = std::sqrt(v.x * v.x + v.z * v.z), k = side > kPileOutMps ? kPileOutMps / side : 1.0f;
+    return { v.x * k, std::min(v.y, kPileOutMps), v.z * k };
+}
+
+// ---- H2 D: BURIED ----
+// A box's lowest point (world y) and how far it stands under a floor at floorY (m, > 0 = in the floor).
+inline float Lowest(const Box& b)
+{
+    const V3 e[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+    float drop = 0.0f;
+    const float h[3] = { b.half.x, b.half.y, b.half.z };
+    for (int k = 0; k < 3; ++k) { drop += h[k] * std::fabs(hold::Rot(b.q, e[k]).y); }
+    return b.c.y - drop;
+}
+constexpr float kBuriedM = 0.12f;          // under the floor deeper than this = buried (a box's corner of a tipped prop may dip a little below its mesh)
+constexpr unsigned kBuriedWatchMs = 10000; // a woken prop is watched this long
+constexpr unsigned kBuriedEveryMs = 250;
+inline float UnderFloor(const Box& b, float floorY) { return floorY - Lowest(b); }
+inline bool Buried(const Box& b, bool floorSeen, float floorY) { return floorSeen && UnderFloor(b, floorY) > kBuriedM; }
+// Kept again and again: the first kKeptSaid are told, then every kKeptEvery-th.
+constexpr int kKeptSaid = 3, kKeptEvery = 10;
+inline bool KeptTold(int n) { return n <= kKeptSaid || n % kKeptEvery == 0; }
+
 }  // namespace popen

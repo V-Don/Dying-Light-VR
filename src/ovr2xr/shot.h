@@ -13,6 +13,7 @@ extern bool ShotButton;   // shot_button: B takes a picture (shot_logic.h). Off 
 bool ShotButtonPoll(bool allowed, bool down, bool hasJob);
 // The same for any other button (capture_button, shot::Pick; own = shot::Own). True = the mod and the game see it pressed.
 bool CaptureOther(bool allowed, bool down, int own);
+int ShotHud();                                    // the HUD pop-up (Jay 2026-12-18): 1 = a picture was taken in the last 2 s, 2 = it could not be saved, 0 = nothing
 void ShotTick(uintptr_t player);                  // game thread, after the physics: writes down what is in the hands
 void ShotImage(void* chain, ID3D11Texture2D* image, bool twoChains);   // render thread, an eye image that is complete and still ours
 

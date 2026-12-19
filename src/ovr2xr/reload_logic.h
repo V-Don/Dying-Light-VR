@@ -72,6 +72,8 @@ struct Input {
     bool   looseMag = false;        // the driver has a dropped mag in the world now
     float  handToLooseMagM = 1e9f;  // left grip -> that mag
     float  catchM = 0.15f;          // the catch radius
+    bool   looseCatchNow = false;   // public test 2 W2: the gravity gloves brought it to the hand and the hand closed on it - caught
+                                    // this update as a grip press would be (the driver has checked it is within the glove's reach)
     float  wellLetGoM = 0.0f;       // a mag let go this close to the well (on its line) is SEATED - it rests in the well, not dropped
 };
 
@@ -163,7 +165,7 @@ public:
             break;
         }
         case Step::Empty:
-            if (in.catchMags && in.looseMag && edge && in.handToLooseMagM <= in.catchM) {
+            if (in.catchMags && in.looseMag && ((edge && in.handToLooseMagM <= in.catchM) || (in.looseCatchNow && in.gripDown))) {
                 // Tier 2: caught - mid-air, off the floor or off the palm - the same mag it was (own / fresh)
                 step_ = looseFresh_ ? Step::FreshInHand : Step::MagInHand;
                 ownMag_ = !looseFresh_;

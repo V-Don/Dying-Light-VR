@@ -110,12 +110,15 @@ inline Act Step(Lift& l, const Sample& s)
 // What our own code did to a body lately (the [LIFT] line must prove or rule us out).
 enum Wrote : unsigned {
     kRoll = 1u, kGrip = 2u, kBlow = 4u, kPress = 8u, kShove = 16u, kLightHold = 32u, kKick = 64u, kMass = 128u, kRollThrough = 256u, kLever = 512u,
+    kBody = 1024u, kRide = 2048u,   // test 6 H2: the player's body walking into it (playerbody), a prop riding a zombie (impact) - shoves, told apart
 };
-constexpr int kWroteN = 10;
-constexpr unsigned kTouches = kGrip | kBlow | kPress | kShove | kLightHold | kKick | kRollThrough | kLever;   // kRoll and kMass are suspects, not touches
+constexpr int kWroteN = 12;
+constexpr unsigned kTouches = kGrip | kBlow | kPress | kShove | kLightHold | kKick | kRollThrough | kLever | kBody | kRide;   // kRoll and kMass are suspects, not touches
+// test 6 H2: what of these the player's hands, weapons, kicks and throws did - a pile is woken by these only (not by walking into it, not by a zombie)
+constexpr unsigned kPlayersOwn = kTouches & ~(kBody | kRide);
 inline const char* WroteName(int bit)
 {
-    static const char* const n[] = { "HeavyRoll", "a grip", "a blow", "a press", "a shove", "the light hold", "a kick", "SetMass", "roll-through", "a lever" };
+    static const char* const n[] = { "HeavyRoll", "a grip", "a blow", "a press", "a shove", "the light hold", "a kick", "SetMass", "roll-through", "a lever", "the player's body", "a ride on a zombie" };
     return bit >= 0 && bit < kWroteN ? n[bit] : "?";
 }
 

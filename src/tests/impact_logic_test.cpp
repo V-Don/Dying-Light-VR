@@ -37,9 +37,24 @@ static void brick_throw_damages_and_staggers()
 static void heavy_slam_knocks_down_and_caps()
 {
     const Config c;
-    const Result r = Evaluate(c, H(80.0f, 9.0f));   // 3240 J -> capped, 720 kg m/s
+    const Result r = Evaluate(c, H(200.0f, 10.0f));   // 10000 J -> capped, 2000 kg m/s
     CHECK(Near(r.damage, c.cap));
     CHECK(r.knock == Knock::KnockDown);
+    const Result s = Evaluate(c, H(80.0f, 9.0f));     // 3240 J: 387, under the cap now
+    CHECK(Near(s.damage, (3240.0f - 15.0f) * 0.12f));
+}
+
+static void a_big_drop_hits_harder_than_a_small_one()   // Jay 2026-12-17: "raise the impact cap so a big drop can kill"
+{
+    const Config c;
+    Hit h; h.mass = 75.0f; h.player = true; h.fromAbove = true;   // crate_medi_b pushed off a ledge
+    h.speed = std::sqrt(2.0f * 9.81f * 3.0f); const float d3 = Evaluate(c, h).damage;
+    h.speed = std::sqrt(2.0f * 9.81f * 6.0f); const float d6 = Evaluate(c, h).damage;
+    CHECK(d3 > 150.0f);                    // the old cap
+    CHECK(d6 > 1.9f * d3 && d6 < c.cap);   // twice the height, about twice the damage
+    h.part = Part::Head; CHECK(Near(Evaluate(c, h).damage, d6 * c.headMul, 0.5f));   // 6 m onto the head: 845, still under the cap
+    Hit b; b.mass = 0.45f; b.player = true; b.speed = 12.0f;          // a bottle thrown hard stays a bottle
+    CHECK(Evaluate(c, b).damage < 3.0f);
 }
 
 static void head_and_limb_multipliers()
@@ -228,6 +243,7 @@ int main()
     tossed_can_does_nothing();
     brick_throw_damages_and_staggers();
     heavy_slam_knocks_down_and_caps();
+    a_big_drop_hits_harder_than_a_small_one();
     head_and_limb_multipliers();
     world_objects_need_more_than_player_ones();
     downed_target_is_not_knocked_again();

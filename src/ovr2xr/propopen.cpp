@@ -26,10 +26,12 @@
 #include "propguard.h"         // PropGuardWrote
 #include "propguard_logic.h"
 #include "propindex.h"
+#include "propkick.h"          // PropKickedJust
 #include "propindex_logic.h"
 #include "propopen_logic.h"
 #include "physworld.h"         // PhysWorldHoldingObject, PhysWorldRayOwner
 #include "playerbody.h"        // SolidsOf
+#include "stabstick.h"         // StabStickHolds (test 6 H2: a weapon stuck in it is the player's)
 #include "weaponbody.h"        // WeaponBodyTool
 #if __has_include("../common/buildrva.h")
 #include "../common/buildrva.h"
@@ -221,6 +223,12 @@ struct Met {
     // what lies in it
     struct In { void* obj; int id; ULONGLONG since; } in[8] = {};
     ULONGLONG lookMs = 0;
+    // test 5 H1: the first second after its boxes went in
+    ULONGLONG swapMs = 0;
+    float newD = 0.0f, oldD = 0.0f;  // how deep the boxes / the plain shape stood in a neighbour then
+    bool told = false;
+    // test 6 H2 probe: the calm's write and what the next update read
+    ULONGLONG calmAskMs = 0; float calmFrom = 0.0f, calmTo = 0.0f; bool calmObj = false; int calmBody = -1; int calmSaid = 0;
 };
 Met g_met[48];
 int g_faults = 0;
@@ -333,6 +341,82 @@ bool Wanted(const char* mesh)
     return c && popen::Opens(*c) ? PropOpenReal : PropShapeFit && popen::HasFit(mesh);
 }
 
+// ---- test 5 H1: a shape that goes in must not burst a pile apart ----
+struct NoFit { const void* obj = nullptr; ULONGLONG until = 0; };
+NoFit g_noFit[32];
+bool FitWaits(const void* obj, ULONGLONG now)
+{
+    for (const NoFit& x : g_noFit) { if (x.obj == obj && now < x.until) { return true; } }
+    return false;
+}
+// True = the first refusal for it (it is logged); a refusal again is not.
+bool FitRefused(const void* obj, ULONGLONG now)
+{
+    NoFit* slot = &g_noFit[0];
+    for (NoFit& x : g_noFit) {
+        if (x.obj == obj) { x.until = now + popen::kFitAgainMs; return false; }
+        if (x.until < slot->until) { slot = &x; }   // the oldest one makes room
+    }
+    *slot = { obj, now + popen::kFitAgainMs };
+    return true;
+}
+// Its plain box, world, from the index's bounds (as RoomPlain).
+popen::Box PlainBox(const PropHit& p, const float W[12], V3 scale, Q q)
+{
+    popen::Box me;
+    me.c = Through(W, { 0.5f * (p.lmn[0] + p.lmx[0]), 0.5f * (p.lmn[1] + p.lmx[1]), 0.5f * (p.lmn[2] + p.lmx[2]) });
+    me.q = q;
+    me.half = { 0.5f * (p.lmx[0] - p.lmn[0]) * scale.x, 0.5f * (p.lmx[1] - p.lmn[1]) * scale.y, 0.5f * (p.lmx[2] - p.lmn[2]) * scale.z };
+    return me;
+}
+// How deep its fitted boxes (`box`, the mesh's frame) and its plain box stand in the props around it, by their shapes now. who = the neighbour the boxes
+// stand deepest in. False = it could not be looked at (then nothing goes in).
+bool Overlaps(void* obj, const PropHit& p, const popen::Box* box, int n, float* newD, float* oldD, char* who, size_t wn)
+{
+    float W[12], I[12];
+    V3 scale, at;
+    Q q;
+    *newD = *oldD = 0.0f;
+    if (who && wn) { who[0] = 0; }
+    if (!Frame(obj, W, I, &scale, &q, &at)) { return false; }
+    pbody::Solid w[popen::kMaxBoxes];
+    Place(box, n, scale, q, at, pbody::Pose{}, w);
+    popen::Box fit[popen::kMaxBoxes];
+    for (int i = 0; i < n; ++i) { fit[i] = { w[i].c, w[i].q, w[i].half }; }
+    const popen::Box plain = PlainBox(p, W, scale, q);
+    const float c[3] = { plain.c.x, plain.c.y, plain.c.z };
+    PropHit hits[24];
+    const int k = PropIndexNear(c, heavy::Len(plain.half) + 0.3f, propidx::kAnyPhys, hits, 24);
+    for (int i = 0; i < k; ++i) {
+        if (!hits[i].obj || hits[i].obj == obj) { continue; }
+        pbody::Solid so[pbody::kSolidsMax];
+        const int ns = SolidsOf(hits[i].obj, pbody::Pose{}, so, pbody::kSolidsMax);
+        popen::Box b[pbody::kSolidsMax];
+        for (int j = 0; j < ns; ++j) { b[j] = { so[j].c, so[j].q, so[j].half }; }   // a cylinder counts as its box: more, never less
+        const float nd = popen::Deepest(fit, n, b, ns), od = popen::Deepest(&plain, 1, b, ns);
+        if (nd > *newD) { *newD = nd; if (who && wn) { std::snprintf(who, wn, "%s", hits[i].mesh); } }
+        *oldD = std::fmax(*oldD, od);
+    }
+    return true;
+}
+// May these boxes go in now? False = not now (logged once a refusal, then asked again after kFitAgainMs).
+bool FitGate(void* obj, const PropHit& p, const popen::Box* box, int n, ULONGLONG now, float* newD, float* oldD)
+{
+    *newD = *oldD = 0.0f;
+    const bool held = PhysWorldHoldingObject(obj);
+    if (!PropSwapCalm || held) { return true; }
+    if (FitWaits(obj, now)) { return false; }
+    char who[64];
+    if (!Overlaps(obj, p, box, n, newD, oldD, who, sizeof(who))) { FitRefused(obj, now); return false; }
+    if (popen::FitMay(*newD, *oldD, held)) { return true; }
+    if (FitRefused(obj, now) && g_lines < 300) {
+        ++g_lines;
+        LOG("[OPEN] '%s' %p KEEPS its plain shape: its %d boxes would stand %.0f mm in '%s' (the plain one %.0f mm) - asked again in %u s", p.mesh, obj, n, *newD * 1000.0f, who,
+            *oldD * 1000.0f, popen::kFitAgainMs / 1000);
+    }
+    return false;
+}
+
 }  // namespace
 
 bool PropHasFit(const void* obj)
@@ -344,19 +428,34 @@ bool PropHasFit(const void* obj)
 bool PropOpenNow(void* obj)
 {
     PropHit p;
-    if ((!PropOpenReal && !PropShapeFit) || g_faults >= 2 || !PropIndexGet(obj, &p) || !(p.kind & propidx::kRunning)) { const Met* m = Find(obj); return m && m->ours; }
+    unsigned pend = 0;
+    bool woke = false;   // public test 2: the index still has it frozen, but its physics runs: it was woken this moment, and lies where it lay
+    if ((!PropOpenReal && !PropShapeFit) || g_faults >= 2 || !PropIndexGet(obj, &p) ||
+        (!(p.kind & propidx::kRunning) && !(BodyGrabPhysProbe(obj, &pend, &woke) == 1 && woke))) { const Met* m = Find(obj); return m && m->ours; }
     if (!Wanted(p.mesh)) { return false; }
     void* body = BodyGrabBodyPtr(obj, 0);
     Met* m = Find(obj);
     if (!body) { return false; }
-    if (m && m->id == p.id && m->body == body) { return m->plain ? Fitted(*m, true) : m->ours; }   // a hand takes it: its true shape, whatever the limit says
+    if (m && m->id == p.id && m->body == body) {   // a hand takes it: its true shape, whatever the limit says
+        if (!m->plain) { return m->ours; }
+        float nd = 0.0f, od = 0.0f;
+        if (!FitGate(obj, p, m->box, m->n, GetTickCount64(), &nd, &od) || !Fitted(*m, true)) { return false; }
+        m->swapMs = GetTickCount64(); m->newD = nd; m->oldD = od; m->told = false;
+        return true;
+    }
     if (!Ready()) { return false; }
     float W[12], I[12], bp[3], bq[4], cc[3], v[3];
     V3 scale, at;
     Q q;
     // at rest only: what is drawn runs a little behind the solver, and the walls are placed by what is drawn
-    if (!BodyGrabBodyVel(obj, 0, cc, v) || v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 0.04f) { return false; }
+    if (!BodyGrabBodyVel(obj, 0, cc, v) || (!woke && v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 0.04f)) { return false; }
     if (!Frame(obj, W, I, &scale, &q, &at) || !JointBodyPose(obj, 0, bp, bq)) { return false; }
+    popen::Box fb[popen::kMaxBoxes];
+    const popen::Container* fc = nullptr;
+    const int fn = popen::Fit(p.mesh, p.lmn[1], fb, &fc);
+    float newD = 0.0f, oldD = 0.0f;
+    const ULONGLONG now = GetTickCount64();
+    if (fn > 0 && !FitGate(obj, p, fb, fn, now, &newD, &oldD)) { return false; }
     if (!m) { for (Met& x : g_met) { if (!x.obj) { m = &x; break; } } }
     if (!m) { for (Met& x : g_met) { if (BodyGrabBodyPtr(x.obj, 0) != x.body) { m = &x; break; } } }   // its physics has stopped: there is nothing of ours on it any more
     if (!m) { return false; }
@@ -364,7 +463,9 @@ bool PropOpenNow(void* obj)
     m->obj = obj;
     m->id = p.id;
     m->body = body;
-    m->n = popen::Fit(p.mesh, p.lmn[1], m->box, &m->c);
+    m->n = fn;
+    for (int i = 0; i < fn; ++i) { m->box[i] = fb[i]; }
+    m->c = fc;
     const popen::Container* c = m->c;
     void* old = nullptr;
     int count = 0;
@@ -386,6 +487,7 @@ bool PropOpenNow(void* obj)
     m->old = old;
     if (made < 0) { ++g_faults; }
     m->ours = made == m->n && off;
+    if (m->ours) { m->swapMs = now; m->newD = newD; m->oldD = oldD; }
     if (g_lines < 300) {
         ++g_lines;
         if (m->ours && !c) {
@@ -491,6 +593,7 @@ int PropOpenContents(void* obj, void** out, int cap)
 // N5: what the boxes cost. Our own code was timed (solids_logic: 25 us for a hand in a prop of 36 boxes); the engine's part is seen in the time from one
 // update to the next, told with how many boxes are awake. Compare lines with many and with few.
 static unsigned g_needed = 0;   // how often the LIMIT (not the distance) sent one back
+static unsigned g_wild = 0, g_calmed = 0, g_calmLines = 0;   // test 5 H1: props faster than 2 m/s in the second after a swap; updates one was held back in
 static void Cost(ULONGLONG now)
 {
     static LARGE_INTEGER s_f = {}, s_was = {};
@@ -519,8 +622,8 @@ static void Cost(ULONGLONG now)
     }
     if (props + plain && s_n && s_lines < 200) {
         ++s_lines;
-        LOG("[OPEN] COST: %d props with %d boxes run (the most on one: %d), %d of them move | an update takes %.1f ms, the longest %.1f | the limit %s: %d plain again now, it was needed %u times", props, boxes, most, moving, s_sum / s_n, s_worst,
-            PropBoxLimit ? "240" : "OFF", plain, g_needed);
+        LOG("[OPEN] COST: %d props with %d boxes run (the most on one: %d), %d of them move | an update takes %.1f ms, the longest %.1f | the limit %s: %d plain again now, it was needed %u times | after a swap: %u went faster than 2 m/s, held back %u times", props, boxes, most, moving, s_sum / s_n, s_worst,
+            PropBoxLimit ? "240" : "OFF", plain, g_needed, g_wild, g_calmed);
     }
     s_sum = s_worst = 0.0;
     s_n = 0;
@@ -614,11 +717,422 @@ bool MakeRoom(const float at[3], uintptr_t player, ULONGLONG now, int want, floa
 }
 }  // namespace
 
+namespace {
+bool PileKeptJust(const void* obj);   // test 6 H2, below
+void BuriedWatch(void* obj, int id, const char* mesh, const float good[12], ULONGLONG now);
+// TEST 5 H1: the first second after a prop's boxes went in. Faster than 2 m/s: told once, with why. Nothing of the player's on it: sideways and up held to
+// 1 m/s (a fall stays a fall).
+void CalmTick(ULONGLONG now)
+{
+    for (Met& m : g_met) {
+        if (!m.obj || !m.ours || m.plain || !m.swapMs || now - m.swapMs > popen::kCalmMs || BodyGrabBodyPtr(m.obj, 0) != m.body) { continue; }
+        float c[3], v[3];
+        if (!BodyGrabBodyVel(m.obj, 0, c, v)) { continue; }
+        const V3 vel = { v[0], v[1], v[2] };
+        const float speed = heavy::Len(vel);
+        const char* why = PhysWorldHoldingObject(m.obj) ? "a hand holds it" : PropKickedJust(m.obj) ? "a kick sent it" : HeavyPropPushed(m.obj) ? "the player pushes it"
+                        : HeadWorn(m.obj) ? "it is worn" : ImpaleHolds(m.obj) ? "something is stuck in it"
+                        : (PropGuardTouchedWithin(m.obj, 1500) & (propguard::kPlayersOwn | propguard::kBody)) ? "the player touched it in the last 1.5 s" : nullptr;   // test 6 H2: a grip / shove / blow the record has
+        const bool calm = PropSwapCalm && !why;
+        if (speed > popen::kWildMps && !m.told) {
+            m.told = true;
+            ++g_wild;
+            PropHit p;
+            if (g_lines < 300) {
+                ++g_lines;
+                LOG("[OPEN] *** '%s' %p goes %.1f m/s (%.1f up) %llu ms after its shape went in: %s | its boxes stood %.0f mm in a neighbour then, the plain one %.0f mm%s ***",
+                    PropIndexGet(m.obj, &p) ? p.mesh : "?", m.obj, speed, v[1], now - m.swapMs, why ? why : "NOTHING of the player's touched it", m.newD * 1000.0f, m.oldD * 1000.0f,
+                    calm ? " - to be held to 1 m/s sideways and up for the rest of the second (the CALM line says if it was)" : "");
+            }
+        }
+        if (m.calmAskMs && now > m.calmAskMs && m.calmSaid < 2) {   // test 6 H2 probe: what the last write did, one update on
+            ++m.calmSaid;
+            PropHit p;
+            if (g_calmLines < 60) {
+                ++g_calmLines;
+                LOG("[OPEN] CALM '%s' %p: set %.2f m/s -> %.2f m/s, the next update %.2f m/s (the object's setter %s, the body's setter %s)", PropIndexGet(m.obj, &p) ? p.mesh : "?", m.obj,
+                    m.calmFrom, m.calmTo, speed, m.calmObj ? "ok" : "FAILED", m.calmBody < 0 ? "not tried" : m.calmBody ? "ok" : "FAILED");
+            }
+            m.calmAskMs = 0;
+        }
+        if (!calm) { continue; }
+        const V3 to = popen::Calm(vel);
+        if (heavy::Len(heavy::Sub(to, vel)) > 0.05f) {
+            const float t[3] = { to.x, to.y, to.z };
+            const bool obj = LidObjSetVel(m.obj, t);
+            int body = -1;
+            if (!obj) { body = PropGuardSetBodyVel(m.obj, t) ? 1 : 0; }   // the object's setter failed: the body's own (the lift guard's write)
+            if (obj || body == 1) { ++g_calmed; }
+            if (!m.calmAskMs) { m.calmAskMs = now; m.calmFrom = speed; m.calmTo = heavy::Len(to); m.calmObj = obj; m.calmBody = body; }
+        }
+    }
+}
+// PUBLIC TEST 2: the cart woke with its plain box and got its open shape 2 s later; the box had pushed the propane tank in it out onto the rim. So the
+// frozen props near the player that get a shape are watched every update, and the moment their physics runs the shape goes in: before the solver has
+// had more than the one step the game gave it.
+struct Asleep { void* obj = nullptr; int id = -1; };
+Asleep g_sleep[16];
+void WakeWatch(const float at[3], ULONGLONG now)
+{
+    static ULONGLONG s_list = 0;
+    if (now - s_list >= 200) {
+        s_list = now;
+        PropHit hits[32];
+        const int n = PropIndexNear(at, popen::kFitM, propidx::kFrozen, hits, 32);
+        int k = 0;
+        for (int i = 0; i < n && k < 16; ++i) {
+            if (!hits[i].obj || hits[i].anchored || (hits[i].kind & propidx::kRunning) || !Wanted(hits[i].mesh)) { continue; }
+            g_sleep[k++] = { hits[i].obj, hits[i].id };
+        }
+        for (; k < 16; ++k) { g_sleep[k] = Asleep{}; }
+    }
+    for (Asleep& s : g_sleep) {
+        unsigned pend = 0;
+        bool runs = false;
+        if (!s.obj || !BodyGrabObjectAlive(s.obj, s.id)) { s = Asleep{}; continue; }
+        if (BodyGrabPhysProbe(s.obj, &pend, &runs) != 1 || !runs || PileKeptJust(s.obj)) { continue; }
+        float good[12];
+        const bool posed = PropGuardPose(s.obj, good);   // test 6 H2: where it lay, before anything moved it
+        const bool ok = PropOpenNow(s.obj);
+        PropHit p;
+        const bool known = PropIndexGet(s.obj, &p);
+        if (g_lines < 300) { ++g_lines; LOG("[OPEN] '%s' %p WOKE: its shape %s in the same update", known ? p.mesh : "?", s.obj, ok ? "went" : "did NOT go"); }
+        if (posed) { BuriedWatch(s.obj, s.id, known ? p.mesh : "?", good, now); }
+        s = Asleep{};
+    }
+}
+}  // namespace
+
+// ---- TEST 6 H2: A PILE IS WOKEN BY THE PLAYER ONLY (propopen_logic.h has the rules) ----
+// Frozen props near the player are measured once against their frozen neighbours with their PLAIN boxes (the index's bounds). 50 mm or deeper = a pile;
+// the member's placed pose is kept. Every update each member near the player is asked if its physics runs: woken with nothing of the player's on it, it is
+// put back where it was placed, at rest (PropGuardPutBack - F1's stop and place, without the anchor: the player may still take it). Woken by the player,
+// it is let go, and its push-out from its neighbours is held to 1.5 m/s for 3 s while no hand holds it. Woken props are watched 10 s for being BURIED.
+namespace {
+struct PileRec {
+    void* obj = nullptr; int id = -1;
+    char mesh[48] = {};
+    float placed[12] = {};
+    popen::Box box;
+    bool member = false, running = false, outSaid = false;
+    void* nb[popen::kPileNb] = {}; int nbN = 0;
+    float deepest = 0.0f; char deepMesh[48] = {};
+    ULONGLONG seenMs = 0, wokeMs = 0;
+    int kept = 0;
+};
+PileRec g_pile[96];
+unsigned g_pileLines = 0, g_pileKept = 0, g_pileFound = 0;
+bool PileLine() { if (g_pileLines >= 400) { return false; } ++g_pileLines; return true; }
+
+PileRec* PileFind(const void* obj)
+{
+    for (PileRec& r : g_pile) { if (obj && r.obj == obj) { return &r; } }
+    return nullptr;
+}
+bool PileIsNb(const PileRec& r, const void* o)
+{
+    for (int i = 0; i < r.nbN; ++i) { if (r.nb[i] == o) { return true; } }
+    return false;
+}
+void PileAddNb(PileRec& r, void* o, float d, const char* mesh)
+{
+    if (!PileIsNb(r, o) && r.nbN < popen::kPileNb) { r.nb[r.nbN++] = o; }
+    if (d > r.deepest) { r.deepest = d; std::snprintf(r.deepMesh, sizeof(r.deepMesh), "%s", mesh); }
+}
+bool PlainOf(void* obj, const PropHit& p, popen::Box* b)
+{
+    float W[12], I[12];
+    V3 scale, at;
+    Q q;
+    if (!Frame(obj, W, I, &scale, &q, &at)) { return false; }
+    *b = PlainBox(p, W, scale, q);
+    return true;
+}
+// A world piece of a pile kept by everybody who asks: a member woken by the pile guard's own return is no wake.
+bool PileKeptJust(const void* obj)
+{
+    const PileRec* r = PileFind(obj);
+    return r && r->wokeMs && GetTickCount64() - r->wokeMs < 100 && !r->running;
+}
+
+// Every 200 ms: the frozen props near the player that are not known yet are measured against all frozen ones near.
+void PileScan(const float at[3], ULONGLONG now)
+{
+    static PropHit hits[64];
+    static popen::Box box[64];
+    static bool boxOk[64];
+    const int n = PropIndexNear(at, popen::kPileNearM, propidx::kFrozen, hits, 64);
+    int fresh[64], nf = 0;
+    for (int i = 0; i < n; ++i) {
+        boxOk[i] = hits[i].obj && !hits[i].anchored && hits[i].movable && !(hits[i].kind & propidx::kWeapon) && PlainOf(hits[i].obj, hits[i], &box[i]);
+        if (!boxOk[i]) { continue; }
+        PileRec* r = PileFind(hits[i].obj);
+        if (r && r->id != hits[i].id) { *r = PileRec{}; r = nullptr; }
+        if (r) { r->seenMs = now; continue; }
+        PileRec* slot = nullptr;
+        for (PileRec& x : g_pile) { if (!x.obj) { slot = &x; break; } }
+        if (!slot) {   // the one not seen the longest, never a member the player woke lately
+            for (PileRec& x : g_pile) { if ((!x.running || now - x.wokeMs > popen::kBuriedWatchMs) && (!slot || x.seenMs < slot->seenMs)) { slot = &x; } }
+        }
+        if (!slot || now - slot->seenMs < 1000) { continue; }   // full of props seen this second: asked again at the next look
+        *slot = PileRec{};
+        if (!PropGuardPose(hits[i].obj, slot->placed)) { continue; }
+        slot->obj = hits[i].obj;
+        slot->id = hits[i].id;
+        slot->box = box[i];
+        slot->seenMs = now;
+        std::snprintf(slot->mesh, sizeof(slot->mesh), "%s", hits[i].mesh);
+        fresh[nf++] = i;
+    }
+    if (!nf) { return; }
+    int newly = 0;
+    float deepest = 0.0f;
+    char names[200] = "";
+    size_t L = 0;
+    for (int f = 0; f < nf; ++f) {
+        const int i = fresh[f];
+        PileRec* a = PileFind(hits[i].obj);
+        for (int k = 0; k < n && a; ++k) {
+            if (k == i || !boxOk[k]) { continue; }
+            const float d = popen::Depth(box[i], box[k]);
+            if (d < popen::kPileM) { continue; }
+            PileRec* b = PileFind(hits[k].obj);
+            if (!b) { continue; }
+            for (PileRec* x : { a, b }) {
+                if (x->member) { continue; }
+                x->member = true;
+                ++newly;
+                ++g_pileFound;
+                if (L + 40 < sizeof(names)) {
+                    const int w = std::snprintf(names + L, sizeof(names) - L, "%s%s", L ? ", " : "", x->mesh);
+                    if (w > 0) { L += static_cast<size_t>(w); }
+                }
+            }
+            PileAddNb(*a, b->obj, d, b->mesh);
+            PileAddNb(*b, a->obj, d, a->mesh);
+            deepest = std::fmax(deepest, d);
+        }
+    }
+    if (newly && PileLine()) {
+        LOG("[PILE] FOUND %d props standing in each other: %s%s (deepest %.0f mm) | pile_guard %s - %u members known", newly, names, L + 40 >= sizeof(names) ? ", ..." : "",
+            deepest * 1000.0f, PileGuard ? "ON: only the player wakes them" : "OFF: logged only", g_pileFound);
+    }
+}
+
+// ---- buried ----
+struct Bur { void* obj = nullptr; int id = -1; char mesh[48] = {}; ULONGLONG since = 0, lastMs = 0; float good[12] = {}; V3 lastC; bool heldSaid = false; };
+Bur g_bur[8];
+unsigned g_burLines = 0;
+void BuriedWatch(void* obj, int id, const char* mesh, const float good[12], ULONGLONG now)
+{
+    Bur* slot = nullptr;
+    for (Bur& b : g_bur) { if (b.obj == obj) { slot = &b; break; } }
+    if (!slot) { for (Bur& b : g_bur) { if (!b.obj || now - b.since > popen::kBuriedWatchMs) { slot = &b; break; } } }
+    if (!slot) { for (Bur& b : g_bur) { if (!slot || b.since < slot->since) { slot = &b; } } }
+    *slot = Bur{};
+    slot->obj = obj;
+    slot->id = id;
+    slot->since = now;
+    std::snprintf(slot->mesh, sizeof(slot->mesh), "%s", mesh);
+    std::memcpy(slot->good, good, sizeof(slot->good));
+    slot->lastC = { good[3], good[7], good[11] };
+}
+// The first hit of the LEVEL (owner null) on from -> to, through the props, people and itself on the way (at most 4 of them). <= 1 m.
+bool LevelRay(uintptr_t player, V3 from, V3 to, V3* hit)
+{
+    for (int k = 0; k < 4; ++k) {
+        const float f[3] = { from.x, from.y, from.z }, t[3] = { to.x, to.y, to.z };
+        float h[3], nr[3];
+        void* own = nullptr;
+        if (!PhysWorldRayOwner(player, f, t, h, nr, &own)) { return false; }
+        if (!own) { *hit = { h[0], h[1], h[2] }; return true; }
+        const V3 d = heavy::Sub(to, from);
+        const float l = heavy::Len(d);
+        if (l < 1e-3f) { return false; }
+        from = heavy::Add(V3{ h[0], h[1], h[2] }, heavy::Mul(d, 0.01f / l));
+        if (heavy::Len(heavy::Sub(to, from)) < 0.01f) { return false; }
+    }
+    return false;
+}
+void BuriedTick(uintptr_t player, ULONGLONG now)
+{
+    static ULONGLONG s_at = 0;
+    if (now - s_at < popen::kBuriedEveryMs) { return; }
+    s_at = now;
+    for (Bur& b : g_bur) {
+        if (!b.obj) { continue; }
+        if (now - b.since > popen::kBuriedWatchMs || !BodyGrabObjectAlive(b.obj, b.id)) { b = Bur{}; continue; }
+        PropHit p;
+        popen::Box box;
+        float W[12];
+        if (!PropIndexGet(b.obj, &p) || !PlainOf(b.obj, p, &box) || !PropGuardPose(b.obj, W)) { continue; }
+        const V3 c = box.c;
+        char what[128] = "";
+        V3 h;
+        const V3 moved = heavy::Sub(c, b.lastC);
+        if (heavy::Len(moved) > 0.02f) {   // through the level since the last look: both ways (a ray that starts in a wall does not see it), 1 m a piece
+            const float l = heavy::Len(moved);
+            const int parts = static_cast<int>(l / 0.95f) + 1;
+            for (int i = 0; i < parts && !what[0] && parts <= 4; ++i) {
+                const V3 s = heavy::Add(b.lastC, heavy::Mul(moved, static_cast<float>(i) / parts)), e = heavy::Add(b.lastC, heavy::Mul(moved, static_cast<float>(i + 1) / parts));
+                if (LevelRay(player, s, e, &h) || LevelRay(player, e, s, &h)) {
+                    std::snprintf(what, sizeof(what), "it went through the level at %.2f %.2f %.2f (%.2f m in %llu ms)", h.x, h.y, h.z, l, static_cast<unsigned long long>(now - (b.lastMs ? b.lastMs : b.since)));
+                }
+            }
+        }
+        if (!what[0]) {   // in the floor: the level under its middle, and its plain box's lowest point
+            const float drop = std::fmin(0.98f, c.y - popen::Lowest(box) + 0.4f);
+            if (LevelRay(player, c, { c.x, c.y - drop, c.z }, &h) && popen::Buried(box, true, h.y)) {
+                std::snprintf(what, sizeof(what), "%.2f m under the floor (the floor at %.2f, its lowest point %.2f)", popen::UnderFloor(box, h.y), h.y, popen::Lowest(box));
+            }
+        }
+        if (!what[0]) {
+            std::memcpy(b.good, W, sizeof(b.good));
+            b.lastC = c;
+            b.lastMs = now;
+            continue;
+        }
+        const float away = heavy::Len(heavy::Sub(c, V3{ b.good[3], b.good[7], b.good[11] }));
+        if (PhysWorldHoldingObject(b.obj)) {
+            if (!b.heldSaid && g_burLines < 100) { ++g_burLines; LOG("[PILE] BURIED '%s' %p: %s - a hand holds it: left to the hand", b.mesh, b.obj, what); }
+            b.heldSaid = true;
+            continue;
+        }
+        if (!PileGuard) {
+            if (g_burLines < 100) { ++g_burLines; LOG("[PILE] BURIED '%s' %p: %s - pile_guard is off: left there", b.mesh, b.obj, what); }
+            b = Bur{};
+            continue;
+        }
+        const bool ok = PropGuardPutBack(b.obj, b.id, b.good);
+        if (g_burLines < 100) {
+            ++g_burLines;
+            if (ok) { LOG("[PILE] BURIED '%s' %p: %s - put back where it was last clear, %.2f m away", b.mesh, b.obj, what, away); }
+            else { LOG("[PILE] BURIED '%s' %p: %s *** could not be put back ***", b.mesh, b.obj, what); }
+        }
+        b = Bur{};
+    }
+}
+
+// Every update: the members near the player. What woke one, and what is done with it.
+void PileWatch(uintptr_t player, const float at[3], ULONGLONG now)
+{
+    void* const held[2] = { BodyGrabHeldObject(0, nullptr), BodyGrabHeldObject(1, nullptr) };
+    for (PileRec& r : g_pile) {
+        if (!r.obj || !r.member || (now - r.seenMs > 2000 && !r.running)) { continue; }   // what the last looks found near, and the player's ones until they rest
+        if (!BodyGrabObjectAlive(r.obj, r.id)) { r = PileRec{}; continue; }
+        unsigned pend = 0;
+        bool runs = false;
+        if (BodyGrabPhysProbe(r.obj, &pend, &runs) != 1) { continue; }
+        if (!runs) {
+            if (r.running) { r = PileRec{}; }   // the player's one has come to rest: measured again where it lies now
+            continue;
+        }
+        float c[3], v[3];
+        const bool vel = BodyGrabBodyVel(r.obj, 0, c, v);
+        if (r.running) {   // the player woke it: its push-out out of the pile held, while no hand has it
+            if (!vel || now - r.wokeMs > popen::kPileOutMs || PhysWorldHoldingObject(r.obj)) { continue; }
+            const V3 vv = { v[0], v[1], v[2] }, to = popen::PileOut(vv);
+            if (heavy::Len(heavy::Sub(to, vv)) <= 0.05f) { continue; }
+            const float t[3] = { to.x, to.y, to.z };
+            const bool ok = PropGuardSetBodyVel(r.obj, t);
+            if (!r.outSaid && PileLine()) {
+                r.outSaid = true;
+                LOG("[PILE] OUT '%s' %p: the player woke it in its pile - its push-out held to %.1f m/s (%.1f m/s -> %.1f, the body's setter %s)", r.mesh, r.obj, popen::kPileOutMps,
+                    heavy::Len(vv), heavy::Len(to), ok ? "ok" : "FAILED");
+            }
+            continue;
+        }
+        // a wake: who did it
+        popen::WokeBy w;
+        char wrote[160];
+        w.wrote = PropGuardTouchedWithin(r.obj, popen::kPileTouchMs, wrote, sizeof(wrote));
+        const unsigned others = w.wrote & ~propguard::kPlayersOwn;   // the player's body, a ride on a zombie: told, but no player's wake
+        w.wrote &= propguard::kPlayersOwn;
+        w.held = PhysWorldHoldingObject(r.obj) || held[0] == r.obj || held[1] == r.obj;
+        w.kicked = PropKickedJust(r.obj);
+        w.pushed = HeavyPropPressed(r.obj);
+        w.worn = HeadWorn(r.obj);
+        w.stuck = ImpaleHolds(r.obj) || StabStickHolds(r.obj);
+        char by[420] = "";
+        size_t L = 0;
+        const auto say = [&](const char* fmt, auto... a) {
+            if (L + 8 >= sizeof(by)) { return; }
+            const int k = std::snprintf(by + L, sizeof(by) - L, fmt, a...);
+            if (k > 0) { L = std::min(sizeof(by) - 1, L + static_cast<size_t>(k)); }
+        };
+        if (w.wrote || others) { say("%s%s%s", L ? ", " : "", wrote, others && !w.wrote ? " (not the player's hands)" : ""); }
+        if (w.held) { say("%sa hand holds it", L ? ", " : ""); }
+        if (w.kicked) { say("%sa kick", L ? ", " : ""); }
+        if (w.pushed) { say("%sthe player pushes it", L ? ", " : ""); }
+        if (w.worn) { say("%sit is worn", L ? ", " : ""); }
+        if (w.stuck) { say("%ssomething is stuck in it", L ? ", " : ""); }
+        Touched t[8];
+        const int nt = PropTouches(r.obj, 0, t, 8);
+        for (int i = 0; i < nt; ++i) {
+            if (!t[i].obj) { say("%sthe level (%d contacts)", L ? ", " : "", t[i].contacts); continue; }
+            float tc[3], tv[3];
+            const float sp = BodyGrabBodyVel(t[i].obj, 0, tc, tv) ? std::sqrt(tv[0] * tv[0] + tv[1] * tv[1] + tv[2] * tv[2]) : 0.0f;
+            if (t[i].obj == held[0] || t[i].obj == held[1] || PhysWorldHoldingObject(t[i].obj)) { w.playersThing = true; say("%s'%s' in the player's hand", L ? ", " : "", t[i].mesh); continue; }
+            const bool nb = PileIsNb(r, t[i].obj);
+            const bool players = !nb && sp > 0.3f && (PropGuardTouchedWithin(t[i].obj, 2000) & propguard::kPlayersOwn) != 0;   // thrown, kicked or shoved by the player, and not of this pile
+            if (players) { w.playersThing = true; }
+            say("%s'%s'%s at %.1f m/s%s", L ? ", " : "", t[i].mesh, nb ? " (a neighbour in its pile)" : "", sp, players ? " (the player sent it)" : "");
+        }
+        void* ais[4];
+        const int na = vel ? BodyGrabAisNear(c, 1.2f, ais, 4) : 0;
+        if (na > 0) { say("%s%d zombie%s within 1.2 m", L ? ", " : "", na, na == 1 ? "" : "s"); }
+        if (vel && PropGuardBlastNear(c, 1500)) { say("%sa blast", L ? ", " : ""); }
+        float P[12];
+        const float pd = LidObjWorld(reinterpret_cast<void*>(player), P) && vel ? std::sqrt((P[3] - c[0]) * (P[3] - c[0]) + (P[11] - c[2]) * (P[11] - c[2])) : -1.0f;
+        if (!L) { say("nothing seen (no touch, no zombie, no blast)"); }
+        const bool keep = popen::PileKeeps(PileGuard, w);
+        if (PileLine()) {
+            LOG("[PILE] WOKE '%s' %p by: %s | the player %.1f m away, %.0f mm in '%s' -> %s", r.mesh, r.obj, by, pd, r.deepest * 1000.0f, r.deepMesh,
+                keep ? "KEPT" : popen::ByPlayer(w) ? "the player's: let go" : "pile_guard is off: let go");
+        }
+        r.wokeMs = now;
+        if (!keep) {
+            r.running = true;
+            r.outSaid = false;
+            BuriedWatch(r.obj, r.id, r.mesh, r.placed, now);
+            continue;
+        }
+        const bool ok = PropGuardPutBack(r.obj, r.id, r.placed);
+        ++r.kept;
+        ++g_pileKept;
+        if (popen::KeptTold(r.kept) && PileLine()) {
+            if (ok) {
+                LOG("[PILE] KEPT '%s' %p: woke with nothing of the player's on it, %.0f mm in '%s' - put back where it was placed (#%d for it, %u in all)", r.mesh, r.obj, r.deepest * 1000.0f,
+                    r.deepMesh, r.kept, g_pileKept);
+            } else {
+                LOG("[PILE] *** '%s' %p woke with nothing of the player's on it and could not be put back: its physics would not stop - let go ***", r.mesh, r.obj);
+            }
+        }
+        if (!ok) { r.running = true; BuriedWatch(r.obj, r.id, r.mesh, r.placed, now); }
+    }
+    (void)at;
+}
+}  // namespace
+
 void PropOpenTick(uintptr_t player)
 {
     static ULONGLONG s_at = 0;
     const ULONGLONG now = GetTickCount64();
-    if (player) { Cost(now); }
+    if (player) { Cost(now); CalmTick(now); }
+    float W0[12];
+    if (player && LidObjWorld(reinterpret_cast<void*>(player), W0)) {   // test 6 H2: the pile before the shapes - a member put back is no wake for them
+        const float at0[3] = { W0[3], W0[7] + 0.8f, W0[11] };
+        static ULONGLONG s_scan = 0;
+        static bool s_said = false;
+        if (!s_said) { s_said = true; LOG("[PILE] READY - pile_guard %s: frozen props %.0f mm or deeper in each other are a pile, woken by the player only; woken props are watched %u s for being buried", PileGuard ? "ON" : "OFF (logged only)", popen::kPileM * 1000.0f, popen::kBuriedWatchMs / 1000); }
+        if (now - s_scan >= 200) { s_scan = now; PileScan(at0, now); }
+        PileWatch(player, at0, now);
+        BuriedTick(player, now);
+    }
+    if (player && (PropOpenReal || PropShapeFit) && g_faults < 2 && Ready() && LidObjWorld(reinterpret_cast<void*>(player), W0)) {
+        const float at0[3] = { W0[3], W0[7] + 0.8f, W0[11] };
+        WakeWatch(at0, now);
+    }
     if (!player || now - s_at < 200) { return; }
     s_at = now;
     for (Met& m : g_met) { if (m.obj && !BodyGrabObjectAlive(m.obj, m.id)) { m = Met{}; } }

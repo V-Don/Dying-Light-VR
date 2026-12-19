@@ -114,6 +114,9 @@ int main()
     }
     CHECK(!(kTouches & kRoll) && !(kTouches & kMass) && (kTouches & kGrip));
     CHECK(WroteName(0)[0] == 'H' && WroteName(99)[0] == '?');
+    // test 6 H2: the player's body and a zombie's ride are touches (the lift guard), but no wake of a pile by the player
+    CHECK((kTouches & kBody) && (kTouches & kRide) && !(kPlayersOwn & kBody) && !(kPlayersOwn & kRide) && (kPlayersOwn & kGrip) && (kPlayersOwn & kKick) && (kPlayersOwn & kShove) && !(kPlayersOwn & kMass));
+    CHECK(WroteName(10)[0] == 't' && WroteName(11)[0] == 'a' && WroteName(12)[0] == '?' && kWroteN == 12);
     std::printf("propguard_logic_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;
 }

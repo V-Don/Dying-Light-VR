@@ -63,6 +63,22 @@ inline float PullN(float depthM, bool holdsHard)
     return !holdsHard ? b : b * kHeadMul < kHeadMaxN ? b * kHeadMul : kHeadMaxN;
 }
 inline unsigned GraceMs(bool holdsHard) { return holdsHard ? kHeadGraceMs : kGraceMs; }
+// Physics fork test 11 (Jay: "the axe getting stuck in zombies"): a SWUNG head in a BODY. Test 10: 26 - 44 cm in, 317 N to free it, nothing
+// for the first 0.5 s, once torn from the hand. It still bites and holds for a moment, but no deeper than kHeadSeatM on its own, and a
+// short tug (11 cm of pull) frees it. Wood and thrown weapons keep PullN / GraceMs.
+constexpr float kBodyHeadMul = 1.4f, kBodyHeadMaxN = 130.0f, kHeadSeatM = 0.14f;
+inline float BodyPullN(float depthM, bool holdsHard)
+{
+    const float b = PullN(depthM, false);
+    return !holdsHard ? b : b * kBodyHeadMul < kBodyHeadMaxN ? b * kBodyHeadMul : kBodyHeadMaxN;
+}
+// What it still sinks after the touch: hitM = how far in it was drawn already.
+inline float HeadMore(float hitM, float moreM, bool holdsHard)
+{
+    if (!holdsHard) { return moreM; }
+    const float left = kHeadSeatM - hitM;
+    return left <= 0.0f ? 0.0f : moreM < left ? moreM : left;
+}
 struct Lost { unsigned long long since = 0; };
 inline bool HandLost(Lost& l, unsigned long long now, unsigned long long ageMs, float gapM)
 {
@@ -147,4 +163,48 @@ constexpr float kNearM = 4.0f, kGoneM = 10.0f, kCarriedM = 3.0f;
 // lies still leaves the weapon in it.
 inline bool CarriedOff(float player, float seen) { return player > kGoneM && seen > kCarriedM; }
 
+// X1a (Jay: "impale and get stuck into enemies when using the sharp side"): the weapon's own TIP ROWS (tip_table.inc - the axe's head
+// edge, the pickaxe's point) decide at a let-go too, not the whole weapon's "sharp or blunt". A row under the skin (within the
+// hitbox's 2 cm of slack, as the old pick) sticks it by that row; rows that are all out: the blunt rest never sticks.
+constexpr float kRowInM = 0.02f;
+inline bool RowIn(float skinM) { return skinM <= kRowInM; }
+// A lodge that ends because the hand is gone from it (CAME ALONG) STAYS IN when the weapon has tip rows and is still this far in.
+constexpr float kStaysInM = 0.005f;
+// X1b (Jay: "they occasionally tear from the grip if the enemy recoils"): ONE hand on a lodged weapon is torn off when the BODY pulls
+// away (its bone moving from the hand at kRecoilMps or more - the player's own yank leaves the bone still) and the hand's spring
+// carries kGripN or more (1200 N/m: 0.25 m of stretch) for kTearMs. Two hands are not torn off: they are dragged.
+constexpr float kGripN = 300.0f, kHandSpringNPerM = 1200.0f, kRecoilMps = 0.8f;
+constexpr unsigned kTearMs = 60;
+struct Recoil { unsigned long long since = 0; };
+inline bool TornOff(Recoil& r, unsigned long long now, bool two, float gapM, float pinAwayMps)
+{
+    if (two || pinAwayMps < kRecoilMps || gapM * kHandSpringNPerM < kGripN) { r.since = 0; return false; }
+    if (!r.since) { r.since = now ? now : 1; return false; }
+    return now - r.since >= kTearMs;
+}
+// X1b ("It could drag me with them if both my hands are still gripping"): both hands on it and the body pulling away (kDragFromMps or
+// more): the player is pulled toward it, flat, at the body's speed away plus 6 m/s per metre of gap past 0.15 m, at most 1.5 m/s
+// (MAIN's cap), eased in and out over 0.2 s.
+constexpr float kDragMaxMps = 1.5f, kDragEaseS = 0.2f, kDragSlackM = 0.15f, kDragPerM = 6.0f, kDragFromMps = 0.3f;
+inline bool DragWanted(bool two, bool alive, float pinAwayMps) { return two && alive && pinAwayMps >= kDragFromMps; }
+inline float DragEase(float k, bool on, float dt)
+{
+    k += (on ? dt : -dt) / kDragEaseS;
+    return k < 0.0f ? 0.0f : (k > 1.0f ? 1.0f : k);
+}
+// toPin: from the hand to the pin (world, any length); out: the player's x/z velocity (y is up), before the ease
+inline float DragSpeed(float pinAwayMps, float gapM)
+{
+    const float v = (pinAwayMps > 0.0f ? pinAwayMps : 0.0f) + (gapM > kDragSlackM ? (gapM - kDragSlackM) * kDragPerM : 0.0f);
+    return v < kDragMaxMps ? v : kDragMaxMps;
+}
+inline bool DragWay(const float toPin[3], float speed, float out[2])
+{
+    const float l = std::sqrt(toPin[0] * toPin[0] + toPin[2] * toPin[2]);
+    if (!(l > 1e-3f)) { out[0] = out[1] = 0.0f; return false; }
+    out[0] = toPin[0] / l * speed;
+    out[1] = toPin[2] / l * speed;
+    return true;
+}
+inline bool StaysIn(bool on, bool hasRows, bool world, bool prop, float inM) { return on && hasRows && !world && !prop && inM > kStaysInM; }
 }  // namespace lodge

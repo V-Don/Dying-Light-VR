@@ -1,6 +1,8 @@
 // cart.cpp - R5 (cart.h). The cart's collision has no wheels: it stands on two slabs. cart_logic.h's six rows carry it on its four wheels instead, a
 // finger's width clear of the ground; the ground under each wheel is found with the engine's ray. What lies in the basket is found the way any
 // container's load is (propopen.cpp) and is taken along by a soft force that the cart feels back.
+// Public test 2: no [CART] line in 36 minutes. The look round asked the prop index for 15 m; the index refuses any query over 4096 of its 2 m cells
+// (15 m and the largest prop's half-size is 17 cells a side), and answered nothing. 10 m now. Every refusal is logged once per cart.
 #include "cart.h"
 
 #include <windows.h>
@@ -49,6 +51,19 @@ struct Cart {
 Cart g_c[2];
 unsigned g_lines = 0;
 bool Say() { return g_lines < 300 && ++g_lines; }
+// What was said about a cart already: each refusal once.
+enum Told : unsigned { kSeen = 1, kFrozen = 2, kAnchored = 4, kNoRoom = 8, kNoDrives = 16, kNoJoint = 32, kNoFit = 64, kTilted = 128 };
+struct Said { const void* obj = nullptr; unsigned bits = 0; } g_said[16];
+int g_saidNext = 0;
+bool Once(const void* obj, unsigned bit)
+{
+    Said* s = nullptr;
+    for (Said& x : g_said) { if (x.obj == obj) { s = &x; break; } }
+    if (!s) { s = &g_said[g_saidNext]; g_saidNext = (g_saidNext + 1) % 16; *s = Said{ obj, 0 }; }
+    if (s->bits & bit) { return false; }
+    s->bits |= bit;
+    return Say();
+}
 
 Cart* Find(const void* obj)
 {
@@ -141,6 +156,20 @@ float CartLiftN(const void* obj, float risenM, float handN)
     return c && c->joint && c->onGround >= 2 ? cart::LiftN(risenM, handN) : 0.0f;
 }
 
+bool CartBarAt(void* obj, const float palm[3], float maxM, float out[3])
+{
+    PropHit p;
+    float W[12], I[12];
+    if (!PropCart || !obj || !palm || !PropIndexGet(obj, &p) || std::strncmp(p.mesh, kCartMesh, std::strlen(kCartMesh)) != 0 || !HeavyPropObjXf(obj, W, I)) { return false; }
+    const auto world = [&W](const float* q) { return V3{ W[0] * q[0] + W[1] * q[1] + W[2] * q[2] + W[3], W[4] * q[0] + W[5] * q[1] + W[6] * q[2] + W[7], W[8] * q[0] + W[9] * q[1] + W[10] * q[2] + W[11] }; };
+    const V3 a = world(kCartBar[0]), b = world(kCartBar[1]), ab = Sub(b, a), h = ToV(palm);
+    const float t = std::fmax(0.0f, std::fmin(1.0f, Dot(Sub(h, a), ab) / std::fmax(1e-6f, Dot(ab, ab))));
+    const V3 q = Add(a, Mul(ab, t));
+    if (!(Len(Sub(q, h)) <= maxM)) { return false; }
+    FromV(q, out);
+    return true;
+}
+
 void CartTick(uintptr_t player)
 {
     static ULONGLONG s_look = 0, s_was = 0;
@@ -153,18 +182,25 @@ void CartTick(uintptr_t player)
         s_look = now;
         const float at[3] = { P[3], P[7] + 0.5f, P[11] };
         static PropHit s_h[48];
-        const int n = PropIndexNear(at, 15.0f, propidx::kRunning, s_h, 48);
+        const int n = PropIndexNear(at, 10.0f, propidx::kAnyPhys, s_h, 48);
         for (int i = 0; i < n; ++i) {
-            if (std::strncmp(s_h[i].mesh, kCartMesh, std::strlen(kCartMesh)) != 0 || s_h[i].anchored) { continue; }
-            if (Cart* c = Find(s_h[i].obj)) { c->seenAt = now; continue; }
+            const PropHit& h = s_h[i];
+            if (std::strncmp(h.mesh, kCartMesh, std::strlen(kCartMesh)) != 0) { continue; }
+            if (Once(h.obj, kSeen)) { LOG("[CART] %p '%s' found %.1f m away (%s%s)", h.obj, h.mesh, h.dist, h.kind & propidx::kRunning ? "running" : "frozen", h.anchored ? ", anchored" : ""); }
+            if (h.anchored) { if (Once(h.obj, kAnchored)) { LOG("[CART] %p does not roll: it is ANCHORED (a spike stands in it, propguard.cpp)", h.obj); } continue; }
+            if (!(h.kind & propidx::kRunning)) { if (Once(h.obj, kFrozen)) { LOG("[CART] %p waits: it is frozen, it rolls once it runs (a hand, a blow)", h.obj); } continue; }
+            if (Cart* c = Find(h.obj)) { c->seenAt = now; continue; }
+            bool room = false;
             for (Cart& c : g_c) {   // nearest first: the nearest two roll
                 if (c.obj) { continue; }
                 c = Cart{};
-                c.obj = s_h[i].obj;
-                c.id = s_h[i].id;
+                c.obj = h.obj;
+                c.id = h.id;
                 c.seenAt = now;
+                room = true;
                 break;
             }
+            if (!room && Once(h.obj, kNoRoom)) { LOG("[CART] %p does not roll: two nearer carts roll already", h.obj); }
         }
     }
     for (Cart& c : g_c) {
@@ -173,10 +209,12 @@ void CartTick(uintptr_t player)
         if (now - c.seenAt > 1500) { Drop(c, "its physics stopped, or it is far away"); continue; }
         if (c.joint && !JointAlive(c.joint)) { c.joint = 0; }
         if (!c.joint) {
-            if (now < c.retryAt || !JointDrivesOk()) { continue; }
+            if (now < c.retryAt) { continue; }
+            if (!JointDrivesOk()) { if (Once(c.obj, kNoDrives)) { LOG("[CART] %p does not roll: JointDrivesOk says no (the joint layer is off or the engine's layout is not ours)", c.obj); } continue; }
             c.retryAt = now + 1000;
             c.joint = JointCreateWheels(c.obj, 0);
-            if (!c.joint || !Fit(c)) { if (c.joint) { JointEnd(c.joint); c.joint = 0; } continue; }
+            if (!c.joint) { if (Once(c.obj, kNoJoint)) { LOG("[CART] %p does not roll: JointCreateWheels refused (see [JOINT])", c.obj); } continue; }
+            if (!Fit(c)) { JointEnd(c.joint); c.joint = 0; if (Once(c.obj, kNoFit)) { LOG("[CART] %p does not roll: its wheels could not be placed (no frame or no body)", c.obj); } continue; }
             if (!c.said && Say()) { c.said = true; LOG("[CART] %p stands on its wheels now", c.obj); }
         }
         hold::Body b;
@@ -193,8 +231,10 @@ void CartTick(uintptr_t player)
             c.w.still = speed < 0.05f;
             JointWheelsSet(c.joint, c.w);
             c.onGround = cart::Standing(c.w);
+            if (!c.onGround && Once(c.obj, kTilted)) { LOG("[CART] %p: no wheel finds the ground under it (tipped over, or lifted): it is a plain prop until one does", c.obj); }
         }
         if (moving) { Load(c, dt, now); }
+        if (speed > 0.5f && ImpactIsPlayers(c.obj)) { ImpactNoteTouch(c.obj); }   // pushed or let go rolling: what it runs into, the player ran into
         if (c.rolled == 0.0f) { c.was = b.pos; }
         c.rolled += Len(Sub(b.pos, c.was)) + 1e-6f;
         c.was = b.pos;

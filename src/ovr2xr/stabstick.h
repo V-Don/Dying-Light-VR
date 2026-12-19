@@ -14,6 +14,9 @@ namespace dlvr {
 extern bool  StabStick;         // stab_stick          - master. DEFAULT ON.
 extern float StabDepthM;        // stab_depth_m        - the blade's tip within this of a bone line counts as IN (metres)
 extern bool  StabStickBlunt;    // stab_stick_blunt    - blunt weapons stick too
+extern bool  StabTearOff;       // stab_tear_off       - X1b: one hand on a lodge is torn off when the body pulls away (the weapon stays in)
+extern bool  StabDrag;          // stab_drag           - X1b: both hands on a lodge in a body that pulls away drag the player (1.5 m/s at most)
+extern bool  StabTipRows;       // stab_tip_rows       - X1a: the weapon's tip rows decide at a let-go; a lodge whose hand is gone stays in
 extern float StabPullReachM;    // stab_pull_reach_m   - a hand this close to a stuck weapon pulls it free on a squeeze
 
 struct StabPick {

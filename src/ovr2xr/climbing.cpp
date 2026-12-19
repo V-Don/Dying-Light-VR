@@ -160,6 +160,7 @@ struct PullStart { float bodyY=0,trackingY=0; bool valid=false; } g_pullStart[2]
 // g_cuInput = the mantle input when it started (log only); g_cuNoRoomOrder = the hold already told "no room".
 climbup::State g_cu;
 mantle::Input g_cuInput{};
+climbup::Native g_cuNative{};          // test 11: a tight place handed to the game's own climb
 uint64_t g_cuNoRoomOrder = 0;
 uint64_t g_cuTriedOrder[2] = {};     // the hold (per hand) whose pull already decided a climb-up
 // trace 20261204_1710 (Jay: "Pull ups should only be possible with both hands"): each hand's pullDownM at the first tick BOTH hands held
@@ -1754,7 +1755,8 @@ void EndMantle(const char* reason,bool recover,const Frame& frame)
             held.poseTimeNs=frame.hand[i].poseTimeNs; held.sampledAtS=frame.hand[i].sampledAtS;
         }
     }
-    if (!recover) g_logic.activeHand=-1;
+    if (!recover) { g_logic.activeHand=-1; g_cuNative={}; }
+    else if (g_cuNative.on) climbup::NativeDeclined(g_cuNative,GetTickCount64());
 }
 void StartMantle(const Native& n,const Frame& frame,const Out& out,const mantle::Input& input,LONG cancellation,ULONGLONG now)
 {
@@ -2899,6 +2901,7 @@ void ClimbGameTick(void* vis)
         } else if (out.releasedMask&(1u<<i)) { g_heldGeometry[i]={}; g_pullStart[i]={}; g_drawOff[i]={}; g_ladderHand[i]={}; g_ladderTop[i]={}; }
     }
     mantle::Input mantleInput{};
+    mantle::Input nativeInput{};   // test 11: the hand whose held edge is the game's own ledge now
     // trace 20261129_2140: a pole hold has no climb-up and no mantle gesture (its top is climbed off from a real ledge grabbed there).
     for (int i=0;i<2;++i) if ((out.heldMask&(1u<<i)) && g_pullStart[i].valid && bodyPositionValid && !g_logic.hold[i].pole) {
         const auto& h=frame.hand[i];
@@ -2937,7 +2940,14 @@ void ClimbGameTick(void* vis)
                 const bool narrow=bodyPositionValid && LeapTopMiddle(lip3,mid3);
                 const Vec3 roomLip=narrow ? Sub(Vec3{mid3[0],out.anchor[i].y,mid3[2]},Mul(into,climbup::kLandingInM)) : out.anchor[i];
                 const climbup::Room room=climbup::RoomOnTop(roomLip,into,cast);
-                if (room==climbup::Room::None) {
+                const climbup::Fit fit=narrow ? climbup::Fit{} : climbup::BodyFit(out.anchor[i],into,cast);
+                if (!narrow && (fit.tight || room!=climbup::Room::Stand)) {
+                    const bool crouchRoom=room!=climbup::Room::None && fit.clearM>=climbup::kCrouchRoomM;
+                    climbup::NativeStart(g_cuNative,hold.order,out.anchor[i],into,crouchRoom,now);
+                    if (g_cuLines++<200)
+                        LOG("[CLIMBUP] TIGHT - %.2f m clear for the body over the ledge (a roof / window) -> the game's own climb is asked | target %d",
+                            fit.clearM,candidateInput.targetMatches?1:0);
+                } else if (room==climbup::Room::None) {
                     g_cuNoRoomOrder=hold.order;
                     ++g_cuNoRoom;
                     if (g_cuLines++<200)
@@ -2951,11 +2961,13 @@ void ClimbGameTick(void* vis)
                         climbup::SetMid(g_cu,{mid3[0],mid3[1],mid3[2]},bodyPosition);
                         LOG("[LEAP] CLIMB-UP onto a leap point - the body %.2f m from its middle, the feet %.2f m under the top",g_cu.midFrom,out.anchor[i].y-feet.y);
                     }
+                    climbup::SetBack(g_cu,feet);
                     g_cu.speedMps=climbup::LiftSpeed(g_cu,feet,bodyPosition);
                     g_cuInput=candidateInput;
                 }
             }
         }
+        if (candidateInput.targetMatches && candidateInput.tracked && candidateInput.contactValid) nativeInput=candidateInput;
         const bool finishes=candidateInput.targetMatches && mantle::InFinishPose(candidateInput);
         const bool previousFinishes=mantleInput.targetMatches && mantle::InFinishPose(mantleInput);
         if (mantleInput.hand>=0 && ((!finishes && previousFinishes) ||
@@ -3015,10 +3027,19 @@ void ClimbGameTick(void* vis)
     }
     if (g_cu.active) {
         const bool crouchRun=g_cu.crouch;
-        if (crouchRun) PhysCrouchForceUntil(now+300);
+        if (crouchRun && !g_cu.back) PhysCrouchForceUntil(now+300);
         if (!out.heldMask) {
             ++g_cuReleased;
             g_cu={};
+        } else if (g_cu.back) {   // test 11: back where the lift began -> the game is asked
+            const Vec3 feet={bodyPosition.x,bodyPosition.y-climbup::kFeetBelowCentreM,bodyPosition.z};
+            if (!bodyPositionValid || climbup::BackDone(g_cu,feet,now)) {
+                uint64_t order=0;
+                for (int k=0;k<2;++k) if (g_logic.hold[k].active) order=g_logic.hold[k].order;
+                const Vec3 lip=g_cu.lip, into=g_cu.into;
+                g_cu={};
+                climbup::NativeStart(g_cuNative,order,lip,into,false,now);
+            }
         } else if (bodyPositionValid) {
             const Vec3 feet={bodyPosition.x,bodyPosition.y-climbup::kFeetBelowCentreM,bodyPosition.z};
             const bool commanded=Length(out.desiredVelocity)>0.0f;
@@ -3051,6 +3072,12 @@ void ClimbGameTick(void* vis)
                     StartMantle(native,frame,out,mantleInput,cancellation,now);
                     return;
                 }
+                if (g_cu.canBack) {
+                    if (g_cuLines++<200)
+                        LOG("[CLIMBUP] STALL - %s at feet %.2f m from the lip, body centre %.2f m past it (over the lip %d) - BACK DOWN, then the game's own climb",
+                            timedOut?"still lifting after 2000 ms":"no progress for 400 ms",feet.y-g_cu.lip.y,climbup::PastLip(g_cu,bodyPosition),g_cu.overLip?1:0);
+                    climbup::StartBack(g_cu,now);
+                } else {
                 if (g_cuLines++<200)
                     LOG("[CLIMBUP] STALL - %s at feet %.2f m from the lip, body centre %.2f m past it (over the lip %d) - KEPT HOLDING (not "
                         "in the old climb-up pose: rise %.3f pull %.3f hand-below-head %.3f head-above-edge %.3f target %d) - the pull is 1:1 "
@@ -3059,12 +3086,40 @@ void ClimbGameTick(void* vis)
                         g_cu.overLip?1:0,mantleInput.bodyRiseM,mantleInput.pullDownM,mantleInput.handBelowHeadM,mantleInput.headAboveEdgeM,
                         mantleInput.targetMatches?1:0);
                 g_cu={};
+                }
             }
         }
     } else if (g_cuCrouchTailUntil && bodyPositionValid) {   // the crouch held after a crouched climb-up, until standing room
         const Vec3 feet={bodyPosition.x,bodyPosition.y-climbup::kFeetBelowCentreM,bodyPosition.z};
         if (now<g_cuCrouchTailUntil && !StandRoomOver(local,feet)) PhysCrouchForceUntil(now+300);
         else g_cuCrouchTailUntil=0;
+    }
+    // test 11: the tight place. The hold must be the one that asked (either hand: both are told at the trigger).
+    if (g_cuNative.on && !g_cu.active) {
+        const bool holds=(g_logic.hold[0].active && g_logic.hold[0].order==g_cuNative.order) ||
+            (g_logic.hold[1].active && g_logic.hold[1].order==g_cuNative.order);
+        if (!holds || !out.heldMask) g_cuNative={};
+        else if (mantleInput.allowed) {
+            const climbup::Ask ask=climbup::NativeTick(g_cuNative,nativeInput.hand>=0,now);
+            if (ask==climbup::Ask::Request) {
+                if (g_cuLines++<200) LOG("[CLIMBUP] NATIVE climb asked, try %d of %d, hand %d",g_cuNative.tries,climbup::kNativeTries,nativeInput.hand);
+                StartMantle(native,frame,out,nativeInput,cancellation,now);
+                return;
+            }
+            if (ask==climbup::Ask::GiveUp) {
+                const climbup::Native n=g_cuNative;
+                g_cuNative={};
+                const bool lift=n.crouchRoom && bodyPositionValid;
+                if (g_cuLines++<200)
+                    LOG("[CLIMBUP] NATIVE climb not given (%d tries) -> %s",n.tries,lift?"our crouched lift":"keep hanging; let go and grab again to retry");
+                if (lift) {
+                    ++g_cuStarts;
+                    const Vec3 feet={bodyPosition.x,bodyPosition.y-climbup::kFeetBelowCentreM,bodyPosition.z};
+                    climbup::Start(g_cu,n.lip,n.into,true,now);   // no SetBack: one way only
+                    g_cu.speedMps=climbup::LiftSpeed(g_cu,feet,bodyPosition);
+                }
+            }
+        }
     }
     // trace 20261129_1945 (2c E3): the gate is not stepped while a climb-up runs - firing would disarm it (Requested) and the old gesture
     // could not request after a kept-holding stall. Skipped ticks only reset its dwell (a gap, mantle_logic.h Step), never its arming.

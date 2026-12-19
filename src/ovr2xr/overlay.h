@@ -59,6 +59,10 @@ void OverlaySetDeclaredViews(bool valid, const XrPosef& left, const XrPosef& rig
 // grapple_reticle_3d: the grapple's icon on its own quad (world-locked at the grapple target). False = nothing to submit.
 // Call after OverlayRender, same frame. Not drawn while the settings panel is open.
 bool OverlayRenderGrapple(XrSpace appSpace, XrCompositionLayerQuad* out);
+// gravity_glove_arc (Jay 2026-12-18): an arc of light from each open palm to the weapon the gravity gloves point at. Up to 2 quads, at most room.
+int OverlayRenderGloveArcs(XrSpace appSpace, int room, XrCompositionLayerQuad* out);
+// The capture pop-up (Jay 2026-12-18): "Screenshot taken" / "REC 7" / "Saving video..." head-locked above the view while it applies.
+bool OverlayRenderCaptureHud(XrSpace viewSpace, XrCompositionLayerQuad* out);
 
 // Calibration screen (build A): renders `draw` into a THIRD quad swapchain (created on first use, kPanelW x kPanelH) and
 // fills `out` as a head-locked quad in `viewSpace` at `pose`, `sizeM` wide. ImGui is the 2D rasteriser only - no window.
