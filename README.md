@@ -1,3 +1,9 @@
+*Install**
+1. Back up your saves.
+2. Unpack the whole zip into its own folder (not the game folder, not Program Files).
+3. Run DyingLightVR_Launcher.exe and press Install or Update. Windows may warn you, because it is not signed.
+4. Put on your headset and press Launch in VR.
+
 The Physics Fork - Test me please! Nearly there.
 My goal here was to provide realism with props, weapons, and bodies. But, I still wanted to keep the fast paced arcade style action. It's still a dangerous world. And because of all the additional interactions, there are so many more opportunities to have fun, or die.
 
