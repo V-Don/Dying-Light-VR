@@ -317,6 +317,7 @@ int main()
         // who woke it: nothing of the player's = kept (switch on); any of the player's = not kept; switch off = never kept
         WokeBy none;
         CHECK(PileKeeps(true, none) && !PileKeeps(false, none));
+        CHECK(LooseMesh("carton_box_g.msh") && LooseMesh("box_plastic_closed.msh") && !LooseMesh("metal_door_a_closed.msh") && !LooseMesh("wardrobe_b.msh") && !LooseMesh("") && !LooseMesh(nullptr));   // SH1
         WokeBy w1; w1.wrote = 2u; WokeBy w2; w2.held = true; WokeBy w3; w3.kicked = true; WokeBy w4; w4.playersThing = true; WokeBy w5; w5.stuck = true;
         CHECK(!PileKeeps(true, w1) && !PileKeeps(true, w2) && !PileKeeps(true, w3) && !PileKeeps(true, w4) && !PileKeeps(true, w5));
         // the push-out of one the player woke: 1.5 m/s sideways and up, a fall left alone
@@ -329,6 +330,37 @@ int main()
         CHECK(!Buried(chair, true, 0.0f) && !Buried(chair, true, 0.1f) && Buried(chair, true, 0.2f) && !Buried(chair, false, 0.5f));
         CHECK(std::fabs(UnderFloor({ { 0.0f, 0.1f, 0.0f }, {}, { 0.25f, 0.45f, 0.25f } }, 0.0f) - 0.35f) < 1e-5f);   // test 6: half of a chair in the floor
         CHECK(KeptTold(1, true) && !KeptTold(1, false) && !KeptTold(3, false) && KeptTold(10, false) && !KeptTold(11, false) && KeptTold(20, false));
+    }
+    {   // BR4: a plant and an open tool box that lie on the floor on each side: what is solid touches it, the whole box is far under it. Half in the floor = buried still
+        struct { const char* mesh; float mn[3], mx[3]; } const t[] = { { "pot_ficus_a", { -0.575f, 0.0f, -0.575f }, { 0.575f, 2.30f, 0.575f } } };
+        for (const auto& m : t) {
+            Box b[kMaxBoxes];
+            const Container* c = nullptr;
+            const int n = Fit(m.mesh, m.mn[1], b, &c);
+            float mn[3], mx[3];
+            CHECK(n > 0 && SolidSpan(b, n, mn, mx));
+            int spared = 0;
+            for (int k = 0; k < 24; ++k) {
+                const Q q = hold::NormQ(hold::MulQ(hold::Exp({ 0.0f, 0.0f, 1.4f }), hold::Exp({ 0.0f, 0.2618f * static_cast<float>(k), 0.0f })));   // tipped 80 degrees, any way round
+                float R[9];
+                hold::ToR(q, R);
+                float W[12] = { R[0], R[1], R[2], 5.0f, R[3], R[4], R[5], 0.0f, R[6], R[7], R[8], 5.0f };
+                W[7] = -LowestAt(W, b, n);                                                    // what is solid lies on the floor at 0
+                const V3 half = { 0.5f * (m.mx[0] - m.mn[0]), 0.5f * (m.mx[1] - m.mn[1]), 0.5f * (m.mx[2] - m.mn[2]) };
+                const Box whole = { MiddleAt(W, m.mn, m.mx), q, half };
+                CHECK(!Buried(LowestAt(W, b, n), true, 0.0f) && MiddleAt(W, mn, mx).y > 0.0f);
+                spared += Buried(whole, true, 0.0f);
+                W[7] -= 0.20f;
+                CHECK(Buried(LowestAt(W, b, n), true, 0.0f));
+            }
+            std::printf("%s on its side: put back for nothing in %d of 24 ways before, 0 now (solid %.2f x %.2f x %.2f m)\n", m.mesh, spared, mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
+            CHECK(spared > 0);
+        }
+        float mn[3], mx[3];
+        CHECK(!SolidSpan(nullptr, 0, mn, mx));
+        const Box one = { { 0.1f, 0.2f, 0.3f }, { 0.0f, 0.0f, 0.70711f, 0.70711f }, { 0.25f, 0.45f, 0.15f } };
+        const float same[12] = { 1, 0, 0, 0, 0, 1, 0, 1.0f, 0, 0, 1, 0 };
+        CHECK(std::fabs(LowestAt(same, &one, 1) - (1.0f + Lowest(one))) < 1e-4f && SolidSpan(&one, 1, mn, mx) && std::fabs(mx[0] - mn[0] - 0.90f) < 1e-3f);
     }
     {   // PG1: crate_full_b (1.22 x 1.24 x 1.26 m, its origin at its foot) that stands still has not moved: the middle against the middle, not against the origin
         const float mn[3] = { -0.61f, 0.0f, -0.63f }, mx[3] = { 0.61f, 1.24f, 0.63f };
@@ -357,6 +389,10 @@ int main()
         CHECK(std::fabs(std::sqrt(s.x * s.x + s.z * s.z) - kCalmMps) < 1e-4f && s.y == kCalmMps);
         CHECK(k.x == 8.0f && k.y == 3.0f && fall.y == -4.0f);   // a kick goes as it is; a fall stays a fall
     }
+    // round 22: its own boxes go in when it then stands less deep in the others. Test 20's table in the chair, a real box in a box, bad numbers
+    CHECK(TrueShapesHelp(0.0f, 0.162f) && TrueShapesHelp(0.05f, 0.129f) && !TrueShapesHelp(0.242f, 0.242f) && !TrueShapesHelp(0.155f, 0.162f) && !TrueShapesHelp(0.2f, 0.1f));
+    CHECK(!TrueShapesHelp(0.0f, 0.0f) && !TrueShapesHelp(NAN, 0.1f) && !TrueShapesHelp(0.0f, NAN));
+    for (const char* m : { "table_octagon.msh", "chair_rattan_a.msh", "kitchen_pot_a.msh", "kitchen_pot_b.msh", "trash_bin_a_flap.msh", "bucket_b.msh" }) { CHECK(HasFit(m)); }   // every one it gave up but a plain crate
     // PL2: the player's touch frees a pinned one whatever runs beside it; the switch off frees it too; calm long enough, it is stopped
     CHECK(PinStep(true, true, 0) == Pin::Free && PinStep(true, true, 99999) == Pin::Free && PinStep(false, false, 0) == Pin::Free);
     CHECK(PinStep(true, false, 0) == Pin::Hold && PinStep(true, false, kPinCalmMs - 1) == Pin::Hold && PinStep(true, false, kPinCalmMs) == Pin::Freeze && kPinCalmMs > kFightGapMs);

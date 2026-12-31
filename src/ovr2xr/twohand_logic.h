@@ -302,7 +302,8 @@ private:
 // lineLocal : the hand line in the right controller's frame at the grab - where the line would be if only the wrist moved.
 // lRel      : the left hand's rotation relative to the right hand at the grab - the drawn left hand stays on the gun.
 // lastAxis / lastAngle : the last full swing, held while the line points back past the right hand (no unique shortest arc).
-struct GunLatch { Q4 lRel; V3 lineLocal; V3 lastAxis; float lastAngle; };
+// byAim (GP1): grabbed off the handguard - the line it is measured against is the barrel, and the hands' own line pulls only once it lies near that.
+struct GunLatch { Q4 lRel; V3 lineLocal; V3 lastAxis; float lastAngle; bool byAim = false; };
 // The hand line's share fades in with the span between the hands: none at kMinSpan, all of it from kFullSpan (a short line
 // is noisy to aim by). Below kMinSpan the wrist aims alone - no hold, no snap when the hands part again.
 constexpr float kFullSpan = 0.16f;
@@ -325,6 +326,23 @@ inline bool LatchGun(const Pose& r, const Pose& l, GunLatch* out)
     out->lastAngle = 0.0f;
     return true;
 }
+// GP1: the hand closed beside the receiver and is drawn on the handguard: the barrel's own line stands in for the hands' (fwd = the lead hand's aim).
+inline bool LatchGunByAim(const Pose& r, const Pose& l, V3 fwd, GunLatch* out)
+{
+    const float n = Len(fwd);
+    if (!(n > 1e-4f)) { return false; }
+    out->lineLocal = QRotate(QConj(r.q), Scale(fwd, 1.0f / n));
+    out->lRel = QMul(QConj(r.q), l.q);
+    out->lastAxis = V3{ 0.0f, 1.0f, 0.0f };
+    out->lastAngle = 0.0f;
+    out->byAim = true;
+    return true;
+}
+inline float AimFade(float angRad)   // all of the pull to 25 deg, none from 50
+{
+    const float x = (0.8727f - angRad) / (0.8727f - 0.4363f);
+    return x <= 0.0f ? 0.0f : x >= 1.0f ? 1.0f : x * x * (3.0f - 2.0f * x);
+}
 // heldDir = the hands are under kMinSpan apart (the wrist aims alone this frame); heldUp = the line points back past the right
 // hand (the last swing is held). failed is never set - kept so callers' counters stay one field each.
 // share = the share applied this frame (the setting x the span fade); swingDeg = how far the line turned the gun from the wrist.
@@ -336,7 +354,7 @@ inline GunOut GunTargets(const Pose& r, const Pose& l, GunLatch* g, float share)
     const V3 d = Sub(l.p, r.p);
     const float span = Len(d);
     const float s01 = share < 0.0f ? 0.0f : (share > 1.0f ? 1.0f : share);
-    const float k = s01 * SpanFade(span);
+    float k = s01 * SpanFade(span);
     float ang = 0.0f;
     V3 axis = g->lastAxis;
     if (span < kMinSpan) {
@@ -359,6 +377,7 @@ inline GunOut GunTargets(const Pose& r, const Pose& l, GunLatch* g, float share)
             g->lastAngle = 0.0f;
         }
     }
+    if (g->byAim) { k *= AimFade(ang); }
     const float h = 0.5f * ang * k;
     const float sh = std::sin(h);
     const Q4 swing{ axis.x * sh, axis.y * sh, axis.z * sh, std::cos(h) };

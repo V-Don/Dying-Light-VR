@@ -26,8 +26,8 @@ const float kCartBasketRim[4][3] = { { -0.307f, 0.963f, -0.492f }, { 0.295f, 0.9
 //   kCartLoaded = a small fixed thing (a can, a bag, papers) lies in it: loosened alone, the cart leaves that thing hanging in the air.
 //   kCartCarries = a fixed thing lies on top of it.
 //   kCartStuck = its box goes into something fixed and solid. kCartSpiked = a spike stands in it. `what` = that other mesh.
-//   shoping_cart_b   239 placed: 78 free, 51 nested, 19 loaded, 2 carries, 89 stuck
-//   cart_hotel_a      32 placed: 10 free, 12 loaded, 10 stuck
+//   shoping_cart_b   239 placed: 81 free, 51 nested, 17 loaded, 2 carries, 88 stuck
+//   cart_hotel_a      32 placed: 10 free, 14 loaded, 8 stuck
 //   cleaning_cart_a   24 placed: 22 free, 1 nested, 1 stuck
 //   kid_cart_a        54 placed: 51 free, 1 carries, 2 stuck
 //   kid_cart_b        30 placed: 24 free, 1 carries, 5 stuck
@@ -104,14 +104,14 @@ const CartSpot kCartSpots[] = {
     { "slums", "shoping_cart_b", { 241.266f, 136.938f, 88.656f }, { -0.292f, 0.000f, -0.956f }, 1.000f, kCartLoaded, "fuel_can" },
     { "slums", "shoping_cart_b", { 245.456f, 135.199f, 261.606f }, { 0.259f, 0.000f, -0.966f }, 1.000f, kCartStuck, "barrel_toxic_a" },
     { "slums", "shoping_cart_b", { 246.325f, 135.199f, 261.824f }, { 0.707f, 0.000f, -0.707f }, 1.000f, kCartStuck, "garbage_bag_a" },
-    { "slums", "shoping_cart_b", { 251.139f, 159.293f, 339.794f }, { 0.981f, -0.147f, 0.128f }, 1.000f, kCartStuck, "pot_palm_a" },
+    { "slums", "shoping_cart_b", { 251.139f, 159.293f, 339.794f }, { 0.981f, -0.147f, 0.128f }, 1.000f, kCartFree, "" },
     { "slums", "shoping_cart_b", { 306.639f, 134.366f, 446.266f }, { 0.129f, -0.122f, -0.984f }, 1.000f, kCartStuck, "carton_flat_a" },
     { "slums", "shoping_cart_b", { 310.285f, 134.400f, 447.229f }, { 0.964f, -0.059f, -0.258f }, 1.000f, kCartLoaded, "bottle_e" },
     { "slums", "shoping_cart_b", { 327.931f, 134.374f, 433.675f }, { -0.964f, -0.061f, 0.258f }, 1.000f, kCartFree, "" },
     { "slums", "shoping_cart_b", { 328.239f, 134.400f, 424.606f }, { 0.964f, -0.061f, 0.258f }, 1.000f, kCartFree, "" },
     { "slums", "shoping_cart_b", { 334.340f, 134.369f, 426.089f }, { 0.258f, -0.061f, 0.964f }, 1.000f, kCartStuck, "carton_flat_b" },
     { "slums", "shoping_cart_b", { 335.144f, 137.397f, 659.302f }, { 0.129f, -0.122f, -0.984f }, 1.000f, kCartStuck, "carton_flat_a" },
-    { "slums", "shoping_cart_b", { 337.360f, 134.383f, 430.661f }, { 0.258f, -0.019f, 0.966f }, 1.000f, kCartStuck, "opened_can" },
+    { "slums", "shoping_cart_b", { 337.360f, 134.383f, 430.661f }, { 0.258f, -0.019f, 0.966f }, 1.000f, kCartStuck, "warehouse_shelf_a" },
     { "slums", "shoping_cart_b", { 338.952f, 134.378f, 421.063f }, { 0.964f, -0.061f, 0.258f }, 1.000f, kCartLoaded, "bottle_e" },
     { "slums", "shoping_cart_b", { 345.045f, 134.070f, 411.346f }, { 0.000f, 0.000f, 1.000f }, 1.000f, kCartStuck, "barricade_pipe_a" },
     { "slums", "shoping_cart_b", { 345.084f, 134.380f, 414.607f }, { -0.499f, -0.059f, -0.865f }, 1.000f, kCartStuck, "shop_scrap_a" },
@@ -153,7 +153,7 @@ const CartSpot kCartSpots[] = {
     { "slums", "shoping_cart_b", { 562.210f, 127.985f, 569.699f }, { 0.258f, -0.066f, 0.964f }, 1.000f, kCartFree, "" },
     { "slums", "shoping_cart_b", { 569.324f, 127.941f, 563.213f }, { -0.707f, 0.000f, -0.707f }, 1.000f, kCartStuck, "carton_flat_b" },
     { "slums", "shoping_cart_b", { 572.782f, 128.059f, 567.934f }, { 0.980f, -0.199f, 0.000f }, 1.000f, kCartFree, "" },
-    { "slums", "shoping_cart_b", { 633.759f, 138.123f, 533.747f }, { -0.643f, 0.000f, 0.766f }, 1.000f, kCartLoaded, "cup_coffee_a" },
+    { "slums", "shoping_cart_b", { 633.759f, 138.123f, 533.747f }, { -0.643f, 0.000f, 0.766f }, 1.000f, kCartLoaded, "hand_bag_b" },
     { "slums", "shoping_cart_b", { 641.372f, 138.298f, 516.393f }, { -1.000f, 0.000f, 0.018f }, 1.000f, kCartStuck, "fuel_can" },
     { "slums", "shoping_cart_b", { 665.189f, 160.899f, 468.890f }, { -0.993f, 0.000f, -0.122f }, 1.000f, kCartFree, "" },
     { "slums", "shoping_cart_b", { 697.975f, 124.347f, -51.903f }, { -0.259f, 0.000f, 0.966f }, 1.000f, kCartLoaded, "bottle_e" },
@@ -243,14 +243,14 @@ const CartSpot kCartSpots[] = {
     { "slums_int_projmayhem", "shoping_cart_b", { 62.691f, 62.080f, 57.158f }, { 0.000f, 0.000f, 1.000f }, 1.000f, kCartFree, "" },
     { "slums_int_projmayhem", "shoping_cart_b", { 69.491f, 23.576f, 79.040f }, { 0.581f, 0.000f, 0.814f }, 1.000f, kCartStuck, "warehouse_shelf_a" },
     // shoping_cart_b in slums_int_warehouse
-    { "slums_int_warehouse", "shoping_cart_b", { 9.034f, 47.484f, 36.504f }, { -0.766f, 0.000f, -0.643f }, 1.000f, kCartLoaded, "computer_a" },
+    { "slums_int_warehouse", "shoping_cart_b", { 9.034f, 47.484f, 36.504f }, { -0.766f, 0.000f, -0.643f }, 1.000f, kCartFree, "" },
     { "slums_int_warehouse", "shoping_cart_b", { 68.761f, 39.735f, 91.478f }, { 0.259f, 0.000f, 0.966f }, 1.000f, kCartFree, "" },
     { "slums_int_warehouse", "shoping_cart_b", { 137.836f, 36.634f, -66.893f }, { -0.927f, 0.000f, -0.375f }, 1.000f, kCartFree, "" },
     { "slums_int_warehouse", "shoping_cart_b", { 140.954f, 36.992f, -49.053f }, { -0.929f, 0.000f, -0.370f }, 1.000f, kCartFree, "" },
     { "slums_int_warehouse", "shoping_cart_b", { 155.533f, 34.536f, -63.130f }, { 0.922f, 0.016f, -0.388f }, 1.000f, kCartFree, "" },
     { "slums_int_warehouse", "shoping_cart_b", { 174.177f, 32.390f, -32.909f }, { 0.500f, 0.000f, -0.866f }, 1.000f, kCartFree, "" },
     // shoping_cart_b in slums_interior
-    { "slums_interior", "shoping_cart_b", { 245.055f, 237.368f, 68.856f }, { 0.276f, 0.000f, 0.961f }, 1.000f, kCartLoaded, "book_a" },
+    { "slums_interior", "shoping_cart_b", { 245.055f, 237.368f, 68.856f }, { 0.276f, 0.000f, 0.961f }, 1.000f, kCartLoaded, "files_a" },
     { "slums_interior", "shoping_cart_b", { 245.202f, 237.368f, 67.486f }, { -0.317f, 0.000f, 0.948f }, 1.000f, kCartNested, "shoping_cart_b" },
     { "slums_interior", "shoping_cart_b", { 247.304f, 237.368f, 78.893f }, { 0.070f, 0.000f, -0.998f }, 1.000f, kCartFree, "" },
     { "slums_interior", "shoping_cart_b", { 257.128f, 244.377f, 88.774f }, { -0.643f, 0.000f, -0.766f }, 1.000f, kCartStuck, "slums_plank_c" },
@@ -276,7 +276,7 @@ const CartSpot kCartSpots[] = {
     { "slums_interior_a", "shoping_cart_b", { 369.395f, 284.107f, 215.700f }, { 0.707f, 0.000f, -0.707f }, 1.000f, kCartStuck, "refrigerator_a" },
     { "slums_interior_a", "shoping_cart_b", { 369.714f, 284.107f, 211.542f }, { -0.259f, 0.000f, -0.966f }, 1.000f, kCartStuck, "refrigerator_a" },
     { "slums_interior_a", "shoping_cart_b", { 395.387f, 284.451f, 208.160f }, { -0.908f, -0.122f, -0.401f }, 1.000f, kCartStuck, "interior_pipe_i" },
-    { "slums_interior_a", "shoping_cart_b", { 657.812f, 257.512f, 262.170f }, { -0.259f, 0.000f, -0.966f }, 1.000f, kCartLoaded, "int_microwave_a" },
+    { "slums_interior_a", "shoping_cart_b", { 657.812f, 257.512f, 262.170f }, { -0.259f, 0.000f, -0.966f }, 1.000f, kCartFree, "" },
     // shoping_cart_b in stadium
     { "stadium", "shoping_cart_b", { 30.951f, 440.558f, -271.472f }, { 0.616f, 0.000f, 0.788f }, 1.000f, kCartFree, "" },
     // shoping_cart_b in wasteland
@@ -299,7 +299,7 @@ const CartSpot kCartSpots[] = {
     { "old_town_int_hotel", "cart_hotel_a", { 117.988f, 120.769f, -26.634f }, { 0.966f, 0.000f, 0.259f }, 1.000f, kCartLoaded, "travel_bag_e" },
     { "old_town_int_hotel", "cart_hotel_a", { 119.962f, 117.374f, -0.505f }, { 0.999f, 0.000f, -0.052f }, 1.000f, kCartStuck, "barricade_b" },
     { "old_town_int_hotel", "cart_hotel_a", { 124.624f, 117.460f, -28.504f }, { 0.989f, 0.000f, 0.148f }, 1.000f, kCartLoaded, "travel_bag_e" },
-    { "old_town_int_hotel", "cart_hotel_a", { 126.137f, 120.752f, -16.949f }, { 0.982f, 0.000f, -0.191f }, 1.000f, kCartStuck, "pot_palm_a" },
+    { "old_town_int_hotel", "cart_hotel_a", { 126.137f, 120.752f, -16.949f }, { 0.982f, 0.000f, -0.191f }, 1.000f, kCartLoaded, "travel_bag_e" },
     { "old_town_int_hotel", "cart_hotel_a", { 127.486f, 117.469f, -16.890f }, { -0.853f, 0.000f, 0.522f }, 1.000f, kCartLoaded, "travel_bag_e" },
     { "old_town_int_hotel", "cart_hotel_a", { 132.772f, 124.069f, -12.054f }, { 0.999f, 0.000f, -0.052f }, 1.000f, kCartLoaded, "travel_bag_e" },
     { "old_town_int_hotel", "cart_hotel_a", { 133.072f, 120.631f, -26.710f }, { -0.978f, 0.000f, 0.208f }, 1.000f, kCartLoaded, "travel_bag_e" },
@@ -312,7 +312,7 @@ const CartSpot kCartSpots[] = {
     { "old_town_interior_a", "cart_hotel_a", { 126.345f, 36.628f, -72.113f }, { -0.769f, -0.061f, -0.636f }, 1.000f, kCartStuck, "travel_bag_open_b" },
     { "old_town_interior_a", "cart_hotel_a", { 126.501f, 32.983f, -73.911f }, { 0.983f, 0.000f, -0.182f }, 1.000f, kCartStuck, "travel_bag_b" },
     { "old_town_interior_a", "cart_hotel_a", { 130.355f, 32.983f, -72.119f }, { 0.989f, -0.026f, 0.148f }, 1.000f, kCartLoaded, "travel_bag_open_b" },
-    { "old_town_interior_a", "cart_hotel_a", { 139.841f, 29.683f, -75.946f }, { 0.777f, 0.000f, 0.629f }, 1.000f, kCartStuck, "pot_palm_a" },
+    { "old_town_interior_a", "cart_hotel_a", { 139.841f, 29.683f, -75.946f }, { 0.777f, 0.000f, 0.629f }, 1.000f, kCartLoaded, "travel_bag_open_a" },
     { "old_town_interior_a", "cart_hotel_a", { 142.558f, 29.683f, -83.798f }, { 1.000f, 0.000f, 0.026f }, 1.000f, kCartFree, "" },
     { "old_town_interior_a", "cart_hotel_a", { 142.715f, 29.683f, -81.448f }, { 0.070f, 0.000f, 0.998f }, 1.000f, kCartLoaded, "travel_bag_e" },
     { "old_town_interior_a", "cart_hotel_a", { 142.747f, 29.683f, -80.119f }, { -0.113f, 0.000f, 0.994f }, 1.000f, kCartFree, "" },

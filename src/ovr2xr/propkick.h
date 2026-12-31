@@ -5,6 +5,7 @@
 #include <cstdint>
 
 namespace dlvr {
+extern bool KickLedge;   // kick_ledge - KK2: a prop near a ledge is kicked off it, onto whoever stands below. DEFAULT ON
 
 extern bool PropKick;   // prop_kick - DEFAULT ON (off = no kick of ours at all; heavy_kick off = foot trackers kick nothing)
 extern bool KickMagnet; // kick_magnet - N1: a kick takes the best thing in a zone before the feet, also out of the air. DEFAULT ON (needs prop_kick)
@@ -18,5 +19,6 @@ bool KickAimFrom(uintptr_t player, const float* from, float mps, float* out, cha
 
 void PropKickTick(uintptr_t player);          // before the player's run is looked at
 bool PropKickedJust(const void* obj);         // within the last 0.7 s: the body that follows the leg does not hit it a second time
+long PropKickedMs(const void* obj);   // KK1: ms since it left the foot, 0 = it is on its way to it, -1 = not kicked
 
 }  // namespace dlvr

@@ -351,6 +351,14 @@ struct WokeBy { bool player = false, held = false, kicked = false, pushed = fals
 inline bool ByPlayer(const WokeBy& w) { return w.player || w.held || w.kicked || w.pushed || w.worn || w.stuck || w.playersThing || w.wrote != 0; }
 // Keep (put back) a member that woke? Only with the switch on, and only when nothing of the player's woke it.
 inline bool PileKeeps(bool on, const WokeBy& w) { return on && !ByPlayer(w); }
+// SH1: a prop that stands by itself may be kept still too, but never what may swing or slide by the game's own hand.
+inline bool LooseMesh(const char* mesh)
+{
+    static const char* const kNot[] = { "door", "wardrobe", "drawer", "locker", "cabinet", "fridge", "gate", "window", "lid", "flap", "car_" };
+    if (!mesh || !mesh[0]) { return false; }
+    for (const char* n : kNot) { if (std::strstr(mesh, n)) { return false; } }
+    return true;
+}
 // The push-out of a member the player woke: like Calm, to kPileOutMps.
 inline V3 PileOut(V3 v)
 {
@@ -375,6 +383,12 @@ inline bool PutBackAgain(Fight& f, unsigned long long now)
     ++f.backs;
     return true;
 }
+// Round 22, TRUE SHAPES INSTEAD OF GIVING UP: a pile's props stand in each other with the engine's plain boxes only; the boxes that fit what is drawn mostly do
+// not meet. In test 20 a table given up at 16:54:45.922 (162 mm in a chair) got its own boxes 1.1 s later, three kitchen pots 12 s later: until then the solver
+// pushed them out of their place. So one that would be given up goes back to its place, is woken there and gets its own boxes before the solver's next
+// step, and its neighbours of the pile with it. Only when that makes it stand less deep; what has no such boxes settles as before.
+constexpr int kPileTogether = 8;          // props of one pile changed over in one update, at most
+inline bool TrueShapesHelp(float fitM, float plainM) { return std::isfinite(fitM) && std::isfinite(plainM) && plainM > 0.0f && fitM + 0.01f < plainM; }
 // PL2 (round 19): CAN A PROP BE HELD STILL AND FREED LATER? Jay's pile rule (2026-12-23) wants the buried ones held. Stopped physics holds nothing: an
 // awake neighbour starts it again each step (39 of the pile's props were given up in test 16). A fixed joint to the world has held twice in played logs
 // (2.9 s at a steady 51 N, 1.5 s at 100 N), but the game took both props away: that one can be freed again, and what it costs, nobody has seen. So
@@ -422,7 +436,34 @@ constexpr float kBuriedM = 0.12f;          // under the floor deeper than this =
 constexpr unsigned kBuriedWatchMs = 10000; // a woken prop is watched this long
 constexpr unsigned kBuriedEveryMs = 250;
 inline float UnderFloor(const Box& b, float floorY) { return floorY - Lowest(b); }
-inline bool Buried(const Box& b, bool floorSeen, float floorY) { return floorSeen && UnderFloor(b, floorY) > kBuriedM; }
+inline bool Buried(float low, bool floorSeen, float floorY) { return floorSeen && floorY - low > kBuriedM; }
+inline bool Buried(const Box& b, bool floorSeen, float floorY) { return Buried(Lowest(b), floorSeen, floorY); }
+// BR4 (test 22): a plant's own box takes in its leaves, and leaves are not solid: on its side the box's corner stood 0.24 m under the floor, and the pot was
+// put back 0.6 m away, again and again. What is SOLID is measured where the mesh has fitting boxes: their extent in the mesh's frame, in place of mn..mx.
+inline bool SolidSpan(const Box* b, int n, float mn[3], float mx[3])
+{
+    if (n <= 0) { return false; }
+    for (int k = 0; k < 3; ++k) { mn[k] = 1e9f; mx[k] = -1e9f; }
+    for (int i = 0; i < n; ++i) {
+        const V3 e[3] = { hold::Rot(b[i].q, { b[i].half.x, 0, 0 }), hold::Rot(b[i].q, { 0, b[i].half.y, 0 }), hold::Rot(b[i].q, { 0, 0, b[i].half.z }) };
+        const float c[3] = { b[i].c.x, b[i].c.y, b[i].c.z };
+        const float r[3] = { std::fabs(e[0].x) + std::fabs(e[1].x) + std::fabs(e[2].x), std::fabs(e[0].y) + std::fabs(e[1].y) + std::fabs(e[2].y), std::fabs(e[0].z) + std::fabs(e[1].z) + std::fabs(e[2].z) };
+        for (int k = 0; k < 3; ++k) { mn[k] = std::fmin(mn[k], c[k] - r[k]); mx[k] = std::fmax(mx[k], c[k] + r[k]); }
+    }
+    return true;
+}
+// The lowest point of all of them in the world pose W (3x4, rows, its scale in it).
+inline float LowestAt(const float W[12], const Box* b, int n)
+{
+    float low = 1e9f;
+    for (int i = 0; i < n; ++i) {
+        float y = W[4] * b[i].c.x + W[5] * b[i].c.y + W[6] * b[i].c.z + W[7];
+        const V3 e[3] = { hold::Rot(b[i].q, { b[i].half.x, 0, 0 }), hold::Rot(b[i].q, { 0, b[i].half.y, 0 }), hold::Rot(b[i].q, { 0, 0, b[i].half.z }) };
+        for (const V3& a : e) { y -= std::fabs(W[4] * a.x + W[5] * a.y + W[6] * a.z); }
+        low = std::fmin(low, y);
+    }
+    return low;
+}
 // Kept again and again: the first kKeptSaid are told, then every kKeptEvery-th.
 // Test 16: 414 lines over 88 props. first = this object was never told of (a record starts anew each time its prop has come to rest, the object does not).
 constexpr int kKeptEvery = 10;

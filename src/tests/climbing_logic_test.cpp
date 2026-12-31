@@ -484,6 +484,32 @@ static void stretch_allows_the_swing_and_jump_reports()
     o=far.Tick();
     CHECK(o.releaseReason[0]==ReleaseReason::Stretch);
 
+    // PHYSICS round 22, 6a: the hold that asks for the game's climb outlives Stretch; without the ask, and for another hold, nothing changes.
+    Fixture n; n.Grab();
+    const Vec3 near0=n.frame.hand[0].worldPos;
+    n.frame.nativeAskOrder=n.state.hold[0].order;
+    o=n.Tick();
+    CHECK(o.active && o.stretchKeptMask==0);                                   // no stretch: nothing is kept
+    n.frame.hand[0].worldPos={-0.1f,2.0f,0.75f};
+    o=n.Tick();
+    CHECK(o.active && o.stretchKeptMask==1 && o.releasedMask==0);
+    n.frame.hand[0].squeeze=0;                                                 // an opened hand always ends it
+    o=n.Tick();
+    CHECK(!o.active && o.releaseReason[0]==ReleaseReason::GripOpened && o.stretchKeptMask==0);
+    Fixture n2; n2.Grab(); n2.frame.nativeAskOrder=n2.state.hold[0].order;
+    n2.frame.hand[0].worldPos={-0.1f,2.0f,0.75f};
+    CHECK(n2.Tick().stretchKeptMask==1);
+    n2.frame.nativeAskOrder=0;                                                 // the time is up: Stretch ends it at once
+    o=n2.Tick();
+    CHECK(o.releaseReason[0]==ReleaseReason::Stretch);
+    Fixture n3; n3.Grab(); n3.frame.nativeAskOrder=n3.state.hold[0].order+1;   // another hold asks
+    n3.frame.hand[0].worldPos={-0.1f,2.0f,0.75f};
+    o=n3.Tick();
+    CHECK(o.releaseReason[0]==ReleaseReason::Stretch && o.stretchKeptMask==0);
+    Fixture n4; n4.Grab(); n4.frame.nativeAskOrder=n4.state.hold[0].order; n4.frame.hand[0].anchorValid=false;
+    n4.frame.hand[0].worldPos=near0;
+    CHECK(n4.Tick().releaseReason[0]==ReleaseReason::AnchorLost);              // every other reason still ends it
+
     Fixture j; j.Grab();
     j.frame.hand[0].trackingPos.y-=0.40f; // one 0.4 m step in 10 ms: over the step AND the speed term
     o=j.Tick();

@@ -367,6 +367,7 @@ bool MeleePoseHookInstall();
 bool SwingGripRead(float pos[3], float cWorld[9], long long* qpcOut);
 // The same for EITHER side (0 = RIGHT, 1 = LEFT) - buggywheel.cpp's grab tests. false = NO POSE.
 bool RigGripWorldRead(int side, float pos[3], float cWorld[9], long long* qpcOut);
+bool RigAnchorNow(float out[3], float was[3]);   // WJ1: where the arms are about to hang, before this update's solve; was = at the last solve
 // hand (0 = RIGHT, 1 = LEFT) holds the game's fists (InventoryItem type 10). swing.cpp: with the fists out it watches both hands.
 bool RigHeldFists(int hand);
 // The wrist HUD's arm anchor (trace docs/traces/20261113_1145_wrist_arm_anchor.md): side 0 right / 1 left - the arm solve's final
@@ -376,6 +377,10 @@ bool RigArmAnchorRead(int side, float elbow[3], float fore[9], float wrist[3], f
 // slide, INV-491; -99 = not read), group = the controller group (-99 = not read), onFoot = RoomscaleOnFoot of it (not in a buggy, on a rope or a
 // ladder). bones = the drawn legs' joints were read, game world: [0] right, [1] left.
 struct RigLegs { int state = -99, group = -99; bool onFoot = false, bones = false; float knee[2][3] = {}, ankle[2][3] = {}, toe[2][3] = {}; };
+bool RigHipsRead(float right[3], float left[3]);   // KN1: the drawn hips, game world. Game thread
+// KN1: draws one leg (0 right) as a knee strike at `head`, w 0 .. 1 of it, for this update only. fwd = where the player faces, level. Only the thigh and the calf
+// turn; nothing the camera hangs on. Game thread, after the player's update. False + *why = the leg stays as the game drew it.
+bool RigKneeDraw(int leg, const float head[3], const float fwd[3], float w, const char** why);
 bool RigLegsRead(RigLegs* out);   // false = neither the state nor the group could be read
 long RigReactionType();           // the player's ReactionController type (*(PlayerDI+3264)+304): -1 none, 10..19 a death, -99 not read
 // Round B (bodycombat.cpp): the last arm solve's tracking -> game world map: world = anchor + Ry(yaw) (p - head), (cby, sby) = (cos,

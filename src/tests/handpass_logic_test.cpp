@@ -22,7 +22,19 @@ int main()
         if (!Passes(t)) { CHECK(Decide(t, false, false, 0.0f, 0.0f, 0.3f) == Press::None && Decide(t, true, false, 0.0f, 0.0f, 0.3f) == Press::None); }
     }
     // one hand: at 19 cm it changes hands, at 21 not, at 21 with the hands in motion yes
-    CHECK(Decide(12, false, false, 0.19f, 1.0f, Zone(0)) == Press::Take && Decide(18, false, false, 0.19f, 1.0f, Zone(0)) == Press::Take);
+    CHECK(Decide(12, false, false, 0.19f, 1.0f, Zone(0)) == Press::Take && Decide(18, false, false, 0.05f, 0.19f, Zone(0)) == Press::Take);
+    // GP1: a pistol only at its grip; on its barrel the hand is on it
+    CHECK(Decide(18, false, false, 0.05f, 0.25f, Zone(0)) == Press::OnIt && Decide(18, false, false, 0.19f, 0.25f, Zone(0)) == Press::None);
+    CHECK(Decide(21, false, false, 0.124f, 0.43f, Zone(0)) == Press::OnIt && Decide(21, true, false, 0.124f, 0.43f, Zone(0)) == Press::None);
+    // test 26, 12:45:24: 3-9 cm from the occupied grip, 0.31-0.35 m from the handguard -> the handguard
+    CHECK(GuardTakes(false, false, 0.33f, true) && !GuardTakes(false, false, 0.33f, false) && GuardTakes(true, false, 0.0f, false) && GuardTakes(false, true, 0.2f, false));
+    // 12:45:34: 5 cm from the handguard, the magazine further -> the handguard; the magazine nearer or as near -> the magazine
+    CHECK(GuardBeforeMag(true, 0.052f, 0.11f) && !GuardBeforeMag(true, 0.052f, 0.06f) && !GuardBeforeMag(true, 0.09f, 0.03f) && !GuardBeforeMag(false, 0.01f, 0.1f));
+    {
+        float p[3] = { 0.03f, 0.0f, 0.04f }, q[3] = { 0.0f, 0.2f, 0.0f }, z[3] = { 0, 0, 0 };
+        OffTheGrip(p); OffTheGrip(q); OffTheGrip(z);
+        CHECK(std::fabs(std::sqrt(p[0] * p[0] + p[2] * p[2]) - kOffGripM) < 1e-5f && p[2] > p[0] && q[1] == 0.2f && z[0] == 0.0f);
+    }
     CHECK(Decide(12, false, false, 0.21f, 1.0f, Zone(0)) == Press::None && Decide(12, false, false, 0.21f, 1.0f, Zone(2)) == Press::Take);
     CHECK(Decide(13, false, true, 0.03f, 1.0f, 0.2f) == Press::OnIt);                       // the slide keeps its press
     // two hands: never torn out of the hand that holds it at its grip

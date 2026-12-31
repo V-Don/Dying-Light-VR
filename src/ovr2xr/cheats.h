@@ -38,6 +38,7 @@ bool CheatsHurtPlayer(float amount, float* before, float* after, const char** wh
 // PHYSICS N3: this AI sees no player (a bucket over its head) until blind = false, through the invisible cheat's question (PlayerDI slot 289).
 // Single player only. False = not possible (co-op, the hook was refused, 8 are blind already). The caller ends it when the AI is gone. Game thread.
 bool CheatBlindAi(void* ai, bool blind);
+float CheatBlindS(void* ai);   // TK1: for how long it has been blind, s; < 0 = it is not
 // PHYSICS B1 probe (log only): the counts of who asked the question (PlayerDI slot 289) since the last call, keys as blindprobe_logic.h
 // makes them; probe = also count the AIs without a bucket while one is blind. Returns how many were written (up to max); *lost = the
 // questions that found no slot. Game thread.

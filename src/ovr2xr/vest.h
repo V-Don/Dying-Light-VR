@@ -46,6 +46,7 @@ extern bool  UvLampMoveTry;       // uv_lamp_move_try - U0b: the probe puts the 
 extern bool  UvLampInHand;        // uv_lamp_in_hand  - on: the lamp goes into the hand; off: headlamp style (it stays on the collarbone, the beam follows the head)
 extern bool  UvLampWrap;          // uv_lamp_wrap     - WEAPONS UL1 (default on): the lamp in the game's baton grip, the fingers round the barrel
 extern bool  UvLampFlip;          // uv_lamp_flip     - the torch model turned end for end (its lens at the mesh's -Z)
+bool UvLampFirst(float templeM);   // pad thread: the left hand's trigger is the UV lamp's although it is at the temple, templeM from the headlamp
 extern float UvLampReach;         // uv_lamp_reach_m  - how close the hand must be to take it
 extern float UvLampOff[3];        // uv_lamp_dx/_dy/_dz - the holster editor's move from the left collarbone default
 
@@ -69,6 +70,11 @@ void VestOnCarriedTaken(int hand, uintptr_t entry);
 bool VestPadOwns(int hand, bool blocked);
 // Pad thread: VestPadOwns' verdict for this hand's current press (called AFTER it in the same poll) - the left hip pouch yields to it.
 bool VestOwnsPress(int hand);
+// LH3 (Jay 2026-12-30: "make the mags on our holster more visible"): the ammo pouch, a box of the held gun's rounds on the front of the belt, on the side of
+// the hand that reloads. Held = that hand closed on it; Near = a press of `hand` (0 right, 1 left) now is the pouch's; Dist = metres. Any thread.
+bool VestAmmoPouchHeld();
+bool VestAmmoPouchNear(int hand);
+float VestAmmoPouchDist(int hand);
 // Pad thread, after ThrowablePadByte: the heal tap (D-pad down) and the use pulse (L2) the game tick asked for.
 void VestPadByte(unsigned char* p, bool gameMenu);
 // The UV lamp: AFTER every L2 rule (ovr2xr.cpp, after GrappleRopePadByte): holds L2 off from a lamp let-go until the button is

@@ -26,7 +26,7 @@ CONTAINERS = ["bucket_b", "bucket_a", "bucket_medi_a", "dlc_wl_bucket_a", "chiv_
 NOTE = {"basket_d": "an arched handle crosses the opening", "box_plastic": "a hand hole in each side, under the rim", "barrel_c": "burnt planks lie in it: floor = the middle height of what lies there, some stick up to the rim",
         "tools_box_b": "its lid stands open behind it", "tools_box_d": "its lid stands open behind it", "crate_medi_b_opened": "narrow gaps between its planks",
         "park_trash_bin_b": "a lid with a round hole: rim = the hole, the inside is as wide as the floor and more, up to y 0.9", CART: "measured on its coarse collision shape: the drawn one is open wire"}
-NOT_OPEN = {"barrel_b_medi": "a broken barrel, holes in its sides", "barrel_bb": "a broken barrel, holes in its sides", "barrel_c_medi": "a broken barrel, lying",
+NOT_OPEN = {"bowl_a": "a shallow bowl, 16 cm: it is thrown, not carried full", "bowl_b": "a shallow bowl, as bowl_a", "tin_basin_a": "a washing-up basin, three times as wide as deep", "lab_dish_a": "a flat dish", "fruit_box": "slats with gaps between them", "vase_a": "a vase that breaks: nothing is kept in it", "barrel_b_medi": "a broken barrel, holes in its sides", "barrel_bb": "a broken barrel, holes in its sides", "barrel_c_medi": "a broken barrel, lying",
             "barrel_cc": "a broken barrel, lying", "crate_b_medi_dmg": "a broken crate, one side gone", "crate_c": "a pile of crates", "crate_medi_b": "nailed shut: gaps between its planks",
             "tire_b": "a pile of tyres", "operation_table_a": "a table: its base is hollow", "studio_chair": "a chair"}
 NECK = {"park_trash_bin_b": 0.9}     # its top is a lid with a hole: the inside is wide up to this height (m) and the pool sees only the hole
@@ -172,7 +172,7 @@ def main():
     for m in [x for x in clutter if x != CART] + [CART]:   # once, also now that it is one of ours
         b = parts[m][0x10]
         if any(MG.solids(b, c) for c in MG.blocks(b)): simple.append(m)
-        V, T = MG.collision(b)[1] if m == CART else MG.drawn(parts[m])[:2]
+        V, T = MG.collision(b)[1] if m == CART else MG.drawn_or_hull(parts[m])[:2]
         if m not in CONTAINERS:
             p = pool(V, T)
             size = [max(v[a] for v in V) - min(v[a] for v in V) for a in range(3)]

@@ -24,6 +24,8 @@ float PhysCrouchViewLiftY();
 
 // scePad poll (the engine's pad-delivery thread). gameMenu = the in-game menu pass-through is on (no new crouch edge then).
 void PhysCrouchPoll(bool gameMenu);
+// HT1: the height slider moved every head height by dy metres: no crouch, no stand. Any thread.
+void PhysCrouchNoteShift(float dy);
 
 // Game thread, EyePointApply, every player camera update: the applied duck factor (vis+1332), or a negative value when unread.
 void PhysCrouchNoteGame(float duck);

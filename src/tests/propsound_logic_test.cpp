@@ -6,6 +6,8 @@ static int g_fail = 0;
 #define CHECK(c) do { if (!(c)) { ++g_fail; std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
 int main()
 {
+    CHECK(Listened(kLarge) && Listened(kSmall) && Listened(kNoise) && Listened(kMeleeAttack) && Listened(kMeleeHit) && Listened(26));   // NS1
+    CHECK(!Listened(kSmallImpact) && !Listened(kCarImpact) && !Listened(4) && !Listened(27) && !Listened(-1) && !Listened(40));
     {   // forty hits in one update: four sounds; the next window sounds again
         Gate g;
         int n = 0;

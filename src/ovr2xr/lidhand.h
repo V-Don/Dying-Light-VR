@@ -95,6 +95,12 @@ void* LidStickEntry(void* player, void* entry, const float* W, char* out, size_t
 // from the take to the release; -1 = not carrying, or the mesh has no row (today's placement and the game's fingers), or lid_by_hand=0.
 // Read by boneblend's LidFingersApply on the finger pass. COST: one bool test + one volatile load.
 int LidHandPoseRow(int side);
+// A carried object in BOTH hands (carrytwo_logic.h, round 22): on = the other hand's own squeeze on the surface of what one hand carries (tank, crate)
+// joins it. Small loot is never held in two. DEFAULT ON (Jay tried it in test 20 and nothing took hold).
+extern bool LidCarryTwoHands;
+// Where hand `side` is DRAWN while it holds such an object: its grip socket (RigDrawnHolderRead's frame) from the controller pose published last. The arm
+// solve asks after its grip publish, so it is this frame's controller. False = not held in two (nor since). COST: a shared lock, one bool.
+bool LidHandPairPose(int side, float hand[12]);
 // The row's data for `side`: 17 pins (LidHandPinCount) - local rotation (3x3 row-major), local translation, the skeleton rest rotation,
 // the pin names (r_ / l_) - and the mesh name. Pointers into lidhand.cpp's own table (the only TU that includes it). False = bad row.
 bool LidHandPoseData(int row, int side, const float (**pin)[9], const float (**pinT)[3], const float (**rest)[9],
@@ -111,6 +117,7 @@ void LidHandForceTake(int side, void* item);
 bool LidHandWorldPos(int side, float out[3]);
 // Stab pull-out (blend-1.2): is obj a DroppedItem (a weapon thrown / dropped into the world)? Any thread, one guarded read.
 bool LidHandIsDroppedItem(void* obj);
+bool LidObjPhysics(void* obj, bool on);   // MI1: a DroppedItem's own physics off (before it is attached) / on. Its detach turns it on by itself
 // Jay's posed fuse hold (trace 20261209_1950): the dlvr_fuse_hold row's frame for hand `side` in the DRAWN SOCKET frame (W = D x rel,
 // 3x4 row-major, translation in column 3). False = no such row, or lid_by_hand off. Read by fusehand at a grab (an event).
 bool LidHandFuseHold(int side, float rel[12]);

@@ -106,7 +106,7 @@ int Limbs(uintptr_t player, Seg out[kSlots])
     for (int i = 0; i < kSlots; ++i) { out[i] = Seg{}; }
     for (int s = 0; s < 2; ++s) {   // 0 = right
         // (Round C polish: a hand holding a prop - light or heavy - is not a fist)
-        if (!FistState(player, s)) { continue; }
+        if (!FistState(player, s) || PushGrabMagnet(s)) { continue; }
         float elbow[3], fore[9], wrist[3], hand[9], tip[3];
         if (!RigArmAnchorRead(s, elbow, fore, wrist, hand, nullptr)) { continue; }
         out[2 * s] = { ToV(elbow), ToV(wrist), 0.045f, bc::Limb::Forearm, s, true };
@@ -193,6 +193,11 @@ void Strike(void* player, const Seg& L, V3 v, const EnemyBody& e, int k, V3 cp, 
     h.part = bc::PartOfRegion(in.region);
     const impact::Result r = ImpactDamage ? impact::Evaluate(bc::StrikeImpactConfig(ImpactCfg(), cfg, e.heavy), h) : impact::Result{};
     if (o.reaction == bc::Reaction::None && r.damage <= 0.0f) { return; }
+    if (o.reaction != bc::Reaction::Sweep && o.reaction != bc::Reaction::KnockDown && into < 3.5f && PushGrabUnaware(e.ai, player)) {   // H: a body against it from behind is no blow
+        static unsigned s_quiet = 0;
+        if (s_quiet < 40) { ++s_quiet; LOG("[TAKEDOWN] QUIET TOUCH - %s %s on unaware enemy %p's %s at %.1f m/s: not told to the game", L.side ? "LEFT" : "RIGHT", bc::LimbName(L.limb), e.ai, HandCollisionBoneName(e.bone[k]), into); }
+        return;
+    }
     // the blow's direction: the limb's horizontal motion (else into the bone)
     V3 dir = horiz > 0.3f ? V3{ v.x / horiz, 0.0f, v.z / horiz } : impact::Mul(n, -1.0f);
     const float origin[3] = { cp.x - dir.x * 10.0f, cp.y - dir.y * 10.0f, cp.z - dir.z * 10.0f };

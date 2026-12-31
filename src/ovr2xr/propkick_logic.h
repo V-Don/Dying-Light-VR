@@ -39,6 +39,24 @@ inline float Speed(int state, bool tracker, float real)
 // The speed (m/s) a thing of M kg leaves with.
 inline float LeaveMps(float kg, float M, float v) { return std::fmin(heavy::StrikeDv(kg, M, v), kMaxMps); }
 
+// KK1 (Jay 2026-12-29: "smaller props that are kickable, should have the same kick guide like our weapons and grenades, though, regulated by weight"): a
+// prop's speed by its weight. The lightest fly as a grenade does, at kLightKg it is a shove; heavier ones get no more than that shove. Whoever is out of
+// reach of that speed is not aimed at (throwaim::Arc).
+constexpr float kPropTopMps = 18.0f, kShoveMps = 3.0f, kBodyShoveMps = 5.0f;
+inline float ByWeight(float M, int state)
+{
+    const float shove = Kg(state) > kLegKg ? kBodyShoveMps : kShoveMps, k = std::fmax(0.0f, std::fmin(1.0f, (kLightKg - M) / (kLightKg - 1.0f)));
+    return shove + (kPropTopMps - shove) * k * std::sqrt(k);
+}
+// blow = LeaveMps: a real foot, a slide and whatever is heavy get no more than their own blow gives
+inline float PropLeaves(float M, int state, bool tracker, float blow)
+{
+    const float w = ByWeight(M, state);
+    return tracker || !IsKick(state) || M > kLightKg ? std::fmin(w, blow) : w;
+}
+// A pot outlives the foot, and the first scrape over the ground. since = ms after it left the foot (0 = it still comes to it), < 0 = nobody kicked it.
+inline bool PotOutlives(long since, float up) { return since >= 0 && (since < 60 || (since < 250 && up > 0.7f)); }
+
 // A ball's way (unit): where the foot goes, level, but within 60 degrees of where the player faces; up by what the foot does, within reason.
 inline V3 BallWay(V3 foot, V3 facing)
 {

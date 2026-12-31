@@ -2,7 +2,7 @@
 // The Dying Light VR props: static clutter the game never swaps for a physics object (its dynamic_objects_settings*.scr names
 // neither the mesh nor this skin) becomes a PhysicsObject when shot, touched by the player, a vehicle, melee, a blast or an AI -
 // and on a hand's squeeze. tools/propphys/make_clutter.py adds `import "dlvr_clutter.scr"` and `use dlvr_clutter();` to the game's
-// settings files (their main()) at packaging - the way they import and use the common list. 190 mesh-skin pairs, 137 meshes.
+// settings files (their main()) at packaging - the way they import and use the common list. 405 mesh-skin pairs, 238 meshes.
 
 import "dynamic_objects_syntax.def"
 
@@ -193,10 +193,219 @@ sub dlvr_clutter()
     use DeclarePhysics(mesh = "tools_box_c.msh", skin = "Default", reason = 183);   // toolbox, 2 maps
     use DeclarePhysics(mesh = "tools_box_d.msh", skin = "Default", reason = 183);   // toolbox, 2 maps
     use DeclarePhysics(mesh = "canister_a.msh", skin = "Default", reason = 183);   // jerry_can_steel_full, 9 maps
-    use DeclarePhysics(mesh = "canister_a_ho.msh", skin = "Default", reason = 183);   // jerry_can_steel_full, 2 maps
+    use DeclarePhysics(mesh = "canister_a_ho.msh", skin = "default", reason = 183);   // jerry_can_steel_full, 2 maps
     use DeclarePhysics(mesh = "dlc_wl_canister_ho.msh", skin = "Default", reason = 183);   // jerry_can_steel_full, 1 map
     use DeclarePhysics(mesh = "fuel_can_ho.msh", skin = "Default", reason = 183);   // jerry_can_steel_full, 5 maps
     use DeclarePhysics(mesh = "shoping_cart_b.msh", skin = "Default", reason = 183);   // shopping_cart, 12 maps
+    use DeclareChunk(mesh = "pot_ficus_a.msh", skin = "Default", reason = 53);   // plant_pot_large, 18 maps
+    use DeclareChunk(mesh = "pot_ficus_a.msh", skin = "No_Wind", reason = 53);   // plant_pot_large, 14 maps
+    use DeclareChunk(mesh = "pot_flower_a.msh", skin = "Default", reason = 53);   // plant_pot, 17 maps
+    use DeclareChunk(mesh = "pot_flower_a.msh", skin = "Default_no_wind", reason = 53);   // plant_pot, 9 maps
+    use DeclareChunk(mesh = "pot_flower_b.msh", skin = "Default", reason = 53);   // plant_pot_large, 14 maps
+    use DeclareChunk(mesh = "pot_flower_b.msh", skin = "Default_no_wind", reason = 53);   // plant_pot_large, 7 maps
+    use DeclareChunk(mesh = "pot_flower_in_a.msh", skin = "Default", reason = 53);   // plant_pot_small, 9 maps
+    use DeclareChunk(mesh = "pot_flower_in_a.msh", skin = "Default_no_wind", reason = 53);   // plant_pot_small, 4 maps
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Default", reason = 53);   // pottery, 9 maps
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Vase_b", reason = 53);   // pottery, 11 maps
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Vase_c", reason = 53);   // pottery, 1 map
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Vase_color_a", reason = 53);   // pottery, 6 maps
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Vase_color_b", reason = 53);   // pottery, 3 maps
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Vase_color_c", reason = 53);   // pottery, 3 maps
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Vase_color_d", reason = 53);   // pottery, 4 maps
+    use DeclareChunk(mesh = "vase_a.msh", skin = "Vase_color_e", reason = 53);   // pottery, 4 maps
+    use DeclareChunk(mesh = "mc_vase_a.msh", skin = "Default", reason = 53);   // vase_tall, 4 maps
+    use DeclareChunk(mesh = "mc_vase_b.msh", skin = "Default", reason = 53);   // vase_tall, 4 maps
+    use DeclareChunk(mesh = "tv_old.msh", skin = "Default", reason = 53);   // tv_crt_small, 16 maps
+    use DeclareChunk(mesh = "tv_old.msh", skin = "Electronic", reason = 53);   // tv_crt_small, 3 maps
+    use DeclareChunk(mesh = "tv_old.msh", skin = "Default_On", reason = 53);   // tv_crt_small, 4 maps
+    use DeclareChunk(mesh = "tv_old.msh", skin = "movie_a", reason = 53);   // tv_crt_small, 2 maps
+    use DeclareChunk(mesh = "monitor_b.msh", skin = "Default", reason = 53);   // monitor_crt, 9 maps
+    use DeclareChunk(mesh = "monitor_b.msh", skin = "broken", reason = 53);   // monitor_crt, 8 maps
+    use DeclarePhysics(mesh = "computer_a.msh", skin = "Default", reason = 183);   // computer_tower, 22 maps
+    use DeclarePhysics(mesh = "speaker_a.msh", skin = "Default", reason = 183);   // speaker, 10 maps
+    use DeclarePhysics(mesh = "vise_b.msh", skin = "Default", reason = 183);   // vise_bench, 8 maps
+    use DeclarePhysics(mesh = "int_microwave_a.msh", skin = "Default", reason = 183);   // microwave, 12 maps
+    use DeclarePhysics(mesh = "int_microwave_a.msh", skin = "Electric_New", reason = 183);   // microwave, 6 maps
+    use DeclarePhysics(mesh = "int_microwave_a.msh", skin = "New", reason = 183);   // microwave, 1 map
+    use DeclarePhysics(mesh = "int_microwave_a.msh", skin = "New_no_clock", reason = 183);   // microwave, 4 maps
+    use DeclarePhysics(mesh = "printer_a.msh", skin = "Default", reason = 183);   // printer_laser, 13 maps
+    use DeclarePhysics(mesh = "coffee_machine_a.msh", skin = "Default", reason = 183);   // coffee_machine, 13 maps
+    use DeclarePhysics(mesh = "welded_water_a.msh", skin = "Default", reason = 183);   // water_pack, 15 maps
+    use DeclarePhysics(mesh = "hookah_a.msh", skin = "Default", reason = 183);   // hookah, 7 maps
+    use DeclarePhysics(mesh = "hookah_a.msh", skin = "Blue", reason = 183);   // hookah, 6 maps
+    use DeclarePhysics(mesh = "hookah_a.msh", skin = "Green", reason = 183);   // hookah, 2 maps
+    use DeclarePhysics(mesh = "hookah_a.msh", skin = "Orange", reason = 183);   // hookah, 4 maps
+    use DeclarePhysics(mesh = "hookah_a.msh", skin = "Purple", reason = 183);   // hookah, 3 maps
+    use DeclarePhysics(mesh = "hookah_a.msh", skin = "Red", reason = 183);   // hookah, 1 map
+    use DeclarePhysics(mesh = "books_d.msh", skin = "Default", reason = 183);   // books, 15 maps
+    use DeclarePhysics(mesh = "kitchen_pot_a.msh", skin = "Default", reason = 183);   // pot_cooking, 16 maps
+    use DeclarePhysics(mesh = "kitchen_pot_a.msh", skin = "Clean", reason = 183);   // pot_cooking, 10 maps
+    use DeclarePhysics(mesh = "kitchen_pot_a.msh", skin = "Old", reason = 183);   // pot_cooking, 11 maps
+    use DeclarePhysics(mesh = "kitchen_pot_a.msh", skin = "Burned", reason = 183);   // pot_cooking, 6 maps
+    use DeclarePhysics(mesh = "kitchen_pot_b.msh", skin = "Default", reason = 183);   // pot_cooking, 17 maps
+    use DeclarePhysics(mesh = "kitchen_pot_b.msh", skin = "Clean", reason = 183);   // pot_cooking, 10 maps
+    use DeclarePhysics(mesh = "kitchen_pot_c.msh", skin = "Default", reason = 183);   // pan_aluminium, 16 maps
+    use DeclarePhysics(mesh = "kitchen_pot_c.msh", skin = "Clean", reason = 183);   // pan_aluminium, 6 maps
+    use DeclarePhysics(mesh = "fruit_box.msh", skin = "empty", reason = 183);   // crate_fruit_empty, 11 maps
+    use DeclarePhysics(mesh = "pouffa_a.msh", skin = "Default", reason = 183);   // pouffe, 8 maps
+    use DeclarePhysics(mesh = "pouffa_a.msh", skin = "Red_a", reason = 183);   // pouffe, 1 map
+    use DeclarePhysics(mesh = "fax_a.msh", skin = "Default", reason = 183);   // fax, 12 maps
+    use DeclarePhysics(mesh = "lamp_workbench_a.msh", skin = "Default", reason = 183);   // lamp_desk, 22 maps
+    use DeclarePhysics(mesh = "hotel_bed_lamp.msh", skin = "Off", reason = 183);   // lamp_desk, 14 maps
+    use DeclarePhysics(mesh = "kettle_a.msh", skin = "Default", reason = 183);   // kettle, 11 maps
+    use DeclarePhysics(mesh = "breadbox_a.msh", skin = "Default", reason = 183);   // breadbox, 15 maps
+    use DeclarePhysics(mesh = "knife_stand_a.msh", skin = "Default", reason = 183);   // knife_stand, 7 maps
+    use DeclarePhysics(mesh = "watering_can_a.msh", skin = "Default", reason = 183);   // watering_can, 7 maps
+    use DeclarePhysics(mesh = "watering_can_a.msh", skin = "watering_can_color_a", reason = 183);   // watering_can, 5 maps
+    use DeclarePhysics(mesh = "watering_can_a.msh", skin = "watering_can_color_c", reason = 183);   // watering_can, 4 maps
+    use DeclarePhysics(mesh = "watering_can_a.msh", skin = "watering_can_color_d", reason = 183);   // watering_can, 3 maps
+    use DeclarePhysics(mesh = "microscope_a.msh", skin = "Default", reason = 183);   // microscope, 10 maps
+    use DeclarePhysics(mesh = "washing_powder_a.msh", skin = "Default", reason = 183);   // washing_powder, 16 maps
+    use DeclarePhysics(mesh = "road_barrier_d.msh", skin = "Default", reason = 183);   // road_post_steel, 3 maps
+    use DeclarePhysics(mesh = "salt_cellar_a.msh", skin = "Default", reason = 183);   // table_set, 10 maps
+    use DeclarePhysics(mesh = "coffee_can_a.msh", skin = "Default", reason = 183);   // coffee_can, 16 maps
+    use DeclarePhysics(mesh = "coffee_can_a.msh", skin = "caffee", reason = 183);   // coffee_can, 5 maps
+    use DeclarePhysics(mesh = "coffee_can_a.msh", skin = "clean", reason = 183);   // coffee_can, 7 maps
+    use DeclarePhysics(mesh = "coffee_can_a.msh", skin = "tea", reason = 183);   // coffee_can, 8 maps
+    use DeclareChunk(mesh = "cup_a.msh", skin = "Default", reason = 53);   // mug, 14 maps
+    use DeclareChunk(mesh = "cup_a.msh", skin = "Cup_color_a", reason = 53);   // mug, 4 maps
+    use DeclareChunk(mesh = "cup_c.msh", skin = "Default", reason = 53);   // mug, 20 maps
+    use DeclareChunk(mesh = "cup_c.msh", skin = "Cup_color_c", reason = 53);   // mug, 9 maps
+    use DeclareChunk(mesh = "cup_c.msh", skin = "Cup_color_d", reason = 53);   // mug, 10 maps
+    use DeclarePhysics(mesh = "bowl_a.msh", skin = "Default", reason = 183);   // bowl_plastic, 20 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Palm_no_wind", reason = 53);   // plant_pot_palm, 20 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Colors_a", reason = 53);   // plant_pot_palm, 5 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Default", reason = 53);   // plant_pot_palm, 13 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Blue", reason = 53);   // plant_pot_palm, 4 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Colors_d", reason = 53);   // plant_pot_palm, 5 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Colors_f", reason = 53);   // plant_pot_palm, 3 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Colors_e", reason = 53);   // plant_pot_palm, 2 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Colors_b", reason = 53);   // plant_pot_palm, 2 maps
+    use DeclareChunk(mesh = "pot_palm_a.msh", skin = "Colors_c", reason = 53);   // plant_pot_palm, 2 maps
+    use DeclareChunk(mesh = "roof_bush_a.msh", skin = "Default", reason = 53);   // plant_pot_roof, 9 maps
+    use DeclareChunk(mesh = "roof_bush_b.msh", skin = "Default", reason = 53);   // plant_pot_roof_small, 7 maps
+    use DeclareChunk(mesh = "roof_bush_b.msh", skin = "no_wind", reason = 53);   // plant_pot_roof_small, 4 maps
+    use DeclarePhysics(mesh = "plant_a.msh", skin = "Default", reason = 183);   // plant_pot_plastic, 9 maps
+    use DeclarePhysics(mesh = "plant_a.msh", skin = "Default_no_wind", reason = 183);   // plant_pot_plastic, 3 maps
+    use DeclarePhysics(mesh = "plant_b.msh", skin = "Default", reason = 183);   // plant_pot_plastic, 16 maps
+    use DeclarePhysics(mesh = "plant_b.msh", skin = "Default_no_wind", reason = 183);   // plant_pot_plastic, 6 maps
+    use DeclarePhysics(mesh = "bowl_b.msh", skin = "Default", reason = 183);   // basin_enamel, 19 maps
+    use DeclareChunk(mesh = "bowl_c.msh", skin = "Default", reason = 53);   // china_small, 11 maps
+    use DeclareChunk(mesh = "saucer_a.msh", skin = "Default", reason = 53);   // china_small, 8 maps
+    use DeclareChunk(mesh = "saucer_a.msh", skin = "Cup_color_a", reason = 53);   // china_small, 5 maps
+    use DeclareChunk(mesh = "saucer_a.msh", skin = "Cup_color_b", reason = 53);   // china_small, 4 maps
+    use DeclareChunk(mesh = "saucer_a.msh", skin = "Cup_color_c", reason = 53);   // china_small, 5 maps
+    use DeclareChunk(mesh = "saucer_a.msh", skin = "Cup_color_d", reason = 53);   // china_small, 4 maps
+    use DeclareChunk(mesh = "saucer_a.msh", skin = "Cup_color_e", reason = 53);   // china_small, 4 maps
+    use DeclareChunk(mesh = "sugar_bowl_a.msh", skin = "Default", reason = 53);   // china_jar, 5 maps
+    use DeclareChunk(mesh = "sugar_bowl_a.msh", skin = "suguar_bowl_a", reason = 53);   // china_jar, 2 maps
+    use DeclareChunk(mesh = "sugar_bowl_a.msh", skin = "suguar_bowl_b", reason = 53);   // china_jar, 5 maps
+    use DeclareChunk(mesh = "sugar_bowl_a.msh", skin = "suguar_bowl_c", reason = 53);   // china_jar, 6 maps
+    use DeclareChunk(mesh = "sugar_bowl_a.msh", skin = "suguar_bowl_d", reason = 53);   // china_jar, 2 maps
+    use DeclareChunk(mesh = "sugar_bowl_a.msh", skin = "suguar_bowl_e", reason = 53);   // china_jar, 5 maps
+    use DeclareChunk(mesh = "tea_pot_a.msh", skin = "Default", reason = 53);   // teapot, 6 maps
+    use DeclareChunk(mesh = "tea_pot_a.msh", skin = "Ceramic", reason = 53);   // teapot, 4 maps
+    use DeclarePhysics(mesh = "dlc_kitchen_pot_a.msh", skin = "Default", reason = 183);   // pot_cooking, 1 map
+    use DeclarePhysics(mesh = "plate_tray_a.msh", skin = "Default", reason = 183);   // tray_steel, 15 maps
+    use DeclarePhysics(mesh = "plate_tray_a.msh", skin = "Empty", reason = 183);   // tray_steel, 6 maps
+    use DeclarePhysics(mesh = "book_a.msh", skin = "Default", reason = 183);   // book_thick, 24 maps
+    use DeclarePhysics(mesh = "book_b.msh", skin = "Default", reason = 183);   // book, 19 maps
+    use DeclarePhysics(mesh = "book_c.msh", skin = "Default", reason = 183);   // book, 16 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Default", reason = 183);   // picture_frame, 5 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_a", reason = 183);   // picture_frame, 12 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_b", reason = 183);   // picture_frame, 8 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_c", reason = 183);   // picture_frame, 10 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_d", reason = 183);   // picture_frame, 11 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_e", reason = 183);   // picture_frame, 6 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_f", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_g", reason = 183);   // picture_frame, 10 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_h", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Photo_i", reason = 183);   // picture_frame, 10 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "frame_m", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Family_photo_a", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Family_photo_b", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Family_photo_c", reason = 183);   // picture_frame, 3 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Wedding_photo_b", reason = 183);   // picture_frame, 8 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Wedding_photo_f", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Certificate_a", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Certificate_b", reason = 183);   // picture_frame, 9 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Certificate_e", reason = 183);   // picture_frame, 8 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Certificate_police_dept", reason = 183);   // picture_frame, 4 maps
+    use DeclarePhysics(mesh = "photo_frame_a.msh", skin = "Diploma_a", reason = 183);   // picture_frame, 7 maps
+    use DeclarePhysics(mesh = "photo_frame_b.msh", skin = "Default", reason = 183);   // picture_frame, 6 maps
+    use DeclarePhysics(mesh = "photo_frame_b.msh", skin = "family_photo_1", reason = 183);   // picture_frame, 5 maps
+    use DeclarePhysics(mesh = "photo_frame_b.msh", skin = "family_photo_2", reason = 183);   // picture_frame, 4 maps
+    use DeclarePhysics(mesh = "photo_frame_b.msh", skin = "diploma_2", reason = 183);   // picture_frame, 2 maps
+    use DeclarePhysics(mesh = "phone_a.msh", skin = "Default", reason = 183);   // phone_desk, 10 maps
+    use DeclarePhysics(mesh = "phone_b.msh", skin = "Default", reason = 183);   // phone_desk, 16 maps
+    use DeclarePhysics(mesh = "clipboard.msh", skin = "Default", reason = 183);   // clipboard, 11 maps
+    use DeclarePhysics(mesh = "speaker_b.msh", skin = "Default", reason = 183);   // speaker_small, 6 maps
+    use DeclarePhysics(mesh = "construction_helmet.msh", skin = "Default", reason = 183);   // helmet_hard, 11 maps
+    use DeclarePhysics(mesh = "lab_dish_a.msh", skin = "Default", reason = 183);   // dish_steel, 6 maps
+    use DeclarePhysics(mesh = "toy_car_a.msh", skin = "Default", reason = 183);   // toy_truck, 10 maps
+    use DeclarePhysics(mesh = "toy_car_b.msh", skin = "Default", reason = 183);   // toy_truck, 8 maps
+    use DeclarePhysics(mesh = "toy_train.msh", skin = "Default", reason = 183);   // toy_wood, 10 maps
+    use DeclarePhysics(mesh = "toy_train_cart.msh", skin = "Default", reason = 183);   // toy_wood, 10 maps
+    use DeclarePhysics(mesh = "deckchair_a.msh", skin = "Default", reason = 183);   // deckchair, 4 maps
+    use DeclarePhysics(mesh = "cosmetics_a.msh", skin = "Default", reason = 183);   // spray_can_full, 10 maps
+    use DeclarePhysics(mesh = "cosmetics_a.msh", skin = "Insect_spray", reason = 183);   // spray_can_full, 10 maps
+    use DeclarePhysics(mesh = "cosmetics_a.msh", skin = "Air_freshener", reason = 183);   // spray_can_full, 10 maps
+    use DeclarePhysics(mesh = "cosmetics_b.msh", skin = "Default", reason = 183);   // toiletry, 12 maps
+    use DeclarePhysics(mesh = "cosmetics_b.msh", skin = "Shampoo_a", reason = 183);   // toiletry, 9 maps
+    use DeclarePhysics(mesh = "cosmetics_c.msh", skin = "Default", reason = 183);   // toiletry, 9 maps
+    use DeclarePhysics(mesh = "cosmetics_c.msh", skin = "Shower_gel_a", reason = 183);   // toiletry, 8 maps
+    use DeclarePhysics(mesh = "cosmetics_d.msh", skin = "Default", reason = 183);   // toiletry, 15 maps
+    use DeclarePhysics(mesh = "cosmetics_d.msh", skin = "Hand_cream", reason = 183);   // toiletry, 9 maps
+    use DeclarePhysics(mesh = "cosmetics_e.msh", skin = "Default", reason = 183);   // toiletry, 15 maps
+    use DeclarePhysics(mesh = "cosmetics_f.msh", skin = "Default", reason = 183);   // toiletry, 9 maps
+    use DeclarePhysics(mesh = "cosmetics_f.msh", skin = "Face_cream_a", reason = 183);   // toiletry, 10 maps
+    use DeclarePhysics(mesh = "cosmetics_f.msh", skin = "Hair_mask_a", reason = 183);   // toiletry, 10 maps
+    use DeclareChunk(mesh = "cosmetics_g.msh", skin = "Default", reason = 53);   // glass_drinking, 12 maps
+    use DeclareChunk(mesh = "cosmetics_g.msh", skin = "Pattern_a", reason = 53);   // glass_drinking, 7 maps
+    use DeclareChunk(mesh = "cosmetics_g.msh", skin = "Pattern_b", reason = 53);   // glass_drinking, 10 maps
+    use DeclareChunk(mesh = "sauce_c.msh", skin = "Default", reason = 53);   // sauce_bottle_glass, 13 maps
+    use DeclareChunk(mesh = "shortglass.msh", skin = "Default", reason = 53);   // glass_drinking, 4 maps
+    use DeclareChunk(mesh = "glass_b.msh", skin = "Default", reason = 53);   // glass_drinking, 4 maps
+    use DeclarePhysics(mesh = "can_a.msh", skin = "Default", reason = 183);   // can_food_full, 14 maps
+    use DeclarePhysics(mesh = "can_a.msh", skin = "Can_green_pea", reason = 183);   // can_food_full, 4 maps
+    use DeclarePhysics(mesh = "can_a.msh", skin = "Swedish_Army_Supplies", reason = 183);   // can_food_full, 4 maps
+    use DeclarePhysics(mesh = "can_a.msh", skin = "Can_cats_food", reason = 183);   // can_food_full, 1 map
+    use DeclarePhysics(mesh = "can_b.msh", skin = "Default", reason = 183);   // can_food_full, 11 maps
+    use DeclarePhysics(mesh = "can_b.msh", skin = "Can_green_pea", reason = 183);   // can_food_full, 6 maps
+    use DeclarePhysics(mesh = "can_b.msh", skin = "Swedish_Army_Supplies", reason = 183);   // can_food_full, 6 maps
+    use DeclarePhysics(mesh = "can_b.msh", skin = "Can_cats_food", reason = 183);   // can_food_full, 4 maps
+    use DeclarePhysics(mesh = "can_c.msh", skin = "Default", reason = 183);   // can_food_full, 13 maps
+    use DeclarePhysics(mesh = "can_c.msh", skin = "Can_green_pea", reason = 183);   // can_food_full, 5 maps
+    use DeclarePhysics(mesh = "opened_can.msh", skin = "Default", reason = 183);   // can_food_open, 12 maps
+    use DeclarePhysics(mesh = "cup_coffee_a.msh", skin = "Default", reason = 183);   // cup_paper, 20 maps
+    use DeclarePhysics(mesh = "loot_sugar_a.msh", skin = "Default", reason = 183);   // packet_powder, 7 maps
+    use DeclarePhysics(mesh = "loot_sugar_a.msh", skin = "Coffee", reason = 183);   // packet_powder, 2 maps
+    use DeclarePhysics(mesh = "loot_bleach_a.msh", skin = "Default", reason = 183);   // bottle_bleach, 9 maps
+    use DeclarePhysics(mesh = "loot_nails_a.msh", skin = "Default", reason = 183);   // box_ironware, 7 maps
+    use DeclarePhysics(mesh = "loot_batteries_a.msh", skin = "Default", reason = 183);   // box_ironware, 8 maps
+    use DeclarePhysics(mesh = "loot_metal_scraps.msh", skin = "Default", reason = 183);   // box_ironware, 6 maps
+    use DeclareChunk(mesh = "plate_b.msh", skin = "Default", reason = 53);   // plate, 21 maps
+    use DeclareChunk(mesh = "plate_b.msh", skin = "museum_a", reason = 53);   // plate, 2 maps
+    use DeclareChunk(mesh = "plate_b.msh", skin = "museum_b", reason = 53);   // plate, 3 maps
+    use DeclareChunk(mesh = "plate_b.msh", skin = "museum_c", reason = 53);   // plate, 2 maps
+    use DeclareChunk(mesh = "plate_c.msh", skin = "Default", reason = 53);   // plate, 14 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "Default", reason = 183);   // picture_frame, 10 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "dlc_wl_mother_frame", reason = 183);   // picture_frame, 2 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "frame_b", reason = 183);   // picture_frame, 2 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "frame_f", reason = 183);   // picture_frame, 6 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "frame_g", reason = 183);   // picture_frame, 6 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "frame_i", reason = 183);   // picture_frame, 8 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "frame_o", reason = 183);   // picture_frame, 2 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "wedding_photo_a", reason = 183);   // picture_frame, 10 maps
+    use DeclarePhysics(mesh = "photo_frame_c.msh", skin = "wedding_photo_b", reason = 183);   // picture_frame, 11 maps
+    use DeclareChunk(mesh = "glass_a.msh", skin = "Default", reason = 53);   // glass_drinking, 10 maps
+    use DeclarePhysics(mesh = "cola_can.msh", skin = "Default", reason = 183);   // tin_can, 9 maps
+    use DeclarePhysics(mesh = "bottle_trash_a.msh", skin = "Default", reason = 183);   // bottle_broken, 24 maps
+    use DeclarePhysics(mesh = "bottle_trash_b.msh", skin = "Default", reason = 183);   // bottle_broken, 23 maps
+    use DeclarePhysics(mesh = "bottle_trash_c.msh", skin = "Default", reason = 183);   // bottle_broken, 19 maps
+    use DeclarePhysics(mesh = "bottle_trash_d.msh", skin = "Default", reason = 183);   // bottle_broken_big, 16 maps
+    use DeclareChunk(mesh = "lab_bottle_a.msh", skin = "Default", reason = 53);   // bottle_lab_big, 12 maps
+    use DeclareChunk(mesh = "lab_bottle_b.msh", skin = "Default", reason = 53);   // bottle_lab, 11 maps
 }
 
 // Used by the default settings file only, so not in The Following: its own list declares these for any skin, touches included, and an exact
@@ -204,4 +413,10 @@ sub dlvr_clutter()
 sub dlvr_clutter_no_following()
 {
     use DeclarePhysics(mesh = "brick_a.msh", skin = "Default", reason = 53);   // block_cmu, 13 maps
+    use DeclarePhysics(mesh = "tin_basin_a.msh", skin = "Default", reason = 53);   // tub_tin, 15 maps
+    use DeclarePhysics(mesh = "chair_folding_a.msh", skin = "Default", reason = 53);   // chair_folding, 6 maps
+    use DeclarePhysics(mesh = "barrel_plastic_a.msh", skin = "Default", reason = 53);   // drum_hdpe_empty, 5 maps
+    use DeclarePhysics(mesh = "barrel_plastic_a.msh", skin = "Color2", reason = 53);   // drum_hdpe_empty, 3 maps
+    use DeclarePhysics(mesh = "barrel_plastic_a.msh", skin = "Color3", reason = 53);   // drum_hdpe_empty, 1 map
+    use DeclarePhysics(mesh = "water_tank_barricade_a.msh", skin = "Default", reason = 53);   // tank_cone_steel, 3 maps
 }

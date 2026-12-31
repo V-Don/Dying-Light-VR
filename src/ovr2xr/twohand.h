@@ -49,7 +49,13 @@ extern bool  DiagTwoHandRecord;      // diag_twohand_record    - [TWOHANDREC] pe
 // melee by the desc ItemType 15..17 (slot 56, INV-644) OR the TwoHanded flag (slot 176, INV-498); descOk / typeOk false = unreadable.
 // Never call it per update.
 void TwoHandClassifyItem(uintptr_t item, const char* cls, const char* meshRaw, bool descOk, bool descTwoHanded, bool typeOk,
-                         int itemType);
+                         int itemType, int slot = 0);   // slot 1 (GP1): a long gun in the LEFT slot
+// GP1: which long gun the LEFT slot holds (0 = none). It is served, mirrored, while the right slot is empty (fists = pass 0 to TwoHandNoteHeld).
+void TwoHandNoteLeft(uintptr_t item);
+bool TwoHandLeftSlot();                      // HookTail thread: the served item is the LEFT slot's
+bool TwoHandServesLeft(uintptr_t item);      // that gun has the two-hand hold ready (its handguard and mirror plane are read)
+bool TwoHandGripOn(int hand);                // the weapon in this hand is held two-handed now. Lock-free.
+bool TwoHandGuardNearer(float magM);         // pad thread: the free hand is at the handguard and nearer to it than to the magazine
 // Every player update, RIGHT slot: which item is held right now (0 = empty). One compare.
 void TwoHandNoteHeld(uintptr_t item);
 // ItemCtlPlace (HookTail thread), RIGHT slot: the SAME model pointer now carries another InventoryItem (the game reused the address

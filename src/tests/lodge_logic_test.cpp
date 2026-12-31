@@ -62,14 +62,14 @@ int main()
             const SlideIn was{ 0.17f, 0.263f, PullN(0.202f, true), false }, is{ 0.17f, 0.14f, BodyPullN(0.202f, true), false };
             CHECK(SlideStep(0.0f, was).slide == 0.0f && SlideStep(0.0f, is).slide > 0.0f);
         }
-        CHECK(!TornOff(r, 1000, false, 0.30f, 1.2f) && !TornOff(r, 1050, false, 0.30f, 1.2f) && TornOff(r, 1060, false, 0.30f, 1.2f));
+        CHECK(!TornOff(r, 1000, false, 0.45f, 1.2f) && !TornOff(r, 1110, false, 0.45f, 1.2f) && TornOff(r, 1120, false, 0.45f, 1.2f));
         r = Recoil{};
-        CHECK(!TornOff(r, 1000, true, 0.30f, 1.2f) && !TornOff(r, 1100, true, 0.30f, 1.2f));      // two hands: dragged instead
+        CHECK(!TornOff(r, 1000, true, 0.45f, 1.2f) && !TornOff(r, 1200, true, 0.45f, 1.2f));      // two hands: dragged instead
         r = Recoil{};
-        CHECK(!TornOff(r, 1000, false, 0.40f, 0.1f) && !TornOff(r, 1100, false, 0.40f, 0.1f));    // the bone still: the player's yank
+        CHECK(!TornOff(r, 1000, false, 0.45f, 0.1f) && !TornOff(r, 1200, false, 0.45f, 0.1f));    // the bone still: the player's yank
         r = Recoil{};
-        CHECK(!TornOff(r, 1000, false, 0.20f, 1.2f) && !TornOff(r, 1100, false, 0.20f, 1.2f));    // 240 N: the grip holds
-        CHECK(!TornOff(r, 1200, false, 0.30f, 1.2f) && !TornOff(r, 1230, false, 0.10f, 1.2f) && !TornOff(r, 1300, false, 0.30f, 1.2f));   // the clock restarts
+        CHECK(!TornOff(r, 1000, false, 0.35f, 1.2f) && !TornOff(r, 1200, false, 0.35f, 1.2f));    // 420 N: the grip holds
+        CHECK(!TornOff(r, 1300, false, 0.45f, 1.2f) && !TornOff(r, 1330, false, 0.10f, 1.2f) && !TornOff(r, 1430, false, 0.45f, 1.2f));   // the clock restarts
     }
     {   // X1b: the drag - both hands, alive, the body pulling away; capped 1.5 m/s, flat, eased over 0.2 s
         CHECK(DragWanted(true, true, 0.5f) && !DragWanted(false, true, 0.5f) && !DragWanted(true, false, 0.5f) && !DragWanted(true, true, 0.1f));
@@ -83,6 +83,48 @@ int main()
         k = DragEase(k, true, 0.2f); CHECK(k == 1.0f);
         k = DragEase(k, false, 0.1f); CHECK(std::fabs(k - 0.5f) < 1e-4f);
         k = DragEase(k, false, 0.5f); CHECK(k == 0.0f);
+    }
+    {   // SK1: test 22, 22:43:22, the axe in the goon: ms, the hand's gap out along the line and as a whole, its speed (-1 = no time between two reads)
+        struct Row { unsigned ms; float along, gap, mps; };
+        const Row path[] = { { 15, -0.003f, 0.154f, -1.0f }, { 31, -0.143f, 0.210f, 9.51f }, { 47, 0.013f, 0.398f, 18.88f }, { 62, 0.019f, 0.486f, 5.84f }, { 93, -0.039f, 0.552f, 2.80f },
+                             { 93, 0.058f, 0.645f, -1.0f }, { 109, 0.042f, 0.718f, 4.67f }, { 125, 0.077f, 0.747f, 2.90f }, { 140, 0.078f, 0.782f, 2.27f }, { 172, 0.114f, 0.782f, 1.42f },
+                             { 250, 0.251f, 0.820f, 1.29f } };
+        const float d = 0.14f;
+        for (const bool heavy : { false, true }) {
+            Follow f{ true, true, 0.0f, 0.0f };
+            Recoil r;
+            Lost l;
+            const float hold = HoldN(130.0f, true) * (heavy ? kHeavyMul : 1.0f);
+            float s = 0.0f;
+            int ends = 0;
+            const auto step = [&](unsigned ms, float along, float gap, float mps) {
+                const bool end = FollowStep(f, ms, mps, along, gap);
+                ends += end;
+                const Slide o = SlideStep(s, SlideIn{ PullAlong(f, along, gap), d, hold, f.on || ms < kGraceMs });
+                s = o.slide;
+                return o.out || TornOff(r, 1000 + ms, false, TearGap(f, gap), 0.9f) || HandLost(l, 1000 + ms, ms, LoseGap(f, gap));
+            };
+            for (const Row& p : path) { CHECK(!step(p.ms, p.along, p.gap, p.mps) && s == 0.0f); CHECK(f.on == (p.ms < 172)); }
+            CHECK(ends == 1 && f.restAlong > 0.11f && f.restAlong < 0.12f);
+            for (unsigned ms = 270; ms < 2000; ms += 16) { CHECK(!step(ms, 0.25f, 0.82f, 0.1f) && s == 0.0f); }   // it stays there: so does the axe
+            for (unsigned ms = 2000; ms < 2300; ms += 16) { CHECK(!step(ms, 0.02f, 0.05f, 1.0f)); }                // the hand comes back to it ...
+            CHECK(f.restAlong < 0.03f && f.restGap < 0.06f);
+            float at = 0.02f;                                                                                       // ... and pulls it out the way it went in
+            unsigned ms = 2300;
+            while (at < 0.6f && !step(ms, at, at + 0.02f, 1.0f)) { at += 0.01f; ms += 11; }
+            CHECK(heavy ? at > 0.17f && at < 0.26f : at > 0.12f && at < 0.22f);
+        }
+        // the old rule on the same path: out at the end of the grace
+        CHECK(SlideStep(0.0f, SlideIn{ 0.251f, d, 130.0f, false }).out);
+        // a swing that never slows: over at 0.35 s
+        Follow f{ true, true, 0.0f, 0.0f };
+        CHECK(!FollowStep(f, 349, 9.0f, 0.3f, 0.5f) && f.on && FollowStep(f, 350, 9.0f, 0.3f, 0.5f) && !f.on);
+        // carried off for good: the hand still loses it
+        Lost l;
+        CHECK(!HandLost(l, 2000, 1000, LoseGap(f, 1.25f)) && HandLost(l, 2250, 1250, LoseGap(f, 1.25f)));
+        // a thrust: nothing of this
+        Follow t;
+        CHECK(!FollowStep(t, 100, 0.0f, 0.3f, 0.5f) && PullAlong(t, 0.3f, 0.9f) == 0.3f && LoseGap(t, 0.9f) == 0.9f && TearGap(t, 0.9f) == 0.9f);
     }
     std::printf("lodge_logic_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;

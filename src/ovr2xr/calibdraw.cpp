@@ -27,6 +27,15 @@ const char* const kPoseText[calib::kPoses] = {
 };
 // Build C (Jay 2026-11-15): the seated set's 4th pose (spec section 2, seated set "B").
 const char* const kSeated45Text = "BOTH ARMS DOWN AND OUT AT 45 DEGREES - elbows locked";
+// BF1: the body poses (bodyfit_logic.h Pose)
+const char* const kBodyText[5] = {
+    "REST BOTH HANDS ON YOUR STOMACH",
+    "REST BOTH HANDS ON YOUR CHEST",
+    "REACH OVER EACH SHOULDER, as if to grab a weapon",
+    "REST YOUR HANDS ON YOUR WAIST, one on each side",
+    "REST YOUR HANDS ON YOUR THIGHS, as if on a leg holster",
+};
+const char* const kBodyVerdict[5] = { "--", "OK", "not there yet", "not there yet", "not tracked" };
 const char* const kVerdict[5] = { "--", "OK", "not fully extended", "wrong direction", "not tracked" };
 
 // Draw callback: binds the Boxed font's sampler (linear, clamp, MaxLOD 3) on PS slot 0. ImGui's own DX11 backend sets
@@ -135,6 +144,25 @@ void Figure(ImDrawList* dl, ImVec2 c, float s, int pose, ImU32 col)
     }
 }
 
+// BF1: the figure with bent arms, its hands on the body.
+void BodyFigure(ImDrawList* dl, ImVec2 c, float s, int pose, ImU32 col)
+{
+    static const float kHand[5][2] = { { 0.07f, 0.02f }, { 0.10f, -0.30f }, { 0.24f, -0.60f }, { 0.24f, 0.20f }, { 0.20f, 0.48f } };   // from the middle: out, down
+    static const float kElbow[5][2] = { { 0.38f, -0.05f }, { 0.42f, -0.18f }, { 0.48f, -0.62f }, { 0.48f, -0.08f }, { 0.36f, 0.02f } };
+    const int p = pose >= 0 && pose < 5 ? pose : 0;
+    const ImVec2 neck(c.x, c.y - 0.55f * s), hip(c.x, c.y + 0.25f * s);
+    dl->AddCircle(ImVec2(c.x, c.y - 0.75f * s), 0.18f * s, col, 32, 4.0f);
+    dl->AddLine(neck, hip, col, 4.0f);
+    for (int k = 0; k < 2; ++k) {
+        const float sg = k ? 1.0f : -1.0f;
+        dl->AddLine(hip, ImVec2(c.x + sg * 0.25f * s, c.y + 0.95f * s), col, 4.0f);
+        const ImVec2 sh(c.x + sg * 0.2f * s, neck.y + 0.08f * s), el(c.x + sg * kElbow[p][0] * s, c.y + kElbow[p][1] * s), ha(c.x + sg * kHand[p][0] * s, c.y + kHand[p][1] * s);
+        dl->AddLine(sh, el, col, 5.0f);
+        dl->AddLine(el, ha, col, 5.0f);
+        dl->AddCircleFilled(ha, 0.08f * s, kAccent, 16);
+    }
+}
+
 // (The old Ring() helper's circle + arc now sit inline in CalibDraw as the else-branches of ring_track / ring_fill.)
 
 }  // namespace
@@ -226,10 +254,37 @@ void CalibDraw(void* drawList, float w, float h, const void* viewPtr)
             Text(dl, 26.0f, ImVec2(0, h * 0.44f), kText, v.resultLine, true, w);
             Text(dl, 30.0f, ImVec2(0, h - 160), kText, "Squeeze BOTH GRIPS to try again", true, w);
             break;
+        case calib::Screen::Body: {
+            _snprintf_s(line, sizeof(line), _TRUNCATE, "Your body: %d of %d", v.pose + 1, v.bodyCount);
+            Text(dl, 28.0f, ImVec2(0, 686), kDim, line, true, w);
+            Text(dl, 34.0f, ImVec2(0, 140), kText, kBodyText[v.pose >= 0 && v.pose < 5 ? v.pose : 0], true, w);
+            Text(dl, 28.0f, ImVec2(0, 182), kDim, "Hold yourself as you play and look straight ahead", true, w);
+            if (!Art(dl, calibart::kRingTrack, ImVec2(450, 184), ImVec2(850, 584))) { dl->AddCircle(fc, h * 0.24f, kDim, 64, 3.0f); }
+            int tw = 0, th = 0;
+            const unsigned long long ft = CalibArtTex(calibart::kRingFill, &tw, &th);
+            if (ft != 0) { RingFillArt(dl, ft, v.ring); }
+            else if (v.ring > 0.0f) {
+                dl->PathArcTo(fc, h * 0.24f, -1.5707963f, -1.5707963f + v.ring * 6.2831853f, 64);
+                dl->PathStroke(kAccent, 8.0f);
+            }
+            BodyFigure(dl, fc, h * 0.17f, v.pose, kText);
+            const int vr = (v.vR >= 0 && v.vR <= 4) ? v.vR : 0, vl = (v.vL >= 0 && v.vL <= 4) ? v.vL : 0;
+            _snprintf_s(line, sizeof(line), _TRUNCATE, "LEFT: %s", kBodyVerdict[vl]);
+            Text(dl, 34.0f, ImVec2(120, h * 0.45f), vl == 1 ? kOk : kDim, line, false, w);
+            _snprintf_s(line, sizeof(line), _TRUNCATE, "RIGHT: %s", kBodyVerdict[vr]);
+            Text(dl, 34.0f, ImVec2(930, h * 0.45f), vr == 1 ? kOk : kDim, line, false, w);
+            Text(dl, 36.0f, ImVec2(0, h - 160), v.reading ? kAccent : kText,
+                 v.reading ? "HOLD STILL..." : (v.vR == 1 && v.vL == 1) ? "Squeeze and hold BOTH GRIPS" : "Put your hands there", true, w);
+            break;
+        }
+        case calib::Screen::BodyDone:
+            Text(dl, 44.0f, ImVec2(0, h * 0.38f), kOk, "YOUR BODY IS MEASURED", true, w);
+            Text(dl, 28.0f, ImVec2(0, h * 0.50f), kText, "The holsters move to where your hands were. You can still move them by hand.", true, w);
+            break;
         case calib::Screen::Closed:
             break;
     }
-    Text(dl, 26.0f, ImVec2(0, h - 80), kDim, "Hold B to skip", true, w);
+    Text(dl, 26.0f, ImVec2(0, h - 80), kDim, v.skipsToBody ? "Hold B to skip to the body poses" : "Hold B to skip", true, w);
     if (v.skipFrac > 0.0f) {
         // skip bar: cropped art (UV 0..skipFrac) over (390,760)-(390 + 520*skipFrac, 770), else the accent rect.
         int tw = 0, th = 0;

@@ -13,6 +13,7 @@
 #include <openxr/openxr.h>
 
 #include "armory.h"
+#include "assassin.h"
 #include "barpull.h"
 #include "bladeline_logic.h"
 #include "bodygrab.h"
@@ -38,10 +39,12 @@
 #include "propguard.h"
 #include "physrebar.h"
 #include "physhold.h"
+#include "proparc.h"
 #include "playerbody.h"
 #include "propstab.h"
 #include "physdmg.h"
 #include "physworld.h"
+#include "propbat.h"
 #include "propindex.h"
 #include "bodycombat.h"
 #include "propopen.h"
@@ -52,6 +55,7 @@
 #include "xray.h"
 #include "regrip.h"
 #include "stabstick.h"
+#include "takedown.h"
 #include "twohand.h"
 #include "weaponbody.h"
 #include "camhook.h"

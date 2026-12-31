@@ -50,6 +50,17 @@ inline PressPick PickForPress(const float distancesSquared[], const float radii[
     return p;
 }
 
+// WT4 (V1.3, 12:27:18: 2.8 cm outside a full shoulder slot with a glove locked on a hammer, and the old shoulder zone's weapon wheel took the press):
+// who gets a squeeze at the body. The slot inside its own radius, then the glove that shows a lock, then the slot in its further ring, and the old
+// zones (the shoulder's weapon wheel, the hip's item swap) only what none of these has. A hand that holds a weapon has no glove lock.
+enum class PressOf { Slot, Glove, OldZone };
+inline PressOf WhoseGrip(bool slotPlain, bool slotReach, bool gloveLocked, bool handHolds)
+{
+    if (slotPlain) { return PressOf::Slot; }
+    if (gloveLocked && !handHolds) { return PressOf::Glove; }
+    return slotReach ? PressOf::Slot : PressOf::OldZone;
+}
+
 inline void ModelTransform(const float position[3], const float degrees[3], float out[12])
 {
     constexpr float radians = 0.01745329251994329577f;
@@ -145,6 +156,16 @@ inline Action DecideHand(bool slotOccupied, bool handEmpty, bool handHasItem)
     if (slotOccupied) { return handEmpty ? Action::Draw : Action::RefuseOccupied; }
     return handHasItem && !handEmpty ? Action::Store : Action::RefuseEmpty;
 }
+
+// A gun that is let go of goes back ONLY to the holster it was drawn from (homeOf[k] = the weapon last drawn from slot k). V1.3 took the first free holster
+// instead: a shotgun from the inventory settled on the leg and the knife's place was gone. -1 = no holster of its own: the backpack.
+inline int HomeSlot(const int* homeOf, const bool* open, int n, int id)
+{
+    for (int k = 0; k < n && id >= 0; ++k) { if (homeOf[k] == id && open[k]) { return k; } }
+    return -1;
+}
+// A weapon let go at a FULL holster: it takes the place and what hung there goes into the backpack - when this holster takes it and the backpack has room.
+inline bool SwapAtFull(bool slotTakesIt, bool backpackRoom) { return slotTakesIt && backpackRoom; }
 
 // A slot's weapon showing up in a hand that we did not draw it into (the game re-selecting it after a load, a throw, a safe zone):
 // put the hand back to empty (right: the fists, left: nothing). Wait while the game is busy (unavailable / a throw).

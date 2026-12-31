@@ -4,6 +4,7 @@
 #include "../ovr2xr/physhold_logic.h"
 #include "../ovr2xr/physworld_logic.h"
 #include <cstdio>
+#include <initializer_list>
 #include <vector>
 
 using namespace hold;
@@ -298,7 +299,7 @@ static Still StillHold(const Prop& p, bool calm, float tipped, bool caught)
     b.pos = { 0, 1.2f, 0 };
     Drive d[2];
     TwoHands two;
-    Calm still;
+    Follow still;
     Ease ease[2];
     V3 was[2], vel[2], mid0, midVel, spinV;
     Q asked;
@@ -319,8 +320,8 @@ static Still StillHold(const Prop& p, bool calm, float tipped, bool caught)
         if (calm) {
             TwoHandsRebase(two, palm, ask, hq);
             const V3 m = Mul(Add(palm[0], palm[1]), 0.5f);
-            CalmStep(still, m, ask, dt);
-            for (V3& x : palm) { x = Add(x, Sub(still.mid, m)); }
+            FollowStep(still, m, ask, n ? dt : 0.0f);
+            for (V3& x : palm) { x = Add(x, Sub(still.at, m)); }
             ask = still.turn;
         }
         const V3 place = OnePlace(palm, loc, 2, ask), mid = Add(place, Rot(ask, Mul(Add(loc[0], loc[1]), 0.5f)));
@@ -398,9 +399,253 @@ static float Leaning(const Prop& p, bool back, float* shake)
     return deep;
 }
 
+// ==== CY1: the game as it really runs (engine +327520): uneven frames, 50 Hz steps until the physics' clock is past the frame's, the picture between the last two
+// steps, THEN our update. now = false: the hold as it was in test 22. ====
+struct Swing1 { const char* name; float mps, radS; int way; float walk; };   // way 0 = to and fro, 1 = goes 0.7 s, stands 0.5 s
+struct Seen { float mean = 0, worst = 0, turn = 0, late = 0, over = 0; };        // m: the mean of each second's worst, the worst; deg; the arm's lateness, s; past the stop, m
+static const Prop kCarried[] = {
+    { "bucket 1.2 kg", 1.2f, 0.39f, 0.40f, 0.37f, true, { 0.19f, 0.18f, 0.0f } }, { "chair 4 kg", 4.0f, 0.50f, 0.90f, 0.50f, false, { 0.25f, 0.20f, 0.0f } },
+    { "block 16 kg", 16.0f, 0.40f, 0.20f, 0.20f, false, { 0.20f, 0.0f, 0.0f } },  { "bush 18 kg", 18.0f, 0.60f, 0.90f, 0.60f, true, { 0.20f, 0.10f, 0.0f } },
+    { "palm 40 kg", 40.0f, 0.50f, 1.40f, 0.50f, true, { 0.20f, 0.10f, 0.0f } },
+};
+static V3 PathAt(float t, const Swing1& s)
+{
+    if (!s.way) { const float w = 4.0f, a = s.mps / w / 1.14f; return { a * std::sin(w * t), 1.2f + 0.3f * a * std::sin(1.7f * w * t + 0.5f), 0.3f * a * std::sin(0.6f * w * t) }; }
+    const int k = static_cast<int>(t / 1.2f);
+    const float u = std::fmin(1.0f, (t - 1.2f * k) / 0.7f), d = s.mps * 0.7f / 1.875f, m = u * u * u * (10.0f - 15.0f * u + 6.0f * u * u);
+    return { (k & 1) ? d * (1.0f - m) : d * m, 1.2f, 0.0f };
+}
+static Q PathTurn(float t, float radS) { return Exp({ 0.3f * radS / 4.0f * std::sin(4.0f * t), radS / 4.0f * std::sin(4.0f * t), 0.0f }); }
+static Seen Play(const Prop& p, int hands, const Swing1& s, bool now, float noiseMm, int pace)
+{
+    static const int kPace[3][8] = { { 2, 2, 2, 1, 2, 3, 2, 2 }, { 1, 1, 1, 1, 1, 1, 1, 1 }, { 2, 1, 2, 2, 3, 1, 2, 1 } };   // of 90 Hz: 45 / 90 / 55 pictures a second
+    Body b = Make(p), before;
+    const V3 loc[2] = { p.grip, { -p.grip.x, p.grip.y, p.grip.z } }, held = hands == 2 ? V3{ 0, p.grip.y, 0 } : p.grip;
+    b.pos = Sub(PathAt(0, s), held);
+    before = b;
+    Drive d[2];
+    Follow f;
+    Use use;
+    ArmLag arm;
+    V3 was[2], vel[2], mid0, midVel, spin;
+    Q asked;
+    float T = 0, P = 0, ahead = 0.5f * kH, sum = 0, sec = 0, next = 3.0f;
+    int secs = 0;
+    Seen o;
+    for (int n = 0; T < 7.1f; ++n) {
+        const float dt = kPace[pace][n % 8] / 90.0f;
+        T += dt;
+        unsigned steps = 0;
+        for (; P <= T; P += kH, ++steps) {
+            before = b;
+            std::vector<Row> r(6 * hands);
+            for (int h = 0; h < hands; ++h) { Rows(Led(d[h], steps, kH), b, kH, r.data() + 6 * h); }
+            b.v.y -= 9.81f * kH;
+            Solve(b, r, nullptr, 80);
+            Move(b);
+        }
+        const float u = 1.0f - (P - T) / kH;
+        const V3 pos = Add(before.pos, Mul(Sub(b.pos, before.pos), u));
+        const Q turn = NormQ(MulQ(Exp(Mul(Log(MulQ(b.q, Conj(before.q))), u)), before.q));
+        const V3 hand = Add(PathAt(T, s), { s.walk * T, 0, 0 });
+        const Q hq = PathTurn(T, s.radS);
+        ahead = AheadStep(ahead, steps, dt, kH);
+        if (T > 2.0f) {
+            CHECK(std::fabs(ahead - (P - T)) < 0.004f);   // found from the count of steps alone
+            const V3 off = Sub(Add(pos, Rot(turn, held)), hand);
+            sec = std::fmax(sec, Len(off));
+            o.worst = std::fmax(o.worst, Len(off));
+            o.turn = std::fmax(o.turn, 57.3f * Len(Log(MulQ(turn, Conj(hq)))));
+            o.over = std::fmax(o.over, std::fmax(off.x + hand.x - s.walk * T - s.mps * 0.7f / 1.875f, -(off.x + hand.x - s.walk * T)));
+            if (T > next) { sum += sec; ++secs; sec = 0; next += 1.0f; }
+        }
+        V3 palm[2];
+        Q ask = MulQ(Exp({ 0.004f * noiseMm * Rnd(), 0.004f * noiseMm * Rnd(), 0.004f * noiseMm * Rnd() }), hq);
+        for (int h = 0; h < hands; ++h) { palm[h] = Add(Add(hand, hands == 2 ? Rot(hq, { loc[h].x, 0, 0 }) : V3{}), { 0.001f * noiseMm * Rnd(), 0.001f * noiseMm * Rnd(), 0.001f * noiseMm * Rnd() }); }
+        V3 mid = hands == 2 ? Mul(Add(palm[0], palm[1]), 0.5f) : palm[0];
+        const V3 raw = mid;
+        if (now || hands == 1) { FollowStep(f, mid, ask, n ? dt : 0.0f); mid = f.at; ask = f.turn; }
+        const V3 room = Sub(mid, { s.walk * T, 0, 0 });
+        const float late = now ? ArmLateS(p.kg, hands) * UseStep(use, room, n ? dt : 0.0f) : ArmLateS(p.kg, hands);
+        if (T > 2.0f) { o.late = std::fmax(o.late, late); }
+        const Q real = ask;
+        ArmStep(arm, room, ask, late, n ? dt : 0.0f);
+        ask = arm.turn;
+        const V3 by = Add(Sub(mid, raw), Sub(arm.at, room));
+        for (int h = 0; h < hands; ++h) { palm[h] = Add(palm[h], by); if (hands == 2) { palm[h] = Add(Add(raw, by), Rot(MulQ(ask, Conj(real)), Sub(palm[h], Add(raw, by)))); } }
+        const V3 place = OnePlace(palm, loc, hands, ask), middle = Add(place, Rot(ask, held));
+        const float tau = now ? kHoldTauS : 0.015f;
+        if (n) { midVel = Smooth(midVel, Mul(Sub(middle, mid0), 1.0f / dt), dt, tau); spin = Smooth(spin, Mul(Log(MulQ(ask, Conj(asked))), 1.0f / dt), dt, tau); }
+        mid0 = middle;
+        asked = ask;
+        const Firm firm = FirmHold(p.kg, Len(p.grip), hands, 420.0f, 25.0f);
+        for (int h = 0; h < hands; ++h) {
+            const V3 at = Add(place, Rot(ask, loc[h]));
+            if (n) { vel[h] = Smooth(vel[h], Mul(Sub(at, was[h]), 1.0f / dt), dt, tau); }
+            was[h] = at;
+            Drive& e = d[h];
+            e.on = true; e.local = loc[h]; e.at = at; e.turn = ask;
+            e.spin = Asked(spin, now ? kHoldStillRadS : kStillRadS);
+            e.vel = Asked(vel[h], now ? kHoldStillMps : kStillMps);
+            e.forceN = now ? firm.forceN : std::fmax(420.0f, std::fmin(1400.0f, 25.0f * p.kg * (hands > 1 ? 0.65f : 1.0f)));
+            e.torqueNm = now ? firm.torqueNm : std::fmax(25.0f, std::fmin(400.0f, 1.6f * 9.81f * p.kg * Len(p.grip) * (hands > 1 ? 0.65f : 1.0f)));
+            if (now) { e.lead = true; e.ahead = ahead; e.hz = kHoldHz; e.turnHz = kHoldTurnHz; }
+            if (hands == 2) {
+                e.vel = Add(Asked(midVel, now ? kHoldStillMps : kStillMps), Cross(e.spin, Sub(at, middle)));
+                e.turns = h ? Turns::None : Turns::About;
+                e.axis = Norm(Sub(loc[1 - h], loc[h]));
+                e.torqueNm *= 2.0f;
+            }
+        }
+    }
+    o.mean = secs ? sum / secs : 0.0f;
+    return o;
+}
+static void it_stays_with_the_hand()
+{
+    static const Swing1 kCalm[] = { { "carry 1 m/s", 1.0f, 1.0f, 0, 0.0f }, { "stop and go", 1.0f, 0.0f, 1, 0.0f }, { "walk 3 m/s", 0.6f, 1.0f, 0, 3.0f } };
+    static const Swing1 kSwing[] = { { "swing 5 m/s", 5.0f, 4.0f, 0, 0.0f } };
+    std::printf("CY1, 45 uneven pictures a second: the mean of each second's worst, was -> now (worst, turn)\n");
+    for (const Prop& p : kCarried) {
+        for (int hands = p.kg > 20.0f ? 2 : 1; hands <= 2; ++hands) {
+            std::printf("  %-13s %d hand%s", p.name, hands, hands > 1 ? "s" : " ");
+            for (const Swing1& s : kCalm) {
+                const Seen a = Play(p, hands, s, false, 1.0f, 0), b = Play(p, hands, s, true, 1.0f, 0), clean = Play(p, hands, s, true, 0.0f, 0), fast = Play(p, hands, s, true, 1.0f, 1), odd = Play(p, hands, s, true, 1.0f, 2);
+                std::printf(" | %s %3.0f -> %2.0f (%2.0f, %.1f deg; clean %.1f, %.1f)", s.name, a.mean * 1e3f, b.mean * 1e3f, b.worst * 1e3f, b.turn, clean.worst * 1e3f, clean.turn);
+                CHECK(clean.worst < 0.015f && clean.turn < 3.0f);                                           // the brief's: 15 mm and 3 deg
+                CHECK(b.mean < 0.015f && fast.mean < 0.015f && odd.mean < 0.015f && b.worst < 0.022f && b.turn < 3.0f);   // ... and with 1 mm of tracking noise
+                CHECK(b.late == 0.0f && a.mean > 1.8f * b.mean);
+                if (s.way) { CHECK(clean.over < 0.010f && b.over < 0.012f); }                             // nothing swings past the stop
+            }
+            for (const Swing1& s : kSwing) {
+                const Seen b = Play(p, hands, s, true, 1.0f, 0);
+                std::printf(" | %s %3.0f mm behind, the arm %.0f of %.0f ms late", s.name, b.mean * 1e3f, b.late * 1e3f, ArmLateS(p.kg, hands) * 1e3f);
+                if (ArmLateS(p.kg, hands) > 0.0f) { CHECK(b.late > 0.6f * ArmLateS(p.kg, hands)); } else { CHECK(b.late == 0.0f); }   // the weight is there when it is USED
+                CHECK(b.mean < 0.40f);
+            }
+            std::printf("\n");
+        }
+    }
+    // the lateness: nothing below 1.5 m/s, all of it at 4 and more, and never a jump
+    for (const float v : { 1.4f, 4.5f }) {
+        Use s;
+        float last = 0, step = 0;
+        for (int i = 0; i < 180; ++i) { UseStep(s, { i < 90 ? v * i / 90.0f : v * 89.0f / 90.0f, 1, 0 }, i ? 1.0f / 90.0f : 0.0f); step = std::fmax(step, std::fabs(s.u - last)); last = s.u; if (i == 89) { CHECK(v < 1.5f ? s.u == 0.0f : s.u > 0.98f); } }
+        CHECK(step < 0.12f && s.u < 0.01f);
+    }
+    // a snap turn is no speed; the clock's walls; no asking further ahead than kLeadMostS
+    Follow f;
+    FollowStep(f, { 0, 1, 0 }, Q{}, 0.0f);
+    for (int i = 1; i < 30; ++i) { FollowStep(f, { 0.01f * i, 1, 0 }, Q{}, 0.011f); }
+    FollowStep(f, { 0.30f, 1, 0.6f }, Exp({ 0, 0.8f, 0 }), 0.011f);
+    CHECK(Far(f.at, { 0.30f, 1, 0.6f }) < 1e-5f && std::fabs(f.vel.x - 0.91f) < 0.05f && std::fabs(f.vel.z) < 0.01f && Len(f.spin) < 0.01f);
+    CHECK(AheadStep(0.01f, 0, 0.5f, kH) == 0.0f && AheadStep(0.01f, 9, 0.011f, kH) == kH && std::fabs(AheadStep(0.01f, 1, 0.022f, kH) - 0.008f) < 1e-6f);
+    Drive d;
+    d.vel = { 1, 0, 0 };
+    d.ahead = 0.01f;
+    CHECK(Led(d, 1, kH).at.x == 0.0f);
+    d.lead = true;
+    CHECK(std::fabs(Led(d, 1, kH).at.x - 0.03f) < 1e-6f && std::fabs(Led(d, 50, kH).at.x - kLeadMostS) < 1e-6f);
+    d.backstop = true;
+    CHECK(Led(d, 1, kH).at.x == 0.0f);
+}
+
+// ==== WK1: the same, as test 25 played it: the palm that is read is LAST frame's, and our clock runs unevenly against the game's ====
+struct Walked { float worst = 0, jerk = 0, speed = 0; };   // m off the drawn hand; m from one picture to the next (rms); the most the asked speed was wrong, m/s
+static float WalkAt(float t, float mps)   // stands 1 s, starts in 0.2 s, walks, stops at 5 s
+{
+    const auto ramp = [](float x) { return x <= 0.0f ? 0.0f : x >= 0.2f ? x - 0.1f : 0.5f * x * x / 0.2f; };
+    return mps * (ramp(t - 1.0f) - ramp(t - 5.0f));
+}
+static Walked Walk(const Prop& p, float mps, bool now, float clockMs)
+{
+    static const int kPace[8] = { 2, 1, 2, 2, 1, 2, 1, 2 };
+    Body b = Make(p), before;
+    const V3 stand = { 0, 1.2f, 0 };
+    b.pos = Sub(stand, p.grip);
+    before = b;
+    Drive d;
+    Follow f;
+    Base base;
+    V3 palmWas = stand, tgtWas, vel, lastOff;
+    Q asked;
+    float T = 0, P = 0, ahead = 0.5f * kH, clockWas = 0, sq = 0;
+    int n2 = 0;
+    Walked o;
+    for (int n = 0; T < 6.0f; ++n) {
+        T += kPace[n % 8] / 90.0f;
+        const float clock = T + 0.001f * clockMs * Rnd(), dt = n ? std::fmax(0.003f, clock - clockWas) : 0.0f;
+        clockWas = clock;
+        unsigned steps = 0;
+        for (; P <= T; P += kH, ++steps) {
+            before = b;
+            std::vector<Row> r(6);
+            Rows(Led(d, steps, kH), b, kH, r.data());
+            b.v.y -= 9.81f * kH;
+            Solve(b, r, nullptr, 80);
+            Move(b);
+        }
+        const float u = 1.0f - (P - T) / kH;
+        const V3 pos = Add(before.pos, Mul(Sub(b.pos, before.pos), u));
+        const Q turn = NormQ(MulQ(Exp(Mul(Log(MulQ(b.q, Conj(before.q))), u)), before.q));
+        const V3 me = { WalkAt(T, mps), 0, 0 }, hand = Add(me, Add(stand, { 0.03f * std::sin(5.0f * T), 0.02f * std::sin(9.0f * T), 0 }));   // a walking arm
+        const V3 drawn = Add(pos, Rot(turn, p.grip)), point = Add(b.pos, Rot(b.q, p.grip)), off = Sub(drawn, hand);
+        if (T > 0.8f) {
+            o.worst = std::fmax(o.worst, Len(off));
+            sq += Dot(Sub(off, lastOff), Sub(off, lastOff));
+            ++n2;
+        }
+        lastOff = off;
+        // ---- our update: the palm of the LAST frame's arms ----
+        V3 palm = palmWas;
+        palmWas = Add(hand, { 0.001f * Rnd(), 0.001f * Rnd(), 0.001f * Rnd() });
+        ahead = AheadStep(ahead, steps, dt, kH);
+        BaseStep(base, me, dt);
+        if (now) {
+            palm = Add(palm, base.moved);
+            AheadSeen(&ahead, point, drawn, Add(b.v, Cross(b.w, Rot(b.q, p.grip))), kH);
+        }
+        const V3 from = now ? base.at : V3{};
+        FollowStep(f, Sub(palm, from), Q{}, dt);
+        const V3 tgt = f.at;
+        if (n) { vel = Smooth(vel, Real(Mul(Sub(tgt, tgtWas), 1.0f / dt), kMostMps), dt, kHoldTauS); }
+        tgtWas = tgt;
+        const Firm firm = FirmHold(p.kg, Len(p.grip), 1, 420.0f, 25.0f);
+        d.on = true; d.local = p.grip; d.at = Add(tgt, from); d.turn = f.turn; d.lead = true; d.ahead = ahead; d.hz = kHoldHz; d.turnHz = kHoldTurnHz;
+        d.vel = now ? Add(Asked(vel, kHoldStillMps), base.vel) : Asked(vel, kHoldStillMps);
+        d.forceN = firm.forceN; d.torqueNm = firm.torqueNm;
+        if (T > 1.4f && T < 4.8f) { o.speed = std::fmax(o.speed, std::fabs(d.vel.x - mps)); }
+    }
+    o.jerk = std::sqrt(sq / static_cast<float>(n2 ? n2 : 1));
+    return o;
+}
+static void it_walks_with_the_player()
+{
+    std::printf("WK1, walking, last frame's palm, a clock 3 ms uneven: off the drawn hand / from one picture to the next / the speed wrong by, was -> now\n");
+    for (const Prop& p : kCarried) {
+        if (p.kg > 20.0f) { continue; }
+        for (const float mps : { 0.0f, 3.0f, 5.5f }) {
+            const Walked a = Walk(p, mps, false, 3.0f), b = Walk(p, mps, true, 3.0f);
+            std::printf("  %-13s %.1f m/s | %3.0f -> %2.0f mm | %4.1f -> %3.1f mm | %.1f -> %.1f m/s\n", p.name, mps, a.worst * 1e3f, b.worst * 1e3f, a.jerk * 1e3f, b.jerk * 1e3f, a.speed, b.speed);
+            if (mps > 0.0f) { CHECK(b.worst < 0.5f * a.worst && b.jerk < 0.5f * a.jerk && b.speed < 0.5f * a.speed); } else { CHECK(b.worst < 0.02f && b.jerk < 0.004f); }
+        }
+    }
+    Base s;
+    BaseStep(s, { 1, 0, 0 }, 0.0f);
+    CHECK(s.on && Len(s.vel) == 0.0f && Len(s.moved) == 0.0f);
+    BaseStep(s, { 9, 0, 0 }, 0.016f);   // a teleport: neither a speed nor a way to catch up
+    CHECK(Len(s.vel) == 0.0f && Len(s.moved) == 0.0f && s.at.x == 9.0f);
+    float t = 0.5f;
+    CHECK(!AheadSeen(&t, { 0.01f, 0, 0 }, {}, { 0.5f, 0, 0 }, kH) && t == 0.5f);
+    CHECK(AheadSeen(&t, { 0.03f, 0, 0 }, {}, { 3, 0, 0 }, kH) && std::fabs(t - 0.01f) < 1e-6f);
+    CHECK(!AheadSeen(&t, { 0.30f, 0, 0 }, {}, { 3, 0, 0 }, kH));
+}
+
 int main()
 {
     one_hand_is_calm();
+    it_stays_with_the_hand();
+    it_walks_with_the_player();
     // ---- rotations ----
     CHECK(Far(Rot(Exp({ 0, 1.5707963f, 0 }), { 1, 0, 0 }), { 0, 0, -1 }) < 1e-5f);
     CHECK(Far(Log(Exp({ 0.3f, -0.8f, 0.2f })), { 0.3f, -0.8f, 0.2f }) < 1e-5f);
@@ -509,13 +754,6 @@ int main()
         }
     }
     {
-        Calm c;
-        CalmStep(c, { 0, 1, 0 }, Q{}, 0.011f);
-        for (int i = 1; i <= 90; ++i) { CalmStep(c, { 0.022f * i, 1, 0 }, Exp({ 0, 0.04f * i, 0 }), 0.011f); }   // 2 m/s, 3.6 rad/s: it never lags more than the far limit
-        CHECK(std::fabs(c.mid.x - 1.98f) < 0.016f && Len(Log(MulQ(Exp({ 0, 3.6f, 0 }), Conj(c.turn)))) < 0.085f);
-        CalmStep(c, { NAN, 1, 0 }, Q{}, 0.011f);
-        CalmStep(c, { 1, 1, 0 }, Q{}, 0.011f);
-        CHECK(Finite(c.mid));                                        // a bad reading does not stay
         Ease e;
         uint64_t t = 1000;
         float N = 0;
@@ -580,6 +818,7 @@ int main()
         const float mn[3] = { 0.5f, 0.9f, -0.2f }, mx[3] = { 0.9f, 1.3f, 0.2f };
         CHECK(std::fabs(GapToPlayer({ 0, 0, 0 }, mn, mx) - 0.15f) < 1e-4f);
         CHECK(GapToPlayer({ 0.6f, 0, 0 }, mn, mx) < 0.0f);
+        CHECK(!TouchesAgain(0.06f, 100) && TouchesAgain(0.61f, 100) && TouchesAgain(0.06f, 1600) && !TouchesAgain(0.04f, 9000));
         const float hi[3] = { -0.1f, 2.5f, -0.1f }, hi2[3] = { 0.1f, 2.7f, 0.1f };
         CHECK(std::fabs(GapToPlayer({ 0, 0, 0 }, hi, hi2) - 0.70f) < 1e-4f);
     }
@@ -587,6 +826,70 @@ int main()
         hold::Closing c;
         CHECK(!hold::MayStrike(c, 0.601f, 1000) && !hold::MayStrike(c, 0.601f, 1299) && hold::MayStrike(c, 0.601f, 1300));
         CHECK(hold::kShut <= 0.60f);
+    }
+    {   // E: a 25 kg table by its edge. With one wrist's 25 Nm it swings down under the hand; with what it takes to hold it, it stays level
+        const Prop table = { "ot_table_a", 25.0f, 1.2f, 0.75f, 0.7f, false, { 0.6f, 0.0f, 0.0f } };
+        float drop[2] = {}, spin[2] = {};
+        for (int k = 0; k < 2; ++k) {
+            Body b = Make(table);
+            b.pos = Sub({ 0, 1.2f, 0 }, table.grip);
+            Drive d;
+            d.on = true; d.local = table.grip; d.at = { 0, 1.2f, 0 };
+            const Firm f = FirmHold(table.kg, Len(table.grip), 1, 420.0f, 25.0f);
+            CHECK(f.on);
+            d.forceN = k ? f.forceN : 420.0f;
+            d.torqueNm = k ? f.torqueNm : 25.0f;
+            for (int i = 0; i < 150; ++i) {
+                Row r[6];
+                CHECK(Rows(d, b, kH, r));
+                b.v.y -= 9.81f * kH;
+                Solve(b, std::vector<Row>(r, r + 6));
+                Move(b);
+                drop[k] = std::fmax(drop[k], Len(Log(b.q)));
+                spin[k] = std::fmax(spin[k], Len(b.w));
+            }
+        }
+        std::printf("table 25 kg by its edge: 25 Nm turned %.2f rad, up to %.1f rad/s; firm %.2f rad, %.1f rad/s\n", drop[0], spin[0], drop[1], spin[1]);
+        CHECK(drop[0] > 0.5f && drop[1] < 0.10f && spin[1] < 1.0f);
+        CHECK(!FirmHold(60.0f, 0.5f, 1, 420.0f, 25.0f).on && FirmHold(60.0f, 0.5f, 1, 420.0f, 25.0f).forceN == 420.0f);   // too heavy for one hand: as before
+        CHECK(FirmHold(60.0f, 0.5f, 2, 420.0f, 25.0f).on && FirmHold(3.0f, 0.1f, 1, 420.0f, 25.0f).forceN == 420.0f);
+        CHECK(FirmHold(500.0f, 2.0f, 2, 5000.0f, 25.0f).torqueNm <= kFirmMostNm);
+    }
+    {   // the arm: a light thing is not late at all, a heavy one is, and it arrives; standing still nothing moves
+        CHECK(ArmLateS(2.0f, 1) == 0.0f && ArmLateS(3.0f, 1) == 0.0f && ArmLateS(10.0f, 1) > 0.04f && ArmLateS(10.0f, 1) < 0.10f);
+        CHECK(ArmLateS(25.0f, 1) > ArmLateS(25.0f, 2) && ArmLateS(200.0f, 1) <= kArmMostS);
+        ArmLag a;
+        ArmStep(a, { 0, 1, 0 }, Q{}, 0.15f, 0.011f);
+        CHECK(Far(a.at, { 0, 1, 0 }) < 1e-6f);
+        ArmStep(a, { 0.2f, 1, 0 }, Exp({ 0, 0.4f, 0 }), 0.15f, 0.011f);
+        CHECK(a.at.x > 0.0f && a.at.x < 0.05f);
+        for (int i = 0; i < 90; ++i) { ArmStep(a, { 0.2f, 1, 0 }, Exp({ 0, 0.4f, 0 }), 0.15f, 0.011f); }
+        CHECK(Far(a.at, { 0.2f, 1, 0 }) < 0.002f && Len(Log(MulQ(a.turn, Conj(Exp({ 0, 0.4f, 0 }))))) < 0.01f);
+        ArmStep(a, { 3.0f, 1, 0 }, Exp({ 0, 2.5f, 0 }), 0.15f, 0.011f);   // never further behind than kArmBehindM
+        CHECK(Far(a.at, { 3.0f, 1, 0 }) < kArmBehindM + 1e-4f && Len(Log(MulQ(a.turn, Conj(Exp({ 0, 2.5f, 0 }))))) < kArmBehindRad + 1e-3f);
+        ArmStep(a, { 0, 1, 0 }, Q{}, 0.0f, 0.011f);
+        CHECK(Far(a.at, { 0, 1, 0 }) < 1e-6f);
+    }
+    {   // the walk
+        CHECK(WalkScale(0.0f) == 1.0f && WalkScale(15.0f) == 1.0f && WalkScale(25.0f) < 1.0f && std::fabs(WalkScale(40.0f) - 0.92f) < 1e-5f);
+        CHECK(WalkScale(30.0f) < WalkScale(25.0f) && WalkScale(500.0f) >= 1.0f - kWalkMost);
+    }
+    {   // the drawn hand: a tremble of the prop is not in it, a real difference comes in slowly
+        Give g;
+        float most = 0.0f;
+        for (int i = 0; i < 200; ++i) { most = std::fmax(most, Len(Log(hold::HandTurn(g, Exp({ (i & 1) ? 0.12f : -0.12f, 0, 0 }), Q{}, 0.011f)))); }
+        CHECK(most < 1e-4f);
+        CHECK(Len(Log(hold::HandTurn(g, Exp({ 0.5f, 0, 0 }), Q{}, 0.011f))) < 0.06f);
+        Q h;
+        for (int i = 0; i < 100; ++i) { h = hold::HandTurn(g, Exp({ 0.5f, 0, 0 }), Q{}, 0.011f); }
+        CHECK(std::fabs(Len(Log(h)) - (0.5f - kGiveRad)) < 0.01f);
+    }
+    {   // the easing on a wall, for any weight once asked for; the old limit stays the default
+        Ease e;
+        CHECK(EasedN(e, 0.5f, 25.0f, 600.0f, 1000, 0.011f) == 600.0f);
+        float n = 600.0f;
+        for (int i = 0; i < 200; ++i) { n = EasedN(e, 0.5f, 25.0f, 600.0f, 1000 + i * 11, 0.011f, 1e6f); }
+        CHECK(n < 600.0f && n >= 25.0f * 9.81f);
     }
     std::printf("physhold_logic: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;

@@ -6,6 +6,7 @@
 // The game's own reload is never started for a manual gun: this decides the steps, the driver (reload.cpp) draws the parts, withholds
 // R2 and calls the game's own add-bullet +DAF160 when callAddBullet is set. One Machine per gun ITEM (a switch keeps its state).
 #pragma once
+#include <cmath>
 
 namespace dlvr {
 namespace reload {
@@ -34,7 +35,36 @@ inline bool IsTableGun(Family f) { return f == Family::Smg || f == Family::Rifle
 // Pure; two bool ops - safe per poll.
 inline bool ReloadOwnsLeftPress(bool stepLive, bool inReloadGrabZone) { return stepLive || inReloadGrabZone; }
 inline bool TwoHandPressRefused(bool holsterOwnsPress, bool reloadOwnsPress) { return holsterOwnsPress || reloadOwnsPress; }
+// Test 20: a new rifle dropped its magazine in the first update it was in the hand. The presses are counted by the pad thread, and one made while no gun ran
+// its steps (or for the gun before) waited for the next gun. A press counts only for the gun that ran its steps just before it.
+constexpr unsigned long long kPressGapMs = 300;
+struct PressCount {
+    long seen = 0;
+    bool Take(long seq, bool runningOn, bool* old)     // runningOn = this same gun ran its steps within kPressGapMs; *old = a press was thrown away
+    {
+        const bool fresh = seq != seen;
+        seen = seq;
+        if (old) { *old = fresh && !runningOn; }
+        return fresh && runningOn;
+    }
+};
 enum class Step { Idle, Pulling, MagInHand, Empty, FreshInHand, NeedsRack, Racking };
+// LH1 (Jay 2026-12-30: "if I have not racked the gun after inserting a new mag, I cannot perform any other action"): only a step the hand is ON owns a press
+// made anywhere. While the gun waits - for a magazine, or for its rack - a press away from its parts is free: the fore-end, a holster, a prop.
+inline bool HandOnIt(Step s) { return s == Step::Pulling || s == Step::MagInHand || s == Step::FreshInHand || s == Step::Racking; }
+// LH2: how far a hand is from a magazine: from the line of it, the grab spot and `len` on down out of the well, not from one dot. along / off: where it is on that line
+inline float MagLineDist(const float h[3], const float spot[3], const float out[3], float len, float* along, float* off)
+{
+    float d[3], t = 0.0f, a2 = 0.0f, o2 = 0.0f;
+    for (int k = 0; k < 3; ++k) { d[k] = h[k] - spot[k]; t += d[k] * out[k]; }
+    const float c = t < 0.0f ? 0.0f : t > len ? len : t;
+    for (int k = 0; k < 3; ++k) { const float a = d[k] - c * out[k], o = d[k] - t * out[k]; a2 += a * a; o2 += o * o; }
+    if (along) { *along = t; }
+    if (off) { *off = std::sqrt(o2); }
+    return std::sqrt(a2);
+}
+constexpr float kMagLineM = 0.10f;                       // that long, on every gun
+constexpr float kUnderPistolM = 0.09f, kUnderPistolOffM = 0.06f;   // a pistol: a hand under its grip is at the magazine, one round the grip holds the gun
 enum class Event { None, Grab, PullOut, Drop, PouchTake, PouchEmpty, SnapBack, Seat, RackPull, RackDone, Done, Catch };
 // What the player just DID this update - the sound and the haptic pulse hang off it (solid guns plan Task 3 / 5).
 // Cock (2026-11-10): the revolver fan-cock's hammer sound - only the revolver driver plays it (RvCock maps CMachine's RackDone to it).

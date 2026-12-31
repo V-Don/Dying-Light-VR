@@ -33,7 +33,7 @@ bool BodyGrabBegin(int hand, void* ai, const float handWorld[3]);
 // The open-hand push and grab (plan 2026-10-31-open-hand-push-and-grab Task 4), game thread: queue a grab of a LIVE enemy the game
 // has knocked down (its ragdoll up) at the hand's world point - no "must be dead" test, no ragdoll restart (refused when none is up).
 // Its END is BodyGrabEnd, or the enemy's ragdoll ending (it gets up). False = refused here (body_grab off, bad arguments).
-bool BodyGrabBeginLive(int hand, void* ai, const float handWorld[3]);
+bool BodyGrabBeginLive(int hand, void* ai, const float handWorld[3], bool limp = false);   // limp (KN1): not stiffened, it hangs from the hand
 // Pad thread, on any END of a drag: stop pushing (the body keeps the velocity it has - the fling). Never sets a velocity.
 void BodyGrabEnd(int hand, const char* why);
 // Game thread, once per player update: the player-update tail (boneblend.cpp HookTail), after the frame's physics step

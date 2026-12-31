@@ -20,7 +20,9 @@
 #include "impact.h"        // ImpactNoteTouch
 #include "lidhand.h"       // LidHandCarrying
 #include "palmlay_logic.h"  // G3
+#include "plant_logic.h"    // round 22
 #include "physhold.h"       // G1 / G2: safe hands, the joint hold
+#include "proparc.h"        // C: the throwing arc
 #include "playerbody.h"     // LimbWeigh
 #include "propopen.h"       // G4
 #include "proppush_logic.h" // G5
@@ -30,6 +32,7 @@
 #include "propkick.h"       // K1
 #include "propindex.h"     // PropIndexNear - the shared prop map (no radius scans here)
 #include "propindex_logic.h"
+#include "boxreach_logic.h" // round 24
 #include "propphys_logic.h" // P2: WeighedDown (the climbing rule), ActorShove (actors push props)
 #include "pushgrab.h"      // PushGrabHandActive
 #include "propstab.h"      // P1: a weapon lodged in a prop - the grip, the press and the blow stand down
@@ -259,6 +262,12 @@ unsigned g_missLines = 0;
 ULONGLONG g_missPend[2] = {};     // P3: a press that found no prop, judged 300 ms later
 float g_missAt[2][3] = {};
 ULONGLONG g_swapTryMs[2] = {};
+volatile ULONGLONG g_looseMs[2] = {};   // F: the palm is on a loose static (a block, a pot): climbing yields for kLooseMs
+int g_looseId[2] = { -1, -1 };
+unsigned g_looseLines = 0;
+bool g_pileGave[2] = { false, false };   // round 22, item 6: this squeeze has had its one look at a pallet
+unsigned g_pileLines = 0;
+constexpr ULONGLONG kLooseMs = 450;
 unsigned g_swapLines = 0;
 unsigned g_hazardLines = 0;
 unsigned g_seeLines = 0, g_rollLines = 0, g_hitLines = 0, g_gripLines = 0;
@@ -314,7 +323,7 @@ struct Grip {
     int   body = -1;
     V3    local;              // the held point, body-local
     float mass = 0.0f;
-    ULONGLONG at = 0, buzzMs = 0, logMs = 0, noteMs = 0, wakeUntil = 0;
+    ULONGLONG at = 0, logMs = 0, noteMs = 0, wakeUntil = 0;
     float peak = 0.0f;
     bool  waking = false;
     bool  limb = false;       // H2: a severed limb
@@ -378,10 +387,54 @@ void PutDownTick(ULONGLONG now)
     }
 }
 
+// TH1 (test 26, the bush of 13:22: it went off turning at 4 - 7 rad/s, what the last tremble of two hands had left in it): what is thrown flies as it left
+// the hand, like the game's own propane tank. Its turn is taken away at the let-go and kept away until it meets something.
+struct Flying { void* obj = nullptr; int id = -1, body = -1; ULONGLONG ms = 0; float had = 0.0f, most = 0.0f, vy = 0.0f; int fixes = 0; char mesh[48] = {}; };
+Flying g_flying[4];
+unsigned g_flyLines = 0;
+void FlyBegin(void* obj, int id, int bi, void* body, const float at[3], const float v[3])
+{
+    float lv[3], w[3];
+    Flying f;
+    f.obj = obj; f.id = id; f.body = bi; f.ms = GetTickCount64(); f.vy = v[1];
+    f.had = HeavyPropBodyMotion(obj, bi, at, lv, w) ? heavy::Len(ToV(w)) : 0.0f;
+    PropHit p;
+    std::snprintf(f.mesh, sizeof(f.mesh), "%s", PropIndexGet(obj, &p) ? p.mesh : "?");
+    CallSet(g_setAng, body, {});
+    Flying* s = &g_flying[0];
+    for (Flying& x : g_flying) { if (x.obj == obj) { s = &x; break; } if (x.ms < s->ms) { s = &x; } }
+    *s = f;
+}
+void FlyTick(ULONGLONG now)
+{
+    for (Flying& f : g_flying) {
+        if (!f.obj) { continue; }
+        float c[3], v[3], lv[3], w[3];
+        const bool ok = g_g[0].obj != f.obj && g_g[1].obj != f.obj && BodyGrabObjectAlive(f.obj, f.id) && BodyGrabBodyVel(f.obj, f.body, c, v);
+        void* body = ok ? BodyGrabBodyPtr(f.obj, f.body) : nullptr;
+        const float spin = body && HeavyPropBodyMotion(f.obj, f.body, c, lv, w) ? heavy::Len(ToV(w)) : 0.0f;
+        const bool met = body && heavy::FlightOver(static_cast<float>(now - f.ms) / 1000.0f, Contacts(body), v[1] - f.vy);
+        if (body && !met) {
+            f.vy = v[1];
+            f.most = std::fmax(f.most, spin);
+            if (spin > heavy::kFlySpin && CallSet(g_setAng, body, {})) { ++f.fixes; }
+            continue;
+        }
+        if (g_flyLines < 200) {
+            ++g_flyLines;
+            LOG("[FLY] '%s' flew %.2f s: it turned at %.1f rad/s in the hand, at most %.1f in the air (stopped %d times)%s", f.mesh, (now - f.ms) / 1000.0f, f.had, f.most, f.fixes,
+                body ? "" : " | gone, or in a hand again");
+        }
+        f = Flying{};
+    }
+}
+
 // P13: two hands never open in the same update: the one that let go of this prop first, a moment ago, still counts for the throw.
 constexpr ULONGLONG kBothMs = 250;
 struct FirstOff { void* obj = nullptr; ULONGLONG ms = 0; } g_firstOff;
+uintptr_t g_arcPlayer = 0;   // C: the player of this update, for the arc's rays at a let-go
 
+constexpr char kGripOpened[] = "the grip opened";
 void GripEnd(int h, const char* why)
 {
     Grip& g = g_g[h];
@@ -402,6 +455,21 @@ void GripEnd(int h, const char* why)
                 const float sp = heavy::Len(ToV(v));
                 void* body = BodyGrabBodyPtr(g.obj, g.body);
                 if (body && CallSet(g_setLin, body, heavy::Mul(ToV(v), cap / sp))) { LOG("[PROP-HOLD] its speed at the let-go CAPPED %.1f -> %.1f m/s (%.1f kg, %s)", sp, cap, g.mass, both ? "two hands" : "one hand"); }
+            }
+            // C / AT1: it goes along the arc that was shown. Only what the hand opened on: slipped, torn off or gone is no throw
+            const bool kOpened = std::strcmp(why, kGripOpened) == 0;
+            if (g_g[1 - h].obj != g.obj && !g.pushOnly && BodyGrabObjectAlive(g.obj, g.id) && BodyGrabBodyVel(g.obj, g.body, c, v)) {
+                void* body = BodyGrabBodyPtr(g.obj, g.body);
+                bool still = false;
+                const ArcOff how = body && kOpened ? PropArcLetGo(g_arcPlayer, g.obj, g.id, g.body, c, v, Contacts(body), &still) : ArcOff::Own;
+                const bool arc = how == ArcOff::Threw;
+                if (how != ArcOff::Own) { CallSet(g_setLin, body, ToV(v)); if (still) { CallSet(g_setAng, body, {}); } }
+                if (body && kOpened && how != ArcOff::Dropped && (arc || heavy::Len(ToV(v)) >= heavy::kThrownMps)) {
+                    FlyBegin(g.obj, g.id, g.body, body, c, v);
+                    const float amp = std::fmin(0.8f, 0.3f + 0.04f * heavy::Len(ToV(v)));   // HA1: picked up, hit something, thrown - nothing else is felt
+                    Buzz(h, amp, 60);
+                    if (both) { Buzz(1 - h, amp, 60); }
+                }
             }
             // G3: let go slowly while it stands on something = it stands. The hand's last tremble is no throw.
             float w[3];
@@ -428,6 +496,16 @@ bool HandFree(uintptr_t player, int h)
 {
     return !BarPullHandActive(h) && FistSwapHandEmpty(player, h) && !ClimbOwnsArms() && !BodyGrabHandActive(1 - h) && !PushGrabHandActive(1 - h) &&
            !LidHandCarrying(h) && !PhysWorldHolding(h) && !RegripHandBusy(h) && !PropStabLodged(h) && !StabStickLodged(h);
+}
+
+// A handle or a cart's bar near the palm that takes the grip: its place, or null. The offer and the grip ask the same.
+const char* HandleNear(void* o, const float hp[3], bool limb, float hw[3])
+{
+    const char* name = nullptr;
+    PropPhysInfo fam;
+    if (!limb && PropIndexHandleAt(o, hp, 0.12f, hw, &name) && PropPalmLay && !lay::RealHandle(name, PropIndexPhys(o, &fam) ? fam.key : nullptr)) { name = nullptr; }
+    if (!limb && !name && CartBarAt(o, hp, 0.15f, hw)) { name = "the cart's bar"; }   // public test 2: a hand near the bar takes the bar
+    return name;
 }
 
 // The grip starts on the claimed object: wake it if frozen, then hold the point the hand is on.
@@ -473,12 +551,9 @@ void GripStart(uintptr_t player, int h, void* o, V3 hand, ULONGLONG now)
     const float hp[3] = { hand.x, hand.y, hand.z };
     // P3 HANDLES AS GRAB POINTS: a handle part within 12 cm of the palm takes the grip (a jerry can by its handle, a toolbox by its bar)
     float hw[3];
-    const char* handleName = nullptr;
     V3 holdPt = hand;
     float snapM = 0.0f;
-    PropPhysInfo fam;
-    if (!limb && PropIndexHandleAt(o, hp, 0.12f, hw, &handleName) && PropPalmLay && !lay::RealHandle(handleName, PropIndexPhys(o, &fam) ? fam.key : nullptr)) { handleName = nullptr; }
-    if (!limb && !handleName && CartBarAt(o, hp, 0.15f, hw)) { handleName = "the cart's bar"; }   // public test 2: a hand near the bar takes the bar
+    const char* const handleName = HandleNear(o, hp, limb, hw);
     if (handleName) {
         holdPt = ToV(hw);
         snapM = heavy::Len(heavy::Sub(holdPt, hand));
@@ -488,10 +563,10 @@ void GripStart(uintptr_t player, int h, void* o, V3 hand, ULONGLONG now)
     float surfGap = snapM, into[3] = {};
     if (PropSafeHands && !handleName) {
         float sp[3];
-        if (!HoldSurfacePoint(player, o, hp, limb ? std::fmax(HeavyGripReachM, 0.15f) : HeavyGripReachM, sp, &surfGap, &how, into)) {
+        if (!HoldSurfacePoint(player, o, hp, limb ? std::fmax(HeavyGripReachM, 0.15f) : HeavyGripReachM + plant::kGripMoreM, sp, &surfGap, &how, into)) {
             if (g_gripLines < 200) {
                 ++g_gripLines;
-                LOG("[PROP-HOLD] %s hand: NO GRIP on %p '%s' - its surface is %.2f m from the palm (%s), the reach is %.2f", h ? "LEFT" : "RIGHT", o, live.mesh, surfGap, how, HeavyGripReachM);
+                LOG("[PROP-HOLD] %s hand: NO GRIP on %p '%s' - its surface is %.2f m from the palm (%s), the reach is %.2f", h ? "LEFT" : "RIGHT", o, live.mesh, surfGap, how, HeavyGripReachM + plant::kGripMoreM);
             }
             g = Grip{};
             InterlockedExchangePointer(&g_claimObj[h], nullptr);
@@ -662,7 +737,7 @@ void GripTick(uintptr_t player, int h, ULONGLONG now)
         else if (g.waking && !claim) { g = Grip{}; }
         return;
     }
-    if (!claim) { GripEnd(h, "the grip opened"); return; }
+    if (!claim) { GripEnd(h, kGripOpened); return; }
     if (!gripOk || !HandFree(player, h)) { GripEnd(h, "the hand is busy"); return; }
     if (!BodyGrabObjectAlive(g.obj, g.id)) { GripEnd(h, "the object is gone"); return; }
     if (g.joint) {   // G2
@@ -676,7 +751,6 @@ void GripTick(uintptr_t player, int h, ULONGLONG now)
             if (BothPress(g.obj, now) > 100.0f) { SlideNote(g.obj, g.body, kByHands, g.mass, BothPress(g.obj, now)); }
         }
         Pin(h, true, hn.pin, hn.laid ? hn.rot : gc, hn.laid ? 4 : 5);
-        if (hn.load > 0.25f && now - g.buzzMs >= 120) { g.buzzMs = now; Buzz(h, 0.06f + 0.45f * hn.load, 30); }
         if (now - g.noteMs >= 1000) { g.noteMs = now; ImpactNoteTouch(g.obj); }
         if (Known* k = Find(g.obj)) { k->playerMs = now; k->seenMs = now; }
         return;
@@ -696,7 +770,6 @@ void GripTick(uintptr_t player, int h, ULONGLONG now)
     g.peak = std::fmax(g.peak, f.load);
     // the drawn hand stays on the held point (the object's weight holds it back)
     Pin(h, true, at, gc);
-    if (f.load > 0.25f && now - g.buzzMs >= 120) { g.buzzMs = now; Buzz(h, 0.06f + 0.45f * f.load, 30); }
     if (now - g.noteMs >= 1000) { g.noteMs = now; ImpactNoteTouch(g.obj); }
     if (Known* k = Find(g.obj)) { k->playerMs = now; k->seenMs = now; }
     if (now - g.logMs >= 2500 && g_gripLines < 200) {
@@ -717,7 +790,7 @@ void* g_onPropObj[2] = { nullptr, nullptr };
 bool g_onPropDown[2] = { false, false };    // P2: the prop under the hand is weighed down - a climbing hold again
 ULONGLONG g_onPropStackMs[2] = { 0, 0 };
 unsigned g_onPropLines = 0;
-void OnPropTick(int h)
+void OnPropTick(uintptr_t player, int h)
 {
     float gp[3], gc[9];
     void* on = nullptr;
@@ -728,6 +801,11 @@ void OnPropTick(int h)
         if (!p.obj || !p.movable || (p.kind & propidx::kWeapon) || p.mass > kOnPropMaxKg) { continue; }
         if (std::strncmp(p.cls, "AIRelict", 8) == 0) { continue; }   // P3 (test 31): a gore scrap under the hand never takes the climb; H2: nor a limb, its box is the whole enemy's
         if (p.wmx[0] - p.wmn[0] > kOnPropMaxSide || p.wmx[1] - p.wmn[1] > kOnPropMaxSide || p.wmx[2] - p.wmn[2] > kOnPropMaxSide) { continue; }
+        if (PropSafeHands && plant::Find(p.mesh)) {   // round 22: its box is mostly air between leaves. The climb yields only where the hand can take the plant
+            float sp[3], gap = 99.0f;
+            const char* how = nullptr;
+            if (!HoldSurfacePoint(player, p.obj, gp, HeavyGripReachM + 0.03f, sp, &gap, &how)) { continue; }
+        }
         on = p.obj;
         // P2 WEIGHED DOWN = CLIMBABLE (test 30, MAIN): what rests on it (stacks of stacks), re-read when the hand comes onto it and every
         // 250 ms after. The rule is propphys::WeighedDown: load > 2 x its own mass, or it and its load > 80 kg with >= 10 kg on top.
@@ -804,7 +882,7 @@ void MissReport(uintptr_t player, int h, const float gp[3])
     }
     // BK2: a hand on a static mesh has lines of its own - in test 15 the 80 were gone at 08:50:35, nineteen minutes before the refused blocks
     static unsigned s_staticLines = 0;
-    if (onStatic ? s_staticLines >= 80 : g_missLines >= 80) { return; }
+    if (onStatic ? s_staticLines >= 300 : g_missLines >= 200) { return; }
     ++(onStatic ? s_staticLines : g_missLines);
     char nearTxt[160] = "no prop in the index within 1.8 m";
     if (nearOk) {
@@ -832,6 +910,10 @@ void SqueezeSummary(ULONGLONG now)
     g_sqSumMs = now;
 }
 
+ULONGLONG g_boxTookMs[2] = { 0, 0 };        // round 24: this hand's last swap by the box
+ULONGLONG g_boxTryMs[2] = { 0, 0 };         // round 24: the last look for things without a shape
+unsigned g_boxLines = 0;
+volatile LONG64 g_swapMs[2] = { 0, 0 };   // round 22: this hand's last swap of a static thing (written on the game thread, read by the pad's)
 // A heavy object within reach of this free hand's palm (10 Hz): the nearest whose surface the hand is on. Logs what it sees (the probe).
 void Candidate(uintptr_t player, int h, ULONGLONG now)
 {
@@ -886,6 +968,16 @@ void Candidate(uintptr_t player, int h, ULONGLONG now)
             }
             if (!okC) { continue; }
             if (++rays > 3) { break; }   // at most three objects tested a scan (each test is up to 8 engine rays)
+            // round 22, THE OFFER IS THE GRIP: what has boxes of its own (and every plant) is measured as GripStart will measure it, not by the engine's box
+            // round 24: and what has no shape while it is frozen: its box, or the table under the plate would always be nearer
+            if (PropSafeHands && (PropHasFit(o) || plant::Find(hits[i].mesh) || PropIndexBoxOnly(hits[i].mesh))) {
+                float hw[3], sp[3], g = 99.0f;
+                const char* how = nullptr;
+                if (HandleNear(o, gp, false, hw)) { g = heavy::Len(heavy::Sub(ToV(hw), ToV(gp))); }
+                else if (!HoldSurfacePoint(player, o, gp, HeavyGripReachM, sp, &g, &how)) { continue; }
+                if (g < bestGap) { bestGap = g; best = o; }
+                continue;
+            }
             // the surface: a ray from just behind the palm toward the box's nearest point (the centre when the palm is inside it)
             const float* aim = hits[i].dist > 0.01f ? hits[i].closest : centre;
             V3 dir = heavy::Sub(ToV(aim), ToV(gp));
@@ -923,10 +1015,72 @@ void Candidate(uintptr_t player, int h, ULONGLONG now)
         }
         // P3 STATIC CLUTTER BECOMES A PROP: a hand closing (squeeze 0.25+) within 8 cm of a declared static mesh - the game's swap list or
         // ours - swaps it now, so the prop is there when the press lands (the light hold and the heavy grip look for it then)
-        if (!best && sq >= 0.25f && now - g_swapTryMs[h] >= 150) {
+        // F: the same look with an open hand near a loose block or a pot: climbing must know BEFORE the press that the palm is on something to pick up
+        const bool closes = sq >= 0.25f;
+        if (!closes) { g_pileGave[h] = false; }
+        // Round 24, PLATES: a small thing without a collision shape is found by its box, only by a closing hand, and only where it is nearer than what the hand
+        // touches otherwise (the table's top, the ledge it climbs by). It becomes a prop as below; the same squeeze takes it (SwapWait).
+        const bool waits = boxreach::Waits(g_boxTookMs[h], now, closes);
+        if (closes && !waits && now - g_boxTryMs[h] >= 100) {
+            g_boxTryMs[h] = now;
+            PropLevelHit bh, under;
+            const char* why = "";
+            const bool found = PropIndexBoxAt(player, gp, &bh, &why);
+            if (found) {
+                const float other = best ? bestGap : PropIndexLevelAt(player, gp, &under, boxreach::kReachM + 0.05f) ? under.gap : 99.0f;
+                if (boxreach::Before(bh.gap, other, bh.leaves)) {
+                    const bool ok = PropIndexSwapStatic(player, bh, &why);
+                    if (ok) {
+                        ++g_sqSwaps;
+                        PropIndexStackTaken(bh);
+                        InterlockedExchange64(&g_swapMs[h], static_cast<LONG64>(now));
+                        g_boxTookMs[h] = now;
+                        g_looseMs[h] = now;        // climbing leaves this squeeze to the hand
+                        g_swapTryMs[h] = now;      // and the table under it stays what it is
+                        best = nullptr;
+                    }
+                    if ((ok || why[0]) && g_boxLines < 80) {
+                        ++g_boxLines;
+                        // [PROBE: PROPS] gate=heavy_props  site=FLAT  log-only=no
+                        LOG("[PROPS] BOX SWAP %s hand - static '%s' skin '%s' (simple object #%d, %s) %.2f m from the palm, the next thing %.2f m: %s%s", h ? "LEFT" : "RIGHT",
+                            bh.mesh, bh.skin, bh.id, bh.leaves ? "by its leaves" : "no collision shape", bh.gap, other, ok ? "NOW A PHYSICS OBJECT - the same squeeze takes it" : "*** not swapped: ", ok ? "" : why);
+                    }
+                }
+            } else if (why[0] && g_boxLines < 80) {
+                ++g_boxLines;
+                LOG("[PROPS] BOX SWAP %s hand - none: %s", h ? "LEFT" : "RIGHT", why);
+            }
+        }
+        if (!best && !waits && now - g_swapTryMs[h] >= (closes ? 100u : 200u)) {
             g_swapTryMs[h] = now;
             PropLevelHit lh;
-            if (PropIndexLevelAt(player, gp, &lh, 0.12f) && lh.simple && lh.dyn >= 0 && lh.gap <= 0.08f) {
+            const bool simple = PropIndexLevelAt(player, gp, &lh, propidx::kLooseReachM + 0.03f, true) && lh.simple, on = simple && lh.dyn >= 0;
+            const bool loose = on && propidx::LooseByHand(lh.mesh) && lh.gap <= propidx::kLooseReachM;
+            if (loose) {
+                g_looseMs[h] = now;
+                if (g_looseLines < 60 && g_looseId[h] != lh.id) {
+                    ++g_looseLines;
+                    LOG("[PROPS] LOOSE %s hand is on static '%s' (simple object #%d), %.2f m from the palm: the hand may take it, climbing leaves it", h ? "LEFT" : "RIGHT", lh.mesh, lh.id, lh.gap);
+                }
+                g_looseId[h] = lh.id;
+            }
+            // round 22, item 6: a loose block that is drawn into its pallet. A real loose one in reach was found first (on). None left: the pallet is a climbing hold again
+            PropPalletHit ph;
+            if (simple && !on && !g_pileGave[h] && PropPalletAt(player, gp, lh, &ph) && ph.left > 0) {
+                g_looseMs[h] = now;
+                if (closes) {
+                    const char* why = "";
+                    const bool ok = PropPalletTake(player, ph, &why);
+                    if (g_pileLines < 60) {
+                        ++g_pileLines;
+                        // [PROBE: PROPS] gate=heavy_props  site=FLAT  log-only=no
+                        LOG("[PROPS] BLOCK %s hand squeezes on loose block %d of pallet #%d, %.2f m from the palm: %s%s", h ? "LEFT" : "RIGHT", ph.block, ph.id, static_cast<double>(ph.gap),
+                            ok ? "a separate one is there to take" : "*** none: ", ok ? "" : why);
+                    }
+                    if (ok) { ++g_sqSwaps; InterlockedExchange64(&g_swapMs[h], static_cast<LONG64>(now)); }
+                }
+            }
+            if (closes && on && (loose || lh.gap <= propidx::kSwapReachM)) {
                 const char* why = "";
                 const bool ok = PropIndexSwapStatic(player, lh, &why);
                 if ((ok || why[0]) && g_swapLines < 80) {
@@ -936,9 +1090,10 @@ void Candidate(uintptr_t player, int h, ULONGLONG now)
                         lh.skin, lh.id, PropIndexListText(player, PropIndexDynScope(lh)), lh.gap,   // P16: the list by the map
                         ok ? "NOW A PHYSICS OBJECT - squeeze to take it" : "*** not swapped: ", ok ? "" : why);
                 }
-                if (ok) { ++g_sqSwaps; PropIndexStackTaken(lh); }
+                if (ok) { ++g_sqSwaps; PropIndexStackTaken(lh); InterlockedExchange64(&g_swapMs[h], static_cast<LONG64>(now)); }
             }
         }
+        if (closes && (best || g_swapTryMs[h] == now)) { g_pileGave[h] = true; }   // one block a squeeze, and only where the hand closed: a fist brought onto a pallet takes none
         g_missSq[h] = sqDown;
     }
     InterlockedExchangePointer(&g_cand[h], best);
@@ -957,8 +1112,14 @@ void NoteFrozen(void* o, int id, ULONGLONG now)
 {
     Frozen* slot = nullptr;
     for (Frozen& f : g_fz) { if (f.obj == o && f.id == id) { f.seenMs = now; return; } }
-    for (Frozen& f : g_fz) { if (!f.obj || now - f.seenMs > 5000) { slot = &f; break; } }
-    if (!slot) { return; }
+    // TH3: full, it refused whatever came, however near. The scan goes nearest first: the nearest kFrozen stay
+    const int at = propidx::NearSlot(g_fz, kFrozen, now);
+    if (at < 0) {
+        static unsigned s_full = 0;
+        if (s_full++ < 10) { LOG("[HEAVY] FULL: more than %d frozen props within 8 m, the farther ones are not hit by blows", kFrozen); }
+        return;
+    }
+    slot = &g_fz[at];
     float mn[3], mx[3];
     if (!ReadExtents(g_extWorld, o, mn, mx) || mx[0] - mn[0] > 4.0f || mx[1] - mn[1] > 4.0f || mx[2] - mn[2] > 4.0f) { return; }
     *slot = Frozen{};
@@ -1427,7 +1588,7 @@ bool ObjXf(void* o, float W[12], float I[12])
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-bool TwoHandsOn(int h) { return h == 0 ? TwoHandGripping() : OffHandGripping(); }
+bool TwoHandsOn(int h) { return TwoHandGripOn(h) || (h == 1 && OffHandGripping()); }
 
 // One hand's tool against the heavy objects near it: a blow on first contact (frozen ones woken if it is hard enough), a press while
 // it stays in (the arm's strength, x2 with both hands on the weapon), and the drawn hand held out of the object.
@@ -1607,7 +1768,6 @@ void ToolTick(uintptr_t player, int h, ULONGLONG now)
                 PropGuardWrote(o, propguard::kPress);
                 if (PropBigPush && BothPress(o, now) > 100.0f) { SlideNote(o, bi, kByHands, M, BothPress(o, now)); }
                 if (Known* k = Find(o)) { k->playerMs = now; }
-                if (real > 0.5f * cap && now - g_g[h].buzzMs >= 120) { g_g[h].buzzMs = now; Buzz(h, 0.05f + 0.3f * real / cap, 25); }
             }
         }
         // the drawn hand held out of it
@@ -1823,6 +1983,7 @@ bool HeavyPropLimb(int side, void* limb)
     return true;
 }
 void* HeavyPropHeldLimb(int side) { return side >= 0 && side <= 1 && g_g[side].limb ? g_g[side].obj : nullptr; }
+void* HeavyPropHeldObj(int side) { return side >= 0 && side <= 1 && !g_g[side].limb ? g_g[side].obj : nullptr; }
 bool HeavyPropHoldsObject(const void* obj) { return obj && ((g_g[0].joint && g_g[0].obj == obj) || (g_g[1].joint && g_g[1].obj == obj)); }
 float HeavyPropLightMaxKg() { return HeavyProps ? HeavyLightMaxKg : 60.0f; }
 bool HeavyPropHandActive(int hand) { return hand >= 0 && hand <= 1 && (g_g[hand].obj != nullptr || PropStabLodged(hand) || BarPullHandActive(hand)); }
@@ -1877,13 +2038,14 @@ bool HeavyPropPubCorr(int hand, float out[3])
     out[0] = g_pub[hand].x; out[1] = g_pub[hand].y; out[2] = g_pub[hand].z;
     return true;
 }
-bool HeavyPropHandOnProp(int hand) { return hand >= 0 && hand <= 1 && (InterlockedCompareExchange(&g_onProp[hand], 0, 0) != 0 || BarPullNear(hand) || BarPullHandActive(hand)); }
+bool HeavyPropHandOnProp(int hand) { return hand >= 0 && hand <= 1 && (InterlockedCompareExchange(&g_onProp[hand], 0, 0) != 0 || GetTickCount64() - g_looseMs[hand] < kLooseMs || BarPullNear(hand) || BarPullHandActive(hand)); }
 
 void HeavyPropGripPoll(bool leftOwned, bool rightOwned, bool& withholdL1, bool& withholdR1)
 {
     static heavy::LatePress s_press[2];
+    static heavy::SwapWait s_wait[2];
     for (int h = 0; h < 2; ++h) {
-        if (!HeavyProps) { InterlockedExchange(&g_claim[h], 0); s_press[h] = heavy::LatePress{}; continue; }
+        if (!HeavyProps) { InterlockedExchange(&g_claim[h], 0); s_press[h] = heavy::LatePress{}; s_wait[h] = heavy::SwapWait{}; continue; }
         float sq = 0.0f;
         const LONG claimed = InterlockedCompareExchange(&g_claim[h], 0, 0);
         const bool down = GetControllerSqueeze(h ? kLeftHand : kRightHand, sq) && sq >= (claimed ? 0.35f : 0.6f);
@@ -1892,14 +2054,19 @@ void HeavyPropGripPoll(bool leftOwned, bool rightOwned, bool& withholdL1, bool& 
         if (!claimed && BarPullPoll(h, press, down)) { if (h) { withholdL1 = true; } else { withholdR1 = true; } continue; }   // R4: the bar under the palm first
         if (claimed) {
             if (!down) { InterlockedExchange(&g_claim[h], 0); }
-        } else if (press) {
+            s_wait[h] = heavy::SwapWait{};
+        } else {
             void* c = InterlockedCompareExchangePointer(&g_cand[h], nullptr, nullptr);
             ULONGLONG age = GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_candMs[h], 0, 0));
             const ULONGLONG limbAge = GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_limbMs[h], 0, 0));
             if (limbAge < 60) { c = InterlockedCompareExchangePointer(&g_limbCand[h], nullptr, nullptr); age = limbAge; }   // H2: this poll's
-            if (c && age < 250) {
+            const ULONGLONG swapMs = static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_swapMs[h], 0, 0));
+            if (heavy::TakeNow(s_wait[h], press, down, c && age < 250, !owned, swapMs, GetTickCount64())) {
                 InterlockedExchangePointer(&g_claimObj[h], c);
                 InterlockedExchange(&g_claim[h], 1);
+                static unsigned s_late = 0;
+                // [PROBE: HEAVY] gate=heavy_props  site=HEADSET  log-only=yes
+                if (!press && s_late++ < 60) { LOG("[HEAVY] ONE SQUEEZE %s hand - the thing it closed on was made a prop %llu ms ago: the same squeeze takes it", h ? "LEFT" : "RIGHT", GetTickCount64() - swapMs); }
             }
         }
         if (InterlockedCompareExchange(&g_claim[h], 0, 0)) { if (h) { withholdL1 = true; } else { withholdR1 = true; } }
@@ -1959,7 +2126,7 @@ void HeavyPropTick(uintptr_t player)
         InterlockedExchange(&g_onProp[1], 0);
         return;
     }
-    for (int h = 0; h < 2; ++h) { OnPropTick(h); }   // before Ready(): the climb's question needs only the index
+    for (int h = 0; h < 2; ++h) { OnPropTick(player, h); }   // before Ready(): the climb's question needs only the index
     if (!Ready()) { return; }
     const ULONGLONG now = GetTickCount64();
     if (!g_said) {
@@ -1970,11 +2137,18 @@ void HeavyPropTick(uintptr_t player)
             HeavyRollThrough ? "on" : "off", PropKick ? HeavyKick ? "on (the drawn leg, or foot trackers)" : "on (the drawn leg)" : "off", HeavyImpactMinMps);
     }
     BarPullTick(player);   // R4
+    g_arcPlayer = player;
     for (int h = 0; h < 2; ++h) {
         GripTick(player, h, now);
         Candidate(player, h, now);
     }
+    {   // C
+        ArcHeld held[2];
+        for (int h = 0; h < 2; ++h) { const Grip& g = g_g[h]; if (g.obj && g.joint && !g.pushOnly && !g.limb) { held[h].obj = g.obj; held[h].id = g.id; held[h].body = g.body; held[h].kg = g.mass; } }
+        PropArcTick(player, held);
+    }
     PutDownTick(now);
+    FlyTick(now);
     ScanKnown(player, now);
     PendingTick(now);
     BlastTick(now);   // what impact.cpp noted last update

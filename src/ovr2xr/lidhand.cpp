@@ -39,6 +39,9 @@
 #include "doorhand_logic.h"   // WEAPONS DH1: doors by the handle
 #include "gripclaim_logic.h"  // gripclaim::kDoor
 #include "handpass.h"         // GripPlaceGivesWay
+#include "carrytwo_logic.h"   // a carried object in both hands
+#include "heavyprop.h"        // HeavyPropHandActive
+#include "physworld.h"        // PhysWorldHolding
 #include "door_logic.h"       // D1b: which of a door's words ramp with its swing
 #include "looting.h"        // LootReachM (the same reach as loot by hand)
 #include "looting_logic.h"  // looting::BoxDist
@@ -123,6 +126,7 @@ bool  GunThrowEnable = true;
 //      (my call 0.5, spec §4.4). tree=INERT at lid_by_hand=0. ALSO the lever / safe-zone switch's flip point (switchhand.cpp, trace
 //      20261209_1435): the game's TurnOn / TurnOff fires at this fraction of the handle's travel from the end it started at.
 float LidOpenFrac = 0.5f;
+bool  LidCarryTwoHands = true;
 // L1 (test 5): the game's open at the grab of a closed lid (hidden row lid_open_at_grab). Off = the open at the open point, as before.
 bool LidOpenAtGrab = true;
 // D0 (test 6): the log-only door probe (hidden row door_probe)
@@ -473,6 +477,10 @@ struct HandState {
     int      gloveN = 0;
     int      gloveElem[kMaxPlaced] = {};
     float    gloveW0[kMaxPlaced][12] = {};
+    // a carriable: its own box (read once per carry, when it is first asked for) and where it was last drawn
+    bool     boxTried = false, shownOk = false;
+    carrytwo::Box box;
+    float    shown[12] = {};
 };
 HandState g_hand[2];            // 0 = right, 1 = left (RigGripWorldRead's sides)
 volatile LONG g_busy[2] = {};   // tick -> pad: this hand owns a lid / item, or is next to one
@@ -2280,6 +2288,278 @@ void PromoteTake(int side, void* item, bool pass, const char* tail)
     }
 }
 
+// ---- A CARRIED OBJECT IN BOTH HANDS (round 22, Jay's clip "attempt to grab propane tank with both hands"; carrytwo_logic.h) ----
+// The carrying hand keeps what it has: the engine's attach, physics OFF, the throw. The other hand joins by its own squeeze on the surface and only adds
+// its controller: once an update both controllers say where the object goes, and each drawn hand is asked for at the place where it took hold
+// (LidHandPairPose, the arm solve). The object rides the carrying hand's DRAWN hand as ever. No engine call at a join, a leaving or a hand-over: the
+// object stays attached where it is (its elements are written in the world every update), so nothing here can start its physics or set it off.
+struct CarryPair { int carrier = -1; carrytwo::Pair p; };   // carrier = the hand whose HandState has the item; the other one helps. -1 = no pair
+CarryPair g_pair;
+struct PairPin { bool on = false; float follow[12] = {}; ULONGLONG ms = 0; };   // the drawn hand in its own controller's frame
+PairPin g_pairPin[2];
+SRWLOCK g_pairLock = SRWLOCK_INIT;
+struct PairWatch { const char* what = nullptr; float grip[12] = {}; } g_pairWatch;   // how far did it move in the update after a change
+LONG g_pairLines = 0;
+bool PairSay() { return g_pairLines++ < 160; }
+
+bool PairHelps(int side) { return g_pair.carrier == 1 - side; }
+bool GripPose(int side, float m[12])
+{
+    float p[3], r[9];
+    long long q = 0;
+    if (!RigGripWorldRead(side, p, r, &q)) { return false; }
+    for (int k = 0; k < 3; ++k) { m[4 * k] = r[3 * k]; m[4 * k + 1] = r[3 * k + 1]; m[4 * k + 2] = r[3 * k + 2]; m[4 * k + 3] = p[k]; }
+    return true;
+}
+void PairPinSet(int side, const float* follow)
+{
+    AcquireSRWLockExclusive(&g_pairLock);
+    g_pairPin[side].on = follow != nullptr;
+    if (follow) { memcpy(g_pairPin[side].follow, follow, sizeof(g_pairPin[side].follow)); }
+    g_pairPin[side].ms = GetTickCount64();
+    ReleaseSRWLockExclusive(&g_pairLock);
+}
+void PairWatchFrom(const char* what, int side)
+{
+    g_pairWatch.what = GripPose(side, g_pairWatch.grip) ? what : nullptr;
+}
+// The object was just written at D: remembered, and after a change the step is said - the proof that nothing jumped.
+void PairShown(HandState& H, int side, const float D[12])
+{
+    if (g_pairWatch.what && H.shownOk) {
+        float m = 0.0f, deg = 0.0f, hm = 0.0f, hdeg = 0.0f, g[12];
+        carrytwo::Apart(D, H.shown, &m, &deg);
+        if (GripPose(side, g)) { carrytwo::Apart(g, g_pairWatch.grip, &hm, &hdeg); }
+        if (PairSay()) {
+            LOG("lidhand: [CARRY2] after %s: the object moved %.0f mm and turned %.1f deg in that update (the %s controller %.0f mm, %.1f deg)",
+                g_pairWatch.what, m * 1000.0f, deg, kSideName[side], hm * 1000.0f, hdeg);
+        }
+        g_pairWatch.what = nullptr;
+    }
+    memcpy(H.shown, D, sizeof(H.shown));
+    H.shownOk = true;
+}
+// The helping hand is out of it; the carrying hand's hold and pin stay exactly as they are.
+void PairLeave(const char* why)
+{
+    if (g_pair.carrier < 0) { return; }
+    const int side = 1 - g_pair.carrier;
+    if (PairSay()) { LOG("lidhand: [CARRY2] the %s hand LEFT %p - %s; the %s hand keeps it", kSideName[side], g_carried[side], why, kSideName[1 - side]); }
+    InterlockedExchange(&g_poseRow[side], -1);   // before g_carried clears, as in ReleaseItem
+    g_carried[side] = nullptr;
+    PairPinSet(side, nullptr);
+    PairWatchFrom("the second hand left", 1 - side);
+    g_pair = CarryPair{};
+}
+// ReleaseItem's end: the item left this hand for good.
+void PairReleased(int side)
+{
+    if (g_pair.carrier == side) { PairLeave("the object is out of the carrying hand (lost, or it went off)"); }
+    PairPinSet(side, nullptr);
+    g_pairWatch.what = nullptr;
+    g_hand[side].shownOk = false;
+}
+// Still carried: its root-level elements at the DRAWN hand's grip socket (trace 20261120_2000).
+void PlaceCarried(int side)
+{
+    HandState& H = g_hand[side];
+    if (H.item && H.placeN > 0) {
+        float D0[12], D[12];
+        bool okAll = RigDrawnHolderRead(side, D0);
+        if (okAll) { Mul34(D0, H.rel, D); }   // the approved grip's item frame (identity rel = today's placement; trace 20261120_2057)
+        // THE GRAVITY GLOVES' FLIGHT (trace 20261221_1420): from where the item lay (W0) to this placement over gloveMs, eased;
+        // u >= 1 ends it and every later tick is exactly today's placement.
+        float u = 1.0f;
+        if (H.gloveFly) {
+            LARGE_INTEGER gq;
+            QueryPerformanceCounter(&gq);
+            const double el = QpcMs(gq.QuadPart) - QpcMs(H.gloveQpc0);
+            u = H.gloveMs > 0.0 ? static_cast<float>(el / H.gloveMs) : 1.0f;
+            if (u >= 1.0f) { H.gloveFly = false; u = 1.0f; }
+        }
+        const float ue = gglove::EaseSmooth(u);
+        for (int k = 0; okAll && k < H.placeN; ++k) {
+            float W[12];
+            Mul34(D, H.placeLocal[k], W);
+            if (ue < 1.0f && k < H.gloveN && H.gloveElem[k] == H.placeElem[k]) {
+                float Wb[12];
+                gglove::BlendRigid34(H.gloveW0[k], W, ue, Wb);
+                memcpy(W, Wb, sizeof(W));
+            }
+            okAll = SafeSetWorld(H.item, H.placeElem[k], W);
+        }
+        if (okAll && H.kind == lh::ItemKind::Carriable) { PairShown(H, side, D); }
+        if (!okAll && !H.placeSaidFail) {
+            H.placeSaidFail = true;
+            // [PROBE: LIDHAND] gate=lid_by_hand  site=HEADSET  log-only=no
+            LOG("lidhand: [LIDHAND] PLACE REFUSED (first this carry) - %s hand's item %p: %s - it rides the holder this tick",
+                kSideName[side], H.item, RigDrawnHolderRead(side, D) ? "an element write faulted" : "no drawn hand pose (the "
+                "arm not solving, or the holder local not latched)");
+        }
+    }
+}
+
+// The carrying hand opened and the other still squeezes: the item is that hand's now, where it is.
+bool PairHandOver(int from)
+{
+    const int to = 1 - from;
+    HandState& O = g_hand[from];
+    HandState& N = g_hand[to];
+    float Do[12], Dn[12], W[12], I[12];
+    if (RigDrawnHolderRead(from, Do)) { Mul34(Do, O.rel, W); } else if (O.shownOk) { memcpy(W, O.shown, sizeof(W)); } else { return false; }
+    if (RigDrawnHolderRead(to, Dn)) {
+        lh::InvRigid34(Dn, I);
+        carrytwo::Mul(I, W, I);
+    } else {
+        lh::InvRigid34(g_pair.p.hold_[to], I);
+    }
+    const HandState was = N;
+    N = O;
+    N.lid = was.lid;
+    N.free = was.free;
+    N.prevDown = was.prevDown;
+    N.prevZone = was.prevZone;
+    N.hist = was.hist;   // its own motion since it joined: the throw's
+    memcpy(N.rel, I, sizeof(N.rel));
+    void* const item = O.item;
+    InterlockedExchange(&g_poseRow[from], -1);
+    g_carried[from] = nullptr;
+    O.item = nullptr;
+    O.itemOwner = nullptr;
+    O.kind = lh::ItemKind::Chest;
+    O.physOff = false;
+    O.catSet = false;   // N owes the restore now
+    O.placeN = 0;
+    O.poseRow = -1;
+    O.shownOk = false;
+    O.carry = HandCarry{};
+    O.hist.Clear();
+    PairPinSet(from, nullptr);
+    g_pair = CarryPair{};
+    if (PairSay()) {
+        LOG("lidhand: [CARRY2] HAND OVER %p: the %s hand let go, the %s hand still squeezes and keeps it (physics %s, no engine call)", item, kSideName[from],
+            kSideName[to], N.physOff ? "OFF" : "*** not off ***");
+    }
+    PairWatchFrom("the hand-over", to);
+    PlaceCarried(to);   // the RIGHT hand's turn this update is over already
+    return true;
+}
+// The object's own box in the frame it is placed in, read once per carry.
+bool SafeElemExt(void* obj, int e, float ext[8])
+{
+    __try { return g_elemExtLocal && g_elemExtLocal(obj, ext, e) != nullptr; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool CarriedBox(HandState& H)
+{
+    if (H.boxTried) { return H.box.ok; }
+    H.boxTried = true;
+    H.box = carrytwo::Box{};
+    float size[3] = {};
+    for (int k = 0; k < H.placeN; ++k) {
+        float e[8] = {};
+        if (!SafeElemExt(H.item, H.placeElem[k], e)) { continue; }
+        bool sane = true;
+        for (int c = 0; c < 3; ++c) { sane = sane && std::isfinite(e[c]) && std::isfinite(e[3 + c]) && e[3 + c] > e[c] && e[3 + c] - e[c] < 4.0f; }
+        if (!sane) { continue; }
+        for (int n = 0; n < 8; ++n) {
+            const heavy::V3 p = carrytwo::Through(H.placeLocal[k], { e[n & 1 ? 3 : 0], e[n & 2 ? 4 : 1], e[n & 4 ? 5 : 2] });
+            const float q[3] = { p.x, p.y, p.z };
+            for (int c = 0; c < 3; ++c) {
+                H.box.mn[c] = H.box.ok ? std::fmin(H.box.mn[c], q[c]) : q[c];
+                H.box.mx[c] = H.box.ok ? std::fmax(H.box.mx[c], q[c]) : q[c];
+            }
+            H.box.ok = true;
+        }
+    }
+    char mesh[96] = "";
+    SafeMeshName(H.item, mesh, sizeof(mesh));
+    for (int c = 0; c < 3; ++c) { size[c] = H.box.mx[c] - H.box.mn[c]; }
+    H.box.shape = heavy::ClassifyShape(size);
+    if (heavy::NameSaysRound(mesh) == 0) { H.box.shape.kind = heavy::Kind::Box; H.box.shape.axis = -1; }
+    if (PairSay()) {
+        LOG("lidhand: [CARRY2] '%s' %p: %s %.2f x %.2f x %.2f m - the other hand may join on its surface (within %.2f m)", mesh, H.item,
+            !H.box.ok ? "*** its box did not read: one hand only ***" : H.box.shape.kind == heavy::Kind::Round ? "round," : "a box,", size[0], size[1], size[2],
+            carrytwo::kReachM);
+    }
+    return H.box.ok;
+}
+// A hand that carries nothing, next to what the other hand carries. 0 = not on it, 1 = on it, 2 = it joined.
+int PairTry(int side, bool edge, const float hw[3])
+{
+    HandState& H = g_hand[side];
+    HandState& C = g_hand[1 - side];
+    if (!LidCarryTwoHands || g_pair.carrier >= 0 || H.item || H.lid >= 0 || g_carried[side] || !C.item || C.kind != lh::ItemKind::Carriable || C.gloveFly ||
+        C.placeN <= 0 || !CarriedBox(C)) { return 0; }
+    float Dc[12], W[12];
+    if (!RigDrawnHolderRead(1 - side, Dc)) { return 0; }
+    Mul34(Dc, C.rel, W);
+    const heavy::V3 palm = { hw[0], hw[1], hw[2] };
+    heavy::V3 on;
+    carrytwo::Ask a;
+    a.edge = edge;
+    a.carried = true;
+    a.gap = carrytwo::Gap(C.box, W, palm, &on);
+    if (edge && a.gap > carrytwo::kReachM && a.gap < 0.5f && PairSay()) {
+        LOG("lidhand: [CARRY2] the %s hand's squeeze is %.2f m off the surface of %p (reach %.2f): it does not join", kSideName[side], a.gap, C.item,
+            carrytwo::kReachM);
+    }
+    if (!(a.gap <= carrytwo::kReachM)) { return 0; }
+    a.owned = g_padOwned[side] != 0;
+    a.empty = FistSwapHandEmpty(reinterpret_cast<uintptr_t>(g_player), side) && !(side == 1 && WeaponHandLeft());
+    a.other = BodyGrabHandActive(1 - side) || PushGrabHandActive(1 - side) || PhysWorldHolding(side) || HeavyPropHandActive(side) || LidHandCarrying(side);
+    float grip[2][12], hand[2][12];
+    const bool grips = GripPose(0, grip[0]) && GripPose(1, grip[1]);
+    a.apart = grips ? heavy::Len(heavy::Sub(carrytwo::At(grip[0]), carrytwo::At(grip[1]))) : 0.0f;
+    const carrytwo::Say say = carrytwo::MayJoin(a);
+    const int nearIt = a.empty && !a.other ? 1 : 0;   // its press is the tank's, not the kick's or another grab's
+    if (say == carrytwo::Say::No) { return nearIt; }
+    if (say != carrytwo::Say::Join) {
+        if (PairSay()) { LOG("lidhand: [CARRY2] the %s hand squeezed ON %p and does not join: %s", kSideName[side], C.item, carrytwo::Why(say)); }
+        return nearIt;
+    }
+    // the joining hand is drawn on the skin of it, turned as the wrist is; the carrying hand where it already is
+    if (!RigDrawnHolderRead(side, hand[side])) {
+        if (PairSay()) { LOG("lidhand: [CARRY2] the %s hand squeezed ON %p and does not join: no drawn hand this update", kSideName[side], C.item); }
+        return nearIt;
+    }
+    const heavy::V3 skin = carrytwo::Through(W, on);
+    hand[side][3] = skin.x; hand[side][7] = skin.y; hand[side][11] = skin.z;
+    memcpy(hand[1 - side], Dc, sizeof(Dc));
+    CarryPair n;
+    if (!carrytwo::Begin(n.p, W, grip, hand)) { return nearIt; }
+    n.carrier = 1 - side;
+    g_pair = n;
+    g_carried[side] = C.item;
+    InterlockedExchange(&g_poseRow[side], C.poseRow);   // the same grip's fingers, for this hand
+    H.hist.Clear();
+    if (RigTwoHandHaptic > 0.0f) { PulseController(side == 0 ? kRightHand : kLeftHand, RigTwoHandHaptic, 40); }
+    if (PairSay()) {
+        LOG("lidhand: [CARRY2] JOIN: the %s hand took hold of %p, %.3f m from its surface; the %s hand carries it, the hands %.2f m apart (physics %s)",
+            kSideName[side], C.item, a.gap, kSideName[1 - side], a.apart, C.physOff ? "OFF" : "*** not off ***");
+    }
+    PairWatchFrom("the join", 1 - side);
+    return 2;
+}
+// Once an update, after both hands: where both controllers put it, and so where each hand is drawn next.
+void PairStep()
+{
+    if (g_pair.carrier >= 0) {
+        float grip[2][12], W[12];
+        if (GripPose(0, grip[0]) && GripPose(1, grip[1]) && carrytwo::Step(g_pair.p, grip, W)) {
+            for (int h = 0; h < 2; ++h) {
+                float f[12];
+                carrytwo::Follow(g_pair.p, h, W, grip[h], f);
+                PairPinSet(h, f);
+            }
+            return;
+        }
+    }
+    AcquireSRWLockExclusive(&g_pairLock);
+    for (int h = 0; h < 2; ++h) { if (g_pairPin[h].on && g_carried[h]) { g_pairPin[h].ms = GetTickCount64(); } }
+    ReleaseSRWLockExclusive(&g_pairLock);
+}
+
 // The grip opened (or the item was lost) while carrying: stow or give back (spec §4.5).
 // explodedLive (final review finding 3): a held carriable that exploded but is still live - let go where it is, physics on, nothing else.
 // promote (plan 2026-12-11 Task 7): a caught weapon goes to the right hand - WH1's stow order (category / locals back, detached), then
@@ -2484,6 +2764,7 @@ void ReleaseItem(int side, bool lost, bool explodedLive = false, bool promote = 
     H.waitSaid = false;     // fix list F3a (trace 20261211_1420)
     H.backdated = -1.0f;
     g_carried[side] = nullptr;
+    PairReleased(side);
 }
 
 // THE GRIP THROW's CATCH (plan 2026-12-11 Task 7, trace 20261211_1500). A caught weapon carried by `side` goes to the RIGHT hand once
@@ -2611,7 +2892,7 @@ void CatchTick()
         const HandState& H = g_hand[side];
         // busy: this hand already carries / owns a lid, holds a fuse / a switch handle / a body, or an earlier poller owns its press
         // (the climb, a holster, the two-handed hold, a reload - LidHandPoll's owners)
-        in.hand[h].busy = H.item != nullptr || H.lid >= 0 || g_padOwned[side] != 0 || FuseHandHolding(side) || SwitchHandHolding(side) ||
+        in.hand[h].busy = H.item != nullptr || g_carried[side] || H.lid >= 0 || g_padOwned[side] != 0 || FuseHandHolding(side) || SwitchHandHolding(side) ||
                           BodyGrabHandActive(h) || (side == 1 && WeaponHandLeft());   // step 2: the left hand holds the weapon (W7)
     }
     const dlvr::wcatch::Step st = g_catch.Update(in, prm);
@@ -3944,13 +4225,13 @@ void LidHandTick()
     {
         const bool padOwned[2] = { g_padOwned[0] != 0, g_padOwned[1] != 0 };
         // a hand holding a switch handle cannot take a fuse, and a hand holding a fuse cannot take a handle (trace 20261209_1435)
-        const bool lidOwns[2] = { g_hand[0].lid >= 0 || g_hand[0].item != nullptr || SwitchHandHolding(0),
-                                  g_hand[1].lid >= 0 || g_hand[1].item != nullptr || SwitchHandHolding(1) };
+        const bool lidOwns[2] = { g_hand[0].lid >= 0 || g_carried[0] != nullptr || SwitchHandHolding(0),
+                                  g_hand[1].lid >= 0 || g_carried[1] != nullptr || SwitchHandHolding(1) };
         FuseHandTick(padOwned, lidOwns);
         // the lever / safe-zone switch by hand (trace 20261209_1435) - THIRD, before this feature's own gate (its own: lid_by_hand=0 ->
         // one bool test)
-        const bool swOwns[2] = { g_hand[0].lid >= 0 || g_hand[0].item != nullptr || FuseHandHolding(0),
-                                 g_hand[1].lid >= 0 || g_hand[1].item != nullptr || FuseHandHolding(1) };
+        const bool swOwns[2] = { g_hand[0].lid >= 0 || g_carried[0] != nullptr || FuseHandHolding(0),
+                                 g_hand[1].lid >= 0 || g_carried[1] != nullptr || FuseHandHolding(1) };
         SwitchHandTick(padOwned, swOwns);
     }
     COSTW("LidHand");   // this file's own part of the tick
@@ -4154,7 +4435,12 @@ void LidHandTick()
             if (lost) {
                 ReleaseItem(side, true);
             } else if (explodedLive || !down) {
-                ReleaseItem(side, false, explodedLive);
+                // the other hand still holds it: its item now, no drop and no throw
+                float osq = 0.0f;
+                const bool oDown = GetControllerSqueeze(side == 0 ? kLeftHand : kRightHand, osq) && osq >= kGrip;
+                if (explodedLive || carrytwo::OnCarrier(down, g_pair.carrier == side, oDown) != carrytwo::LetGo::HandOver || !PairHandOver(side)) {
+                    ReleaseItem(side, false, explodedLive);
+                }
             } else if (useReq && H.kind != lh::ItemKind::Carriable) {
                 ReleaseItem(side, false, false, false, false, false, true);
             } else if (H.caught) {
@@ -4167,40 +4453,22 @@ void LidHandTick()
             // Still carried: its root-level elements at the DRAWN hand's grip socket (trace 20261120_2000). LidHandTick runs after
             // SolveArmIk published this frame's hand and after ItemCtlPlace (boneblend.cpp HookTail). COST: one seqlock read + up to
             // kMaxPlaced 3x4 products and engine writes per carrying hand per tick.
-            if (H.item && H.placeN > 0) {
-                float D0[12], D[12];
-                bool okAll = RigDrawnHolderRead(side, D0);
-                if (okAll) { Mul34(D0, H.rel, D); }   // the approved grip's item frame (identity rel = today's placement; trace 20261120_2057)
-                // THE GRAVITY GLOVES' FLIGHT (trace 20261221_1420): from where the item lay (W0) to this placement over gloveMs, eased;
-                // u >= 1 ends it and every later tick is exactly today's placement.
-                float u = 1.0f;
-                if (H.gloveFly) {
-                    LARGE_INTEGER gq;
-                    QueryPerformanceCounter(&gq);
-                    const double el = QpcMs(gq.QuadPart) - QpcMs(H.gloveQpc0);
-                    u = H.gloveMs > 0.0 ? static_cast<float>(el / H.gloveMs) : 1.0f;
-                    if (u >= 1.0f) { H.gloveFly = false; u = 1.0f; }
-                }
-                const float ue = gglove::EaseSmooth(u);
-                for (int k = 0; okAll && k < H.placeN; ++k) {
-                    float W[12];
-                    Mul34(D, H.placeLocal[k], W);
-                    if (ue < 1.0f && k < H.gloveN && H.gloveElem[k] == H.placeElem[k]) {
-                        float Wb[12];
-                        gglove::BlendRigid34(H.gloveW0[k], W, ue, Wb);
-                        memcpy(W, Wb, sizeof(W));
-                    }
-                    okAll = SafeSetWorld(H.item, H.placeElem[k], W);
-                }
-                if (!okAll && !H.placeSaidFail) {
-                    H.placeSaidFail = true;
-                    // [PROBE: LIDHAND] gate=lid_by_hand  site=HEADSET  log-only=no
-                    LOG("lidhand: [LIDHAND] PLACE REFUSED (first this carry) - %s hand's item %p: %s - it rides the holder this tick",
-                        kSideName[side], H.item, RigDrawnHolderRead(side, D) ? "an element write faulted" : "no drawn hand pose (the "
-                        "arm not solving, or the holder local not latched)");
-                }
-            }
+            if (H.item) { PlaceCarried(side); }
         }
+        // ---- the second hand on what the other hand carries ----
+        bool helping = PairHelps(side);
+        if (helping) {
+            InterlockedExchange(&g_useReq[side], 0);
+            float gp[3], gr[9];
+            long long gq = 0;
+            if (RigGripWorldRead(side, gp, gr, &gq) && gq) { H.hist.Push(QpcMs(gq), throwable::Vec3{ gp[0], gp[1], gp[2] }); }
+            if (!down) { PairLeave("its squeeze opened"); helping = false; }
+        } else if (haveHand && !H.item) {
+            const int on = PairTry(side, edge, hw);
+            helping = on == 2;
+            if (on) { isNear = inZone = true; }
+        }
+        if (helping) { isNear = inZone = true; }
         // ---- an owned FREE LIFT lid (trace 20261122_1830): the cover rides the drawn holder; the let-go decides open / back on ----
         if (H.lid >= 0 && H.free) {
             LidState& L = g_lids[H.lid];
@@ -4336,7 +4604,7 @@ void LidHandTick()
         // (a caught weapon is taken without a gather snapshot - plan 2026-12-11 Task 7; s reads empty then)
         // step 2 W7 (trace 20261211_1530): the hand holding the left-wielded weapon grabs nothing new (a lid, an item, a catch)
         const bool wieldBusy = side == 1 && WeaponHandLeft();
-        if (!passed && !wieldBusy && H.lid < 0 && !H.item && haveHand && (haveSnap || g_catchTake[side] || g_gloveTake[side])) {
+        if (!passed && !helping && !wieldBusy && H.lid < 0 && !H.item && haveHand && (haveSnap || g_catchTake[side] || g_gloveTake[side])) {
             // THE ARMORY'S TAKE (test vest-17): a real item the armory just spawned at this hand for a grip on its display model - taken
             // here like a grabbed world item. One shot, and only while fresh (a pending take never fires late).
             void* forced = static_cast<void*>(InterlockedExchangePointer(&g_forceTake[side], nullptr));
@@ -4588,6 +4856,7 @@ void LidHandTick()
                     // A carriable (trace 20261126_1500): the same physics OFF; ITS detach restarts nothing - ReleaseItem turns it back on.
                     const bool physKind = kind == lh::ItemKind::Dropped || kind == lh::ItemKind::Carriable;
                     H.physOff = physKind && SafePhysicsOff(item);
+                    H.boxTried = H.shownOk = false;
                     if (kind == lh::ItemKind::Carriable) { H.hist.Clear(); }   // the let-go velocity is the motion AFTER the take
                     char physText[96] = "";
                     if (physKind) {
@@ -4890,6 +5159,7 @@ void LidHandTick()
         InterlockedExchange(&g_busy[side], isNear ? 1 : 0);
         InterlockedExchange(&g_zone[side], inZone ? 1 : 0);
     }
+    PairStep();
     // ---- lids released off rest keep their angle (visual only), until the game's clip owns them or they are far ----
     float any[3];
     const bool haveAny = HandWorldPos(0, any) || HandWorldPos(1, any);
@@ -5145,6 +5415,18 @@ void* LidStickEntry(void* player, void* entry, const float* W, char* out, size_t
     return dropped;
 }
 
+bool LidHandPairPose(int side, float hand[12])
+{
+    if (!LidByHand || side < 0 || side > 1) { return false; }
+    AcquireSRWLockShared(&g_pairLock);
+    const PairPin p = g_pairPin[side];
+    ReleaseSRWLockShared(&g_pairLock);
+    float g[12];
+    if (!p.on || GetTickCount64() - p.ms > 150 || !GripPose(side, g)) { return false; }
+    carrytwo::Mul(g, p.follow, hand);
+    return carrytwo::Good(hand);
+}
+
 bool LidHandCarrying(int side)
 {
     if (!LidByHand || side < 0 || side > 1) { return false; }
@@ -5186,7 +5468,7 @@ bool LidHandGloveTake(int side, void* obj, int kind, double flightMs)
 {
     if (!LidByHand || g_ready != 1 || side < 0 || side > 1 || !obj) { return false; }
     const HandState& H = g_hand[side];
-    if (H.item || H.lid >= 0 || g_gloveTake[side] || g_catchTake[side]) { return false; }
+    if (H.item || g_carried[side] || H.lid >= 0 || g_gloveTake[side] || g_catchTake[side]) { return false; }
     // the kind, flight and result first, the pointer LAST and fenced (PHYSICS R3, round 17): a reader that sees the pointer sees its kind
     g_gloveKind[side] = kind;
     g_gloveFlightMs[side] = flightMs;
@@ -5314,6 +5596,7 @@ void LidHandForceTake(int side, void* item)
 bool LidHandWorldPos(int side, float out[3]) { return HandWorldPos(side, out); }
 bool LidHandIsDroppedItem(void* obj) { return obj && g_vtDropped && IsVt(obj, g_vtDropped); }
 
+bool LidObjPhysics(void* obj, bool on) { return LidHandIsDroppedItem(obj) && (on ? SafePhysicsOn(obj) : SafePhysicsOff(obj)); }
 int LidPlaceWorldItem(void* obj, const float m[12], bool physicsOff)
 {
     if (!obj) { return 0; }

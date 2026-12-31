@@ -173,6 +173,9 @@ struct Frame {
     // trace 20261205_1815: turning around a pipe / pole - our motor carries the body round the pole at liftVelocity (as a slide does; the
     // slide's own down velocity is added by the caller). The Stretch release is NOT suspended by it (the anchors turn with the view).
     bool poleOrbit = false;
+    // PHYSICS round 22, 6a: the hold (its order, 0 = none) that asks the game for its own climb in a tight place: Stretch does not end it
+    // (climbup_logic.h KeepOrder says how long). Everything else ends it as before, an opened hand first of all.
+    uint64_t nativeAskOrder = 0;
 };
 enum class ReleaseReason {
     None, GripOpened, Disabled, Blocked, ContextChanged, InvalidFrame,
@@ -261,6 +264,7 @@ struct Out {
     // launchWindowS, 3 push-off under launchPushTriggerMps, 4 a Stretch up-jump refused, 5 no direction).
     bool launchFromStretch = false;
     float stretchHeld[2]{}, stretchJumpM[2]{};
+    unsigned stretchKeptMask = 0;   // round 22, 6a: Stretch would have ended this hold now; the native ask keeps it
     struct NoLaunch { int hand = -1; float peak = 0, ageS = 0; int why = 0; bool fromStretch = false; } noLaunch{};
     // trace 20261129_2000 (item 2e): desiredVelocity is a climb-up lift velocity, to be applied on EVERY physics step (PhysicsStepVelocity),
     // not a distance budget - RUN CL29: publishes ~121 / s, physics ~50 / s, a replaced budget delivered 41 % of the lift.
@@ -560,6 +564,8 @@ inline Out Step(State& s, const Frame& f, const Config& c = Config{})
             if (!f.climbUp && !f.poleSlide && Length(separation)>c.maxStretchM+bodySwing) {
                 if (jumping) {
                     out.stretchHeld[i] = Length(separation);   // T2: held - the jump test below decides (re-base, skip or release)
+                } else if (f.nativeAskOrder && hold.order == f.nativeAskOrder && !hold.pole) {
+                    out.stretchKeptMask |= 1u << i;
                 } else {
                     out.stretch[i] = { Length(Vec3{separation.x,0,separation.z}), separation.y, c.maxStretchM+bodySwing,
                         Length(hold.grabOffset)*offsetLeft };

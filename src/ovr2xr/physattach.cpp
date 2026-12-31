@@ -3,6 +3,7 @@
 // judged stab (the verdict and why). Engine reads only through physbody.h / bodygrab.h; nothing here writes to the game except the
 // stab's small damage (pushgrab's impact hit - the same call the impacts use).
 #include "physattach.h"
+#include "costp.h"   // CP1
 #include "physspike.h"
 #include "physlive.h"
 
@@ -314,15 +315,17 @@ bool PhysAttachHandPoint(int side, float pos[3], float nrm[3], int* bone)
 void PhysAttachTick(uintptr_t player)
 {
     g_player = player;
-    PlayerTipTick();   // S3
+    { COSTP("grab: a tip on the player"); PlayerTipTick(); }   // S3; each part on its own counter since CP1
     {   // S4 groundwork (physspike.cpp)
+        COSTP("grab: spike probe");
         float W[12];
         if (player && LidObjWorld(reinterpret_cast<void*>(player), W)) {
             const float c[3] = { W[3], W[7], W[11] };
             SpikeTick(player, c);
         }
     }
-    LiveProbeTick(player);   // B5a (physlive.cpp)
+    { COSTP("grab: live probe"); LiveProbeTick(player); }   // B5a (physlive.cpp)
+    COSTP("grab: a held body");
     if (!PhysAttach) {
         for (int s = 0; s < 2; ++s) { EndGrab(s, "physics_attach off"); }
         return;

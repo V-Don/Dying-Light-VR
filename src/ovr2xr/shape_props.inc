@@ -237,7 +237,108 @@
 //   cardboard_h                     9 boxes, 20 / 20 mm
 //   hotel_round_table               7 boxes, 12 / 17 mm
 //   office_hanging_lamp            26 boxes, 40 / 40 mm
+//   tv_old                         10 boxes, 18 / 20 mm
+//   monitor_b                       9 boxes, 28 / 30 mm
+//   computer_a                      6 boxes,  5 /  9 mm
+//   speaker_a                      11 boxes, 13 / 15 mm
+//   vise_b                         10 boxes, 24 / 25 mm
+//   int_microwave_a                 6 boxes,  6 / 13 mm
+//   printer_a                      13 boxes, 18 / 19 mm
+//   coffee_machine_a               14 boxes, 27 / 30 mm
+//   welded_water_a                  6 boxes, 16 / 27 mm
+//   hookah_a                        7 boxes, 29 / 29 mm
+//   books_d                        10 boxes,  3 / 13 mm
+//   kitchen_pot_a                   6 boxes, 20 / 25 mm
+//   kitchen_pot_b                   6 boxes, 13 / 18 mm
+//   kitchen_pot_c                   2 boxes, 23 / 26 mm
+//   fruit_box                       8 boxes, 27 / 29 mm
+//   pouffa_a                       16 boxes, 39 / 39 mm
+//   fax_a                           3 boxes, 12 / 18 mm
+//   lamp_workbench_a                6 boxes, 25 / 29 mm
+//   hotel_bed_lamp                  3 boxes, 26 / 26 mm
+//   kettle_a                        5 boxes, 24 / 25 mm
+//   breadbox_a                      6 boxes, 10 / 18 mm
+//   knife_stand_a                   6 boxes, 11 / 18 mm
+//   watering_can_a                  9 boxes, 13 / 19 mm
+//   microscope_a                    4 boxes, 22 / 27 mm
+//   washing_powder_a                2 boxes, 13 /  6 mm
+//   road_barrier_d                 11 boxes, 18 / 17 mm
+//   salt_cellar_a                   9 boxes, 17 / 19 mm
+//   coffee_can_a                    3 boxes,  5 /  7 mm
+//   cup_a                           6 boxes, 10 / 18 mm
+//   cup_c                           4 boxes,  6 / 23 mm
+//   bowl_a                         12 boxes, 20 / 25 mm
+//   pot_palm_a                     12 boxes, 36 / 46 mm
+//   roof_bush_a                     6 boxes, 25 / 42 mm
+//   roof_bush_b                     6 boxes, 19 / 19 mm
+//   plant_a                         3 boxes, 10 / 12 mm
+//   plant_b                         3 boxes, 20 / 23 mm
+//   bowl_b                         14 boxes, 27 / 27 mm
+//   bowl_c                          4 boxes,  9 / 26 mm
+//   saucer_a                        1 boxes, 12 / 12 mm
+//   sugar_bowl_a                    4 boxes, 13 / 14 mm
+//   tea_pot_a                       9 boxes, 17 / 25 mm
+//   dlc_kitchen_pot_a               6 boxes, 20 / 25 mm
+//   plate_tray_a                    7 boxes, 11 / 20 mm
+//   tin_basin_a                    15 boxes, 17 / 34 mm
+//   chair_folding_a                11 boxes, 32 / 33 mm
+//   barrel_plastic_a               16 boxes, 22 / 46 mm
+//   water_tank_barricade_a         16 boxes, 41 / 74 mm
+//   book_a                          1 boxes,  2 /  5 mm
+//   book_b                          1 boxes,  2 /  6 mm
+//   book_c                          1 boxes,  2 /  5 mm
+//   photo_frame_a                   1 boxes,  5 /  9 mm
+//   photo_frame_b                   4 boxes, 30 / 28 mm
+//   phone_a                         4 boxes,  7 / 15 mm
+//   phone_b                         5 boxes,  7 / 14 mm
+//   clipboard                       3 boxes,  6 / 15 mm
+//   speaker_b                       6 boxes, 10 / 15 mm
+//   construction_helmet             2 boxes, 33 / 39 mm
+//   lab_dish_a                      5 boxes, 11 / 23 mm
+//   toy_car_a                       9 boxes, 31 / 33 mm
+//   toy_car_b                       8 boxes, 17 / 34 mm
+//   toy_train                       7 boxes,  9 / 29 mm
+//   toy_train_cart                  5 boxes,  8 / 14 mm
+//   deckchair_a                    18 boxes, 28 / 38 mm
+//   cosmetics_a                     2 boxes, 15 / 12 mm
+//   cosmetics_b                     3 boxes, 11 / 14 mm
+//   cosmetics_c                     1 boxes, 12 / 16 mm
+//   cosmetics_d                     3 boxes,  6 / 12 mm
+//   cosmetics_e                     2 boxes, 13 / 19 mm
+//   cosmetics_f                     2 boxes, 15 / 16 mm
+//   cosmetics_g                     2 boxes, 15 / 19 mm
+//   sauce_c                         2 boxes,  5 / 14 mm
+//   shortglass                      1 boxes,  5 / 19 mm
+//   glass_b                         2 boxes, 13 / 18 mm
+//   can_a                           3 boxes,  6 / 15 mm
+//   can_b                           3 boxes,  8 / 15 mm
+//   can_c                           3 boxes,  6 / 11 mm
+//   opened_can                      4 boxes, 13 / 18 mm
+//   cup_coffee_a                    2 boxes, 14 / 16 mm
+//   loot_sugar_a                    6 boxes,  7 / 16 mm
+//   loot_bleach_a                   6 boxes, 18 / 19 mm
+//   loot_nails_a                    6 boxes,  4 /  8 mm
+//   loot_batteries_a                6 boxes,  6 /  9 mm
+//   loot_metal_scraps               1 boxes,  8 / 28 mm
+//   plate_b                         2 boxes, 17 / 19 mm
+//   plate_c                         2 boxes, 14 / 20 mm
+//   photo_frame_c                   4 boxes, 31 / 30 mm
+//   glass_a                         2 boxes, 13 / 19 mm
+//   cola_can                        6 boxes,  7 / 15 mm
+//   bottle_trash_a                  3 boxes, 15 / 20 mm
+//   bottle_trash_b                  4 boxes, 15 / 21 mm
+//   bottle_trash_c                  3 boxes, 12 / 15 mm
+//   bottle_trash_d                  6 boxes, 17 / 25 mm
+//   lab_bottle_a                    3 boxes, 19 / 18 mm
+//   lab_bottle_b                    3 boxes,  8 / 16 mm
 //   pottery_i                       7 boxes, 17 / 20 mm
+//   pot_flower_a                    8 boxes, 19 / 19 mm
+//   pot_flower_b                   15 boxes, 19 / 20 mm
+//   pot_flower_in_a                 7 boxes, 19 / 20 mm
+//   pot_ficus_a                     6 boxes, 15 / 29 mm
+//   vase_a                         16 boxes, 19 / 20 mm
+//   mc_vase_a                      23 boxes, 31 / 32 mm
+//   mc_vase_b                      17 boxes, 32 / 36 mm
 //   dlc_pallet_brick               12 boxes, 30 / 29 mm
 //   files_h                         5 boxes,  3 /  6 mm
 //   hangar_b_roof_b_glass_b        21 boxes, 34 / 35 mm
@@ -332,8 +433,11 @@
 // Left out: its splinters have no boxes: window_wood_dest_a.
 // Left out: its wire handle has no box: no prop has a swinging handle: bucket_b, bucket_a, bucket_medi_a, chiv_bucket.
 // Left out: the burnt planks that stick out of it have no boxes: barrel_c.
+// Left out: the leaves and stems of a potted plant: pot_palm_a, roof_bush_a, roof_bush_b, plant_a, plant_b, pot_flower_a, pot_flower_b, pot_flower_in_a, pot_ficus_a.
 // Left out: the lining inside its cot has no boxes: kid_cart_b.
 // Left out: the loose flat triangles that draw the cracks in its glass have no boxes: museum_glass_wall_a.
+// Left out: the soft hose; 33 stand in one place, so few boxes: hookah_a.
+// Left out: the spoon in it has no box: opened_can.
 // Left out: the staves fallen into it have no boxes: barrel_c_medi.
 // Left out: the tins hung from its arms on strings have no boxes: wasteland_scarecrow.
 // Left out: thin torn flaps have no boxes: cardboard_a.
@@ -438,6 +542,57 @@
 // Wider than 20 mm: globe_a, at most 35 mm: round.
 // Wider than 20 mm: ot_pillar_office#01, at most 75 mm: the bands, corner posts and ladder round its shaft, its head broken off on the slant; open from top to bottom.
 // Wider than 20 mm: office_hanging_lamp, at most 40 mm: its thin arms and round shade.
+// Wider than 20 mm: monitor_b, at most 30 mm: its back slopes in steps.
+// Wider than 20 mm: vise_b, at most 26 mm: a screw and a bar with round ends.
+// Wider than 20 mm: coffee_machine_a, at most 32 mm: its spouts and grips.
+// Wider than 20 mm: welded_water_a, at most 30 mm: six round bottles as one block.
+// Wider than 20 mm: hookah_a, at most 30 mm: round, a box a step.
+// Wider than 20 mm: kitchen_pot_a, at most 26 mm: its two grips.
+// Wider than 20 mm: kitchen_pot_b, at most 26 mm: a round pan.
+// Wider than 20 mm: kitchen_pot_c, at most 26 mm: a round pan.
+// Wider than 20 mm: fruit_box, at most 30 mm: the gaps between its boards.
+// Wider than 20 mm: pouffa_a, at most 40 mm: wide, soft and round.
+// Wider than 20 mm: lamp_workbench_a, at most 30 mm: its thin arms and round shade.
+// Wider than 20 mm: hotel_bed_lamp, at most 28 mm: its shade is open below.
+// Wider than 20 mm: kettle_a, at most 26 mm: round, with a bow for a grip.
+// Wider than 20 mm: watering_can_a, at most 30 mm: its spout and grip.
+// Wider than 20 mm: microscope_a, at most 28 mm: its tubes and knobs.
+// Wider than 20 mm: cup_c, at most 45 mm: its hollow is filled: a cup is thrown, nothing goes in.
+// Wider than 20 mm: bowl_a, at most 26 mm: wide and round.
+// Wider than 20 mm: pot_palm_a, at most 48 mm: the corners of its boxes: a wide round pot, closed at its rim.
+// Wider than 20 mm: roof_bush_a, at most 43 mm: the corners of its boxes: a tapering pot, closed at its rim.
+// Wider than 20 mm: plant_a, at most 24 mm: the earth lies lower than its rim.
+// Wider than 20 mm: plant_b, at most 24 mm: the earth lies lower than its rim.
+// Wider than 20 mm: bowl_b, at most 28 mm: wide and round.
+// Wider than 20 mm: bowl_c, at most 26 mm: closed at its rim: 11 cm across.
+// Wider than 20 mm: tea_pot_a, at most 34 mm: its belly, its spout and its grip.
+// Wider than 20 mm: dlc_kitchen_pot_a, at most 26 mm: its two grips.
+// Wider than 20 mm: plate_tray_a, at most 24 mm: its low rims.
+// Wider than 20 mm: tin_basin_a, at most 34 mm: wide and round.
+// Wider than 20 mm: chair_folding_a, at most 34 mm: thin tubes and a bent cloth.
+// Wider than 20 mm: barrel_plastic_a, at most 48 mm: the corners of its boxes: a wide barrel with a belly.
+// Wider than 20 mm: water_tank_barricade_a, at most 75 mm: the steps of its cone, 0.93 m wide.
+// Wider than 20 mm: photo_frame_b, at most 30 mm: its leg.
+// Wider than 20 mm: phone_b, at most 24 mm: the hollow beside its receiver.
+// Wider than 20 mm: construction_helmet, at most 40 mm: a dome, closed below.
+// Wider than 20 mm: lab_dish_a, at most 28 mm: its sloping sides.
+// Wider than 20 mm: toy_car_a, at most 34 mm: its wheels and load.
+// Wider than 20 mm: toy_car_b, at most 34 mm: its wheels.
+// Wider than 20 mm: toy_train, at most 30 mm: its wheels and roof.
+// Wider than 20 mm: toy_train_cart, at most 26 mm: its wheels.
+// Wider than 20 mm: deckchair_a, at most 40 mm: its slats and sloping legs.
+// Wider than 20 mm: shortglass, at most 24 mm: its hollow is filled: 5 cm across.
+// Wider than 20 mm: loot_metal_scraps, at most 32 mm: closed at its rim.
+// Wider than 20 mm: photo_frame_c, at most 32 mm: its thin prop stands off behind it.
+// Wider than 20 mm: glass_a, at most 30 mm: its hollow is filled: 6 cm across.
+// Wider than 20 mm: bottle_trash_a, at most 35 mm: broken glass, hollow.
+// Wider than 20 mm: bottle_trash_b, at most 45 mm: broken glass, hollow.
+// Wider than 20 mm: bottle_trash_c, at most 35 mm: broken glass, hollow.
+// Wider than 20 mm: bottle_trash_d, at most 75 mm: broken glass, hollow.
+// Wider than 20 mm: lab_bottle_b, at most 24 mm: round, its corners.
+// Wider than 20 mm: pot_ficus_a, at most 30 mm: the earth lies lower than its rim.
+// Wider than 20 mm: mc_vase_a, at most 34 mm: tall and round, with two ears.
+// Wider than 20 mm: mc_vase_b, at most 36 mm: tall and round, a hollow neck.
 // Wider than 20 mm: dlc_pallet_brick, at most 30 mm: rows of bricks with gaps between them.
 // Wider than 20 mm: hangar_b_roof_b_glass_b, at most 35 mm: the bars of its steel frame.
 // Wider than 20 mm: item_acid_a_ho, at most 30 mm: round.
@@ -473,7 +628,7 @@
 // Wider than 20 mm: ot_pillar_office#31, at most 30 mm: its broken edge.
 // Wider than 20 mm: ot_pillar_office#32, at most 30 mm: its broken edge.
 // Wider than 20 mm: barrel_c_medi, at most 80 mm: a barrel with a belly, a slit where a stave snapped off is closed; its hoops stand free over the open top.
-// Rolls: barrel_c 27 / 39, barrel_a_medi 21 / 2, barrel_b_medi 31 / 27, barrel_c_medi 30 / 26. How far the middle rises over its widest flat, and how far its outline stands out past the drawn round, mm.
+// Rolls: barrel_c 27 / 39, barrel_a_medi 21 / 2, barrel_b_medi 31 / 27, barrel_plastic_a 33 / 17, barrel_c_medi 30 / 26. How far the middle rises over its widest flat, and how far its outline stands out past the drawn round, mm.
 // A thing 3 cm thick can slip out between the boxes of museum_wase_c: a tall vase with a neck of 8 cm. Of no other container: each was tried with a ball that wide.
 // A thing 3 cm thick can slip out between the boxes of park_trash_bin_b: a closed bin, nothing falls out of it but at the seams of its lid. Of no other container: each was tried with a ball that wide.
 // A thing 3 cm thick can slip out between the boxes of crate_medi_b_opened: gaps between its planks. Of no other container: each was tried with a ball that wide.
@@ -2814,6 +2969,546 @@ const ShapeBox kShapeBoxes[] = {
     { "office_hanging_lamp", { 0.346f, -0.778f, 0.363f }, { 0.1289f, 0.3709f, -0.1165f, 0.9123f }, { 0.196f, 0.177f, 0.018f }, 0.000f, "" },
     { "office_hanging_lamp", { -0.242f, -0.907f, 0.355f }, { 0.2676f, -0.2943f, 0.1330f, 0.9078f }, { 0.205f, 0.192f, 0.013f }, 0.000f, "" },
     { "office_hanging_lamp", { 0.517f, -0.476f, -0.016f }, { 0.0211f, 0.0169f, 0.1078f, 0.9938f }, { 0.018f, 0.155f, 0.214f }, 0.000f, "" },
+    { "tv_old", { 0.001f, 0.022f, -0.001f }, { 0.0000f, 0.0000f, -0.0114f, 0.9999f }, { 0.164f, 0.017f, 0.254f }, 0.000f, "" },
+    { "tv_old", { 0.013f, 0.350f, 0.001f }, { 0.0000f, 0.0018f, 0.0085f, 1.0000f }, { 0.175f, 0.007f, 0.273f }, 0.000f, "" },
+    { "tv_old", { -0.189f, 0.190f, -0.006f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.126f, 0.228f }, 0.000f, "" },
+    { "tv_old", { 0.017f, 0.185f, 0.265f }, { 0.0000f, 0.0116f, 0.0029f, 0.9999f }, { 0.172f, 0.172f, 0.007f }, 0.000f, "" },
+    { "tv_old", { 0.012f, 0.171f, -0.263f }, { -0.0033f, 0.0000f, 0.0029f, 1.0000f }, { 0.174f, 0.160f, 0.007f }, 0.000f, "" },
+    { "tv_old", { 0.182f, 0.187f, -0.187f }, { -0.0063f, -0.0368f, -0.0001f, 0.9993f }, { 0.007f, 0.160f, 0.061f }, 0.000f, "" },
+    { "tv_old", { 0.175f, 0.183f, 0.196f }, { 0.0002f, -0.0775f, 0.0048f, 0.9970f }, { 0.008f, 0.176f, 0.047f }, 0.000f, "" },
+    { "tv_old", { 0.181f, 0.101f, 0.008f }, { -0.0197f, 0.0327f, -0.0247f, 0.9990f }, { 0.007f, 0.095f, 0.134f }, 0.000f, "" },
+    { "tv_old", { -0.154f, 0.197f, 0.245f }, { -0.0005f, 0.2527f, -0.0011f, 0.9676f }, { 0.007f, 0.144f, 0.031f }, 0.061f, "" },
+    { "tv_old", { 0.182f, 0.263f, 0.005f }, { -0.0025f, 0.0358f, 0.0309f, 0.9989f }, { 0.007f, 0.085f, 0.133f }, 0.000f, "" },
+    { "monitor_b", { -0.001f, 0.237f, 0.173f }, { -0.0201f, -0.0004f, 0.0000f, 0.9998f }, { 0.249f, 0.185f, 0.010f }, 0.000f, "" },
+    { "monitor_b", { 0.001f, 0.388f, -0.052f }, { -0.1699f, 0.0000f, 0.0000f, 0.9855f }, { 0.208f, 0.011f, 0.168f }, 0.000f, "" },
+    { "monitor_b", { -0.211f, 0.219f, -0.015f }, { -0.0191f, -0.0917f, 0.0227f, 0.9953f }, { 0.011f, 0.165f, 0.182f }, 0.000f, "" },
+    { "monitor_b", { -0.001f, 0.211f, -0.229f }, { -0.0426f, 0.0016f, -0.0003f, 0.9991f }, { 0.138f, 0.081f, 0.011f }, 0.000f, "" },
+    { "monitor_b", { -0.001f, 0.028f, 0.014f }, { 0.0000f, 0.0249f, 0.0000f, 0.9997f }, { 0.090f, 0.029f, 0.167f }, 0.000f, "" },
+    { "monitor_b", { 0.000f, 0.055f, -0.033f }, { 0.0780f, 0.0000f, 0.0000f, 0.9970f }, { 0.168f, 0.023f, 0.161f }, 0.000f, "" },
+    { "monitor_b", { 0.000f, 0.008f, 0.004f }, { 0.0000f, 0.0153f, 0.0000f, 0.9999f }, { 0.164f, 0.008f, 0.123f }, 0.000f, "" },
+    { "monitor_b", { 0.000f, 0.425f, 0.075f }, { -0.1109f, -0.0004f, -0.0023f, 0.9938f }, { 0.245f, 0.009f, 0.088f }, 0.000f, "" },
+    { "monitor_b", { 0.211f, 0.218f, -0.020f }, { -0.0133f, 0.0969f, -0.0235f, 0.9949f }, { 0.011f, 0.164f, 0.179f }, 0.000f, "" },
+    { "computer_a", { 0.081f, 0.201f, 0.003f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.201f, 0.238f }, 0.000f, "" },
+    { "computer_a", { -0.082f, 0.202f, 0.003f }, { 0.0000f, 0.0000f, 0.0002f, 1.0000f }, { 0.007f, 0.203f, 0.238f }, 0.000f, "" },
+    { "computer_a", { 0.000f, 0.007f, 0.002f }, { 0.0000f, -0.0001f, 0.0002f, 1.0000f }, { 0.075f, 0.007f, 0.237f }, 0.000f, "" },
+    { "computer_a", { 0.000f, 0.410f, 0.001f }, { 0.0000f, 0.0000f, -0.0113f, 0.9999f }, { 0.088f, 0.007f, 0.237f }, 0.000f, "" },
+    { "computer_a", { 0.000f, 0.203f, -0.228f }, { 0.0000f, 0.0000f, 0.0004f, 1.0000f }, { 0.074f, 0.202f, 0.007f }, 0.000f, "" },
+    { "computer_a", { 0.000f, 0.203f, 0.239f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.075f, 0.202f, 0.007f }, 0.000f, "" },
+    { "speaker_a", { -0.009f, 0.289f, 0.173f }, { 0.0000f, 0.0050f, 0.0000f, 1.0000f }, { 0.200f, 0.289f, 0.007f }, 0.000f, "" },
+    { "speaker_a", { -0.001f, 0.299f, -0.169f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.194f, 0.299f, 0.007f }, 0.000f, "" },
+    { "speaker_a", { -0.202f, 0.299f, 0.004f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.299f, 0.177f }, 0.000f, "" },
+    { "speaker_a", { -0.002f, 0.005f, 0.004f }, { 0.0000f, -0.0024f, 0.0000f, 1.0000f }, { 0.207f, 0.007f, 0.150f }, 0.000f, "" },
+    { "speaker_a", { 0.000f, 0.597f, 0.006f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.195f, 0.007f, 0.168f }, 0.000f, "" },
+    { "speaker_a", { 0.201f, 0.472f, 0.001f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.126f, 0.148f }, 0.000f, "" },
+    { "speaker_a", { 0.201f, 0.139f, 0.007f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.114f, 0.143f }, 0.000f, "" },
+    { "speaker_a", { 0.094f, 0.300f, -0.002f }, { -0.0222f, 0.0000f, 0.0000f, 0.9998f }, { 0.007f, 0.040f, 0.162f }, 0.000f, "" },
+    { "speaker_a", { 0.139f, 0.260f, 0.001f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.050f, 0.007f, 0.168f }, 0.000f, "" },
+    { "speaker_a", { 0.135f, 0.339f, 0.003f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.049f, 0.007f, 0.168f }, 0.000f, "" },
+    { "speaker_a", { 0.150f, 0.299f, 0.000f }, { 0.0000f, 0.0000f, 0.0125f, 0.9999f }, { 0.050f, 0.034f, 0.007f }, 0.069f, "" },
+    { "vise_b", { 0.016f, 0.034f, 0.002f }, { -0.0095f, -0.0720f, -0.0075f, 0.9973f }, { 0.070f, 0.031f, 0.122f }, 0.000f, "" },
+    { "vise_b", { 0.030f, 0.251f, -0.117f }, { -0.0081f, -0.0738f, 0.1877f, 0.9794f }, { 0.020f, 0.120f, 0.019f }, 0.039f, "" },
+    { "vise_b", { 0.075f, 0.157f, -0.118f }, { 0.0023f, 0.0205f, 0.2186f, 0.9756f }, { 0.054f, 0.148f, 0.019f }, 0.000f, "" },
+    { "vise_b", { -0.116f, 0.384f, -0.197f }, { -0.2098f, -0.1914f, 0.0709f, 0.9562f }, { 0.011f, 0.014f, 0.014f }, 0.000f, "" },
+    { "vise_b", { 0.112f, 0.385f, -0.037f }, { 0.2340f, 0.0565f, 0.2663f, 0.9333f }, { 0.014f, 0.014f, 0.014f }, 0.000f, "" },
+    { "vise_b", { 0.005f, 0.200f, -0.117f }, { -0.0045f, -0.0105f, -0.2650f, 0.9642f }, { 0.101f, 0.068f, 0.018f }, 0.000f, "" },
+    { "vise_b", { 0.004f, 0.386f, -0.113f }, { -0.0174f, -0.3005f, -0.0061f, 0.9536f }, { 0.129f, 0.009f, 0.009f }, 0.018f, "" },
+    { "vise_b", { -0.079f, 0.039f, -0.062f }, { 0.0952f, 0.0798f, 0.0048f, 0.9922f }, { 0.035f, 0.023f, 0.084f }, 0.070f, "" },
+    { "vise_b", { -0.020f, 0.095f, -0.119f }, { -0.0024f, -0.0023f, -0.0898f, 0.9960f }, { 0.083f, 0.052f, 0.025f }, 0.000f, "" },
+    { "vise_b", { -0.003f, 0.032f, -0.087f }, { -0.1099f, 0.0482f, 0.0325f, 0.9922f }, { 0.105f, 0.014f, 0.055f }, 0.000f, "" },
+    { "int_microwave_a", { -0.003f, 0.010f, 0.002f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.221f, 0.008f, 0.144f }, 0.000f, "" },
+    { "int_microwave_a", { -0.003f, 0.262f, 0.003f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.223f, 0.007f, 0.143f }, 0.000f, "" },
+    { "int_microwave_a", { 0.000f, 0.131f, 0.153f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.220f, 0.120f, 0.007f }, 0.000f, "" },
+    { "int_microwave_a", { -0.005f, 0.133f, -0.144f }, { 0.0044f, 0.0000f, 0.0000f, 1.0000f }, { 0.212f, 0.122f, 0.007f }, 0.000f, "" },
+    { "int_microwave_a", { 0.225f, 0.130f, -0.001f }, { 0.0000f, 0.0035f, 0.0000f, 1.0000f }, { 0.007f, 0.119f, 0.142f }, 0.000f, "" },
+    { "int_microwave_a", { -0.232f, 0.130f, 0.002f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.118f, 0.144f }, 0.000f, "" },
+    { "printer_a", { 0.004f, 0.009f, -0.007f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.255f, 0.008f, 0.161f }, 0.000f, "" },
+    { "printer_a", { -0.001f, 0.166f, -0.175f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.274f, 0.128f, 0.008f }, 0.000f, "" },
+    { "printer_a", { 0.002f, 0.186f, 0.148f }, { 0.0158f, -0.0018f, 0.0000f, 0.9999f }, { 0.274f, 0.096f, 0.007f }, 0.000f, "" },
+    { "printer_a", { 0.000f, 0.272f, 0.015f }, { -0.0967f, 0.0000f, 0.0000f, 0.9953f }, { 0.132f, 0.008f, 0.122f }, 0.000f, "" },
+    { "printer_a", { 0.267f, 0.146f, -0.014f }, { 0.0000f, 0.0060f, -0.0071f, 1.0000f }, { 0.007f, 0.144f, 0.169f }, 0.000f, "" },
+    { "printer_a", { -0.271f, 0.135f, -0.016f }, { -0.0057f, -0.0062f, 0.0150f, 0.9999f }, { 0.007f, 0.131f, 0.169f }, 0.000f, "" },
+    { "printer_a", { 0.000f, 0.081f, 0.048f }, { -0.0001f, 0.0000f, 0.0000f, 1.0000f }, { 0.190f, 0.008f, 0.068f }, 0.000f, "" },
+    { "printer_a", { 0.001f, 0.020f, 0.094f }, { 0.0045f, -0.0027f, 0.0000f, 1.0000f }, { 0.186f, 0.018f, 0.110f }, 0.000f, "" },
+    { "printer_a", { 0.002f, 0.285f, -0.138f }, { -0.0002f, -0.0142f, 0.0073f, 0.9999f }, { 0.274f, 0.007f, 0.037f }, 0.074f, "" },
+    { "printer_a", { 0.193f, 0.291f, -0.018f }, { -0.0029f, 0.0217f, 0.0176f, 0.9996f }, { 0.057f, 0.007f, 0.153f }, 0.000f, "" },
+    { "printer_a", { -0.200f, 0.288f, -0.018f }, { -0.0062f, 0.0000f, 0.0072f, 1.0000f }, { 0.069f, 0.007f, 0.162f }, 0.000f, "" },
+    { "printer_a", { -0.117f, 0.150f, 0.148f }, { 0.0000f, 0.0000f, 0.3685f, 0.9296f }, { 0.201f, 0.017f, 0.007f }, 0.033f, "" },
+    { "printer_a", { 0.204f, 0.144f, 0.150f }, { 0.0145f, 0.0008f, 0.0502f, 0.9986f }, { 0.045f, 0.140f, 0.009f }, 0.000f, "" },
+    { "coffee_machine_a", { -0.004f, 0.201f, 0.059f }, { -0.0192f, 0.0000f, 0.0000f, 0.9998f }, { 0.170f, 0.165f, 0.013f }, 0.000f, "" },
+    { "coffee_machine_a", { 0.000f, 0.190f, -0.146f }, { -0.0316f, -0.0003f, -0.0007f, 0.9995f }, { 0.163f, 0.181f, 0.009f }, 0.000f, "" },
+    { "coffee_machine_a", { -0.001f, 0.040f, 0.038f }, { -0.0230f, 0.0030f, -0.0001f, 0.9997f }, { 0.168f, 0.025f, 0.140f }, 0.000f, "" },
+    { "coffee_machine_a", { 0.006f, 0.358f, 0.012f }, { 0.0396f, -0.0427f, -0.0023f, 0.9983f }, { 0.176f, 0.016f, 0.154f }, 0.000f, "" },
+    { "coffee_machine_a", { 0.103f, 0.267f, 0.142f }, { 0.2018f, 0.0833f, 0.1520f, 0.9640f }, { 0.058f, 0.013f, 0.088f }, 0.000f, "" },
+    { "coffee_machine_a", { -0.169f, 0.202f, -0.049f }, { 0.0000f, -0.0024f, -0.0011f, 1.0000f }, { 0.007f, 0.169f, 0.101f }, 0.000f, "" },
+    { "coffee_machine_a", { 0.002f, 0.282f, 0.129f }, { 0.0338f, -0.0167f, -0.0195f, 0.9991f }, { 0.172f, 0.017f, 0.028f }, 0.056f, "" },
+    { "coffee_machine_a", { -0.143f, 0.256f, 0.173f }, { -0.0937f, -0.0142f, 0.0095f, 0.9955f }, { 0.007f, 0.121f, 0.009f }, 0.019f, "" },
+    { "coffee_machine_a", { 0.084f, 0.240f, 0.160f }, { -0.0077f, -0.0053f, -0.0102f, 0.9999f }, { 0.021f, 0.025f, 0.108f }, 0.051f, "" },
+    { "coffee_machine_a", { 0.168f, 0.205f, -0.041f }, { 0.0295f, -0.0088f, -0.0001f, 0.9995f }, { 0.007f, 0.168f, 0.111f }, 0.000f, "" },
+    { "coffee_machine_a", { -0.130f, 0.020f, -0.118f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.025f, 0.021f, 0.021f }, 0.000f, "" },
+    { "coffee_machine_a", { -0.130f, 0.020f, 0.133f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.025f, 0.021f, 0.021f }, 0.000f, "" },
+    { "coffee_machine_a", { 0.134f, 0.020f, -0.118f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.025f, 0.021f, 0.021f }, 0.000f, "" },
+    { "coffee_machine_a", { 0.134f, 0.020f, 0.133f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.025f, 0.021f, 0.021f }, 0.000f, "" },
+    { "welded_water_a", { 0.077f, 0.131f, 0.002f }, { 0.0000f, 0.0000f, 0.0080f, 1.0000f }, { 0.011f, 0.131f, 0.079f }, 0.000f, "" },
+    { "welded_water_a", { -0.077f, 0.132f, 0.003f }, { 0.0000f, 0.0000f, -0.0075f, 1.0000f }, { 0.011f, 0.132f, 0.076f }, 0.000f, "" },
+    { "welded_water_a", { -0.002f, 0.133f, -0.083f }, { 0.0212f, 0.0000f, 0.0014f, 0.9998f }, { 0.071f, 0.133f, 0.007f }, 0.000f, "" },
+    { "welded_water_a", { -0.001f, 0.134f, 0.085f }, { -0.0259f, -0.0001f, -0.0038f, 0.9997f }, { 0.067f, 0.133f, 0.007f }, 0.000f, "" },
+    { "welded_water_a", { 0.000f, 0.291f, 0.000f }, { -0.0011f, 0.0026f, 0.0019f, 1.0000f }, { 0.065f, 0.012f, 0.065f }, 0.000f, "" },
+    { "welded_water_a", { 0.008f, 0.008f, -0.004f }, { -0.0001f, -0.0087f, 0.0065f, 0.9999f }, { 0.077f, 0.007f, 0.081f }, 0.000f, "" },
+    { "hookah_a", { 0.019f, 0.407f, 0.011f }, { -0.0095f, -0.2191f, 0.0595f, 0.9738f }, { 0.007f, 0.409f, 0.027f }, 0.053f, "" },
+    { "hookah_a", { -0.019f, 0.398f, -0.010f }, { 0.0123f, -0.2132f, -0.0681f, 0.9746f }, { 0.007f, 0.401f, 0.021f }, 0.042f, "" },
+    { "hookah_a", { 0.001f, 0.615f, 0.001f }, { -0.0006f, -0.0870f, 0.0123f, 0.9961f }, { 0.082f, 0.013f, 0.081f }, 0.000f, "" },
+    { "hookah_a", { -0.002f, 0.012f, 0.008f }, { -0.0013f, -0.1348f, 0.0119f, 0.9908f }, { 0.084f, 0.010f, 0.074f }, 0.000f, "" },
+    { "hookah_a", { -0.029f, 0.087f, 0.054f }, { -0.0442f, -0.2372f, -0.0651f, 0.9683f }, { 0.054f, 0.083f, 0.007f }, 0.000f, "" },
+    { "hookah_a", { -0.010f, 0.491f, -0.008f }, { 0.0022f, -0.2740f, -0.0159f, 0.9616f }, { 0.008f, 0.316f, 0.035f }, 0.070f, "" },
+    { "hookah_a", { 0.026f, 0.080f, -0.060f }, { 0.0623f, -0.1929f, 0.0438f, 0.9783f }, { 0.064f, 0.076f, 0.010f }, 0.000f, "" },
+    { "books_d", { -0.147f, 0.097f, -0.002f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.096f, 0.073f }, 0.000f, "" },
+    { "books_d", { -0.124f, 0.097f, 0.020f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.016f, 0.097f, 0.074f }, 0.000f, "" },
+    { "books_d", { -0.098f, 0.079f, -0.013f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.012f, 0.078f, 0.074f }, 0.000f, "" },
+    { "books_d", { 0.004f, 0.049f, 0.018f }, { 0.0230f, 0.0860f, 0.2113f, 0.9734f }, { 0.047f, 0.032f, 0.036f }, 0.071f, "" },
+    { "books_d", { -0.071f, 0.067f, -0.020f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.015f, 0.067f, 0.050f }, 0.000f, "" },
+    { "books_d", { -0.015f, 0.083f, 0.002f }, { 0.0212f, 0.0447f, 0.2104f, 0.9764f }, { 0.041f, 0.007f, 0.030f }, 0.061f, "" },
+    { "books_d", { 0.026f, 0.013f, 0.004f }, { 0.0000f, -0.3420f, 0.0000f, 0.9397f }, { 0.065f, 0.013f, 0.049f }, 0.000f, "" },
+    { "books_d", { 0.052f, 0.036f, 0.028f }, { 0.0000f, 0.0872f, 0.0000f, 0.9962f }, { 0.038f, 0.011f, 0.055f }, 0.000f, "" },
+    { "books_d", { 0.029f, 0.006f, 0.003f }, { 0.0000f, 0.0872f, 0.0000f, 0.9962f }, { 0.066f, 0.007f, 0.067f }, 0.000f, "" },
+    { "books_d", { 0.085f, 0.055f, -0.009f }, { -0.0347f, 0.0800f, -0.3800f, 0.9209f }, { 0.072f, 0.007f, 0.053f }, 0.000f, "" },
+    { "kitchen_pot_a", { 0.002f, 0.016f, 0.003f }, { -0.0058f, -0.3390f, 0.0096f, 0.9407f }, { 0.088f, 0.013f, 0.086f }, 0.000f, "" },
+    { "kitchen_pot_a", { 0.000f, 0.077f, 0.000f }, { 0.0000f, -0.0552f, 0.0000f, 0.9985f }, { 0.083f, 0.007f, 0.097f }, 0.000f, "" },
+    { "kitchen_pot_a", { 0.088f, 0.093f, 0.044f }, { 0.0135f, -0.2398f, -0.0577f, 0.9690f }, { 0.008f, 0.053f, 0.071f }, 0.000f, "" },
+    { "kitchen_pot_a", { -0.085f, 0.069f, -0.044f }, { 0.0122f, -0.2341f, 0.0471f, 0.9710f }, { 0.010f, 0.065f, 0.071f }, 0.000f, "" },
+    { "kitchen_pot_a", { 0.046f, 0.068f, -0.083f }, { -0.0277f, -0.2412f, 0.0020f, 0.9701f }, { 0.070f, 0.067f, 0.007f }, 0.000f, "" },
+    { "kitchen_pot_a", { -0.048f, 0.070f, 0.084f }, { 0.0042f, -0.2512f, -0.0145f, 0.9678f }, { 0.070f, 0.065f, 0.007f }, 0.000f, "" },
+    { "kitchen_pot_b", { 0.001f, 0.009f, 0.000f }, { 0.0000f, 0.0153f, 0.0000f, 0.9999f }, { 0.065f, 0.007f, 0.064f }, 0.000f, "" },
+    { "kitchen_pot_b", { 0.000f, 0.039f, -0.073f }, { 0.0000f, 0.0000f, 0.0192f, 0.9998f }, { 0.052f, 0.037f, 0.007f }, 0.074f, "" },
+    { "kitchen_pot_b", { 0.000f, 0.038f, 0.072f }, { 0.0317f, 0.0003f, -0.0091f, 0.9995f }, { 0.055f, 0.037f, 0.007f }, 0.074f, "" },
+    { "kitchen_pot_b", { -0.072f, 0.040f, -0.001f }, { 0.0214f, -0.0006f, 0.0284f, 0.9994f }, { 0.009f, 0.037f, 0.049f }, 0.075f, "" },
+    { "kitchen_pot_b", { 0.073f, 0.038f, 0.000f }, { 0.0000f, 0.0103f, 0.0000f, 0.9999f }, { 0.007f, 0.038f, 0.049f }, 0.000f, "" },
+    { "kitchen_pot_b", { 0.148f, 0.060f, 0.000f }, { -0.0241f, -0.0041f, 0.0228f, 0.9994f }, { 0.072f, 0.007f, 0.008f }, 0.016f, "" },
+    { "kitchen_pot_c", { 0.000f, 0.013f, 0.000f }, { 0.0000f, 0.3806f, 0.0000f, 0.9247f }, { 0.088f, 0.010f, 0.091f }, 0.000f, "" },
+    { "kitchen_pot_c", { 0.187f, 0.023f, 0.000f }, { 0.0053f, -0.0005f, 0.0674f, 0.9977f }, { 0.088f, 0.007f, 0.009f }, 0.019f, "" },
+    { "fruit_box", { 0.000f, 0.012f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.336f, 0.007f, 0.244f }, 0.000f, "" },
+    { "fruit_box", { 0.001f, 0.152f, -0.229f }, { 0.0072f, -0.0025f, 0.0000f, 1.0000f }, { 0.335f, 0.147f, 0.017f }, 0.000f, "" },
+    { "fruit_box", { 0.001f, 0.153f, 0.228f }, { -0.0070f, 0.0000f, -0.0084f, 0.9999f }, { 0.335f, 0.142f, 0.017f }, 0.000f, "" },
+    { "fruit_box", { 0.187f, 0.225f, 0.032f }, { 0.0221f, -0.0072f, -0.1146f, 0.9931f }, { 0.150f, 0.007f, 0.208f }, 0.000f, "" },
+    { "fruit_box", { -0.321f, 0.155f, 0.005f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.016f, 0.149f, 0.237f }, 0.000f, "" },
+    { "fruit_box", { 0.321f, 0.155f, 0.000f }, { 0.0000f, 0.0000f, 0.0035f, 1.0000f }, { 0.016f, 0.149f, 0.241f }, 0.000f, "" },
+    { "fruit_box", { -0.227f, 0.217f, 0.005f }, { 0.0131f, 0.0556f, 0.1648f, 0.9847f }, { 0.089f, 0.007f, 0.238f }, 0.000f, "" },
+    { "fruit_box", { -0.022f, 0.249f, -0.040f }, { 0.0000f, 0.0144f, 0.0000f, 0.9999f }, { 0.102f, 0.009f, 0.198f }, 0.000f, "" },
+    { "pouffa_a", { 0.001f, 0.013f, 0.000f }, { 0.0000f, 0.0033f, 0.0021f, 1.0000f }, { 0.233f, 0.008f, 0.309f }, 0.000f, "" },
+    { "pouffa_a", { -0.002f, 0.442f, 0.003f }, { 0.0000f, -0.0254f, 0.0000f, 0.9997f }, { 0.265f, 0.012f, 0.239f }, 0.000f, "" },
+    { "pouffa_a", { -0.376f, 0.229f, 0.000f }, { 0.0032f, 0.0003f, -0.0224f, 0.9997f }, { 0.010f, 0.128f, 0.168f }, 0.000f, "" },
+    { "pouffa_a", { 0.000f, 0.209f, -0.374f }, { 0.0000f, 0.0000f, 0.0031f, 1.0000f }, { 0.158f, 0.157f, 0.007f }, 0.000f, "" },
+    { "pouffa_a", { 0.373f, 0.177f, 0.000f }, { 0.0000f, 0.0000f, -0.0450f, 0.9990f }, { 0.010f, 0.132f, 0.172f }, 0.000f, "" },
+    { "pouffa_a", { -0.256f, 0.241f, -0.275f }, { 0.0402f, 0.3722f, -0.0172f, 0.9271f }, { 0.120f, 0.168f, 0.013f }, 0.000f, "" },
+    { "pouffa_a", { -0.255f, 0.239f, 0.277f }, { -0.0384f, -0.3687f, -0.0118f, 0.9287f }, { 0.118f, 0.167f, 0.013f }, 0.000f, "" },
+    { "pouffa_a", { 0.252f, 0.236f, 0.281f }, { -0.0409f, 0.3627f, 0.0058f, 0.9310f }, { 0.116f, 0.164f, 0.013f }, 0.000f, "" },
+    { "pouffa_a", { 0.256f, 0.242f, -0.276f }, { 0.0465f, -0.3692f, 0.0084f, 0.9281f }, { 0.116f, 0.165f, 0.013f }, 0.000f, "" },
+    { "pouffa_a", { 0.006f, 0.011f, -0.001f }, { 0.0000f, 0.0063f, 0.0031f, 1.0000f }, { 0.318f, 0.009f, 0.206f }, 0.000f, "" },
+    { "pouffa_a", { -0.001f, 0.434f, 0.000f }, { 0.0000f, -0.0060f, 0.0000f, 1.0000f }, { 0.158f, 0.007f, 0.334f }, 0.000f, "" },
+    { "pouffa_a", { 0.000f, 0.210f, 0.374f }, { 0.0000f, 0.0000f, -0.0001f, 1.0000f }, { 0.143f, 0.166f, 0.007f }, 0.000f, "" },
+    { "pouffa_a", { -0.002f, 0.212f, -0.381f }, { 0.0000f, 0.0000f, -0.1801f, 0.9836f }, { 0.098f, 0.165f, 0.013f }, 0.000f, "" },
+    { "pouffa_a", { 0.330f, 0.389f, 0.015f }, { 0.0159f, -0.0163f, 0.3032f, 0.9527f }, { 0.015f, 0.080f, 0.172f }, 0.000f, "" },
+    { "pouffa_a", { -0.344f, 0.052f, 0.000f }, { -0.0104f, -0.0027f, 0.2485f, 0.9686f }, { 0.015f, 0.049f, 0.187f }, 0.000f, "" },
+    { "pouffa_a", { -0.315f, 0.407f, -0.003f }, { 0.0030f, -0.0125f, 0.3745f, 0.9271f }, { 0.055f, 0.011f, 0.184f }, 0.000f, "" },
+    { "fax_a", { -0.104f, 0.084f, 0.013f }, { 0.2205f, 0.0085f, -0.0011f, 0.9753f }, { 0.170f, 0.037f, 0.118f }, 0.000f, "" },
+    { "fax_a", { -0.001f, 0.055f, -0.015f }, { 0.0086f, -0.0032f, 0.0000f, 1.0000f }, { 0.193f, 0.055f, 0.106f }, 0.000f, "" },
+    { "fax_a", { 0.000f, 0.084f, 0.019f }, { 0.2360f, -0.0012f, 0.0011f, 0.9717f }, { 0.192f, 0.031f, 0.125f }, 0.000f, "" },
+    { "lamp_workbench_a", { 0.000f, 0.022f, -0.001f }, { 0.0046f, -0.3600f, 0.0024f, 0.9329f }, { 0.100f, 0.019f, 0.102f }, 0.000f, "" },
+    { "lamp_workbench_a", { 0.000f, 0.482f, -0.025f }, { -0.1513f, 0.0154f, 0.0436f, 0.9874f }, { 0.020f, 0.033f, 0.223f }, 0.066f, "" },
+    { "lamp_workbench_a", { -0.002f, 0.464f, 0.188f }, { 0.0002f, 0.0719f, -0.0031f, 0.9974f }, { 0.058f, 0.024f, 0.062f }, 0.000f, "" },
+    { "lamp_workbench_a", { 0.000f, 0.225f, -0.133f }, { -0.1878f, -0.1002f, 0.0183f, 0.9769f }, { 0.014f, 0.225f, 0.033f }, 0.065f, "" },
+    { "lamp_workbench_a", { 0.006f, 0.459f, 0.173f }, { 0.3437f, -0.2231f, 0.1727f, 0.8957f }, { 0.063f, 0.065f, 0.016f }, 0.000f, "" },
+    { "lamp_workbench_a", { -0.031f, 0.494f, 0.139f }, { -0.3023f, -0.1030f, -0.1627f, 0.9336f }, { 0.007f, 0.105f, 0.037f }, 0.074f, "" },
+    { "hotel_bed_lamp", { 0.001f, 0.008f, 0.000f }, { 0.0000f, 0.2093f, 0.0000f, 0.9779f }, { 0.083f, 0.007f, 0.079f }, 0.000f, "" },
+    { "hotel_bed_lamp", { 0.002f, 0.179f, -0.008f }, { 0.0122f, -0.2587f, -0.0011f, 0.9659f }, { 0.013f, 0.178f, 0.018f }, 0.037f, "" },
+    { "hotel_bed_lamp", { -0.002f, 0.282f, -0.001f }, { -0.0232f, 0.0032f, 0.3729f, 0.9276f }, { 0.007f, 0.007f, 0.120f }, 0.015f, "" },
+    { "kettle_a", { 0.000f, 0.011f, 0.000f }, { -0.0001f, 0.1469f, 0.0011f, 0.9892f }, { 0.083f, 0.011f, 0.084f }, 0.000f, "" },
+    { "kettle_a", { 0.019f, 0.094f, 0.041f }, { 0.3746f, -0.0687f, -0.0859f, 0.9206f }, { 0.067f, 0.008f, 0.070f }, 0.000f, "" },
+    { "kettle_a", { -0.035f, 0.078f, -0.027f }, { -0.2774f, -0.1493f, 0.2261f, 0.9217f }, { 0.056f, 0.028f, 0.067f }, 0.000f, "" },
+    { "kettle_a", { -0.023f, 0.120f, 0.012f }, { 0.2562f, 0.1726f, 0.2852f, 0.9073f }, { 0.110f, 0.013f, 0.021f }, 0.043f, "" },
+    { "kettle_a", { 0.059f, 0.076f, -0.037f }, { 0.2223f, 0.3318f, 0.2098f, 0.8924f }, { 0.010f, 0.050f, 0.065f }, 0.000f, "" },
+    { "breadbox_a", { 0.002f, 0.006f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.153f, 0.007f, 0.198f }, 0.000f, "" },
+    { "breadbox_a", { 0.001f, 0.193f, 0.000f }, { 0.0000f, 0.0000f, -0.0881f, 0.9961f }, { 0.129f, 0.007f, 0.198f }, 0.000f, "" },
+    { "breadbox_a", { -0.144f, 0.102f, -0.002f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.102f, 0.200f }, 0.000f, "" },
+    { "breadbox_a", { 0.156f, 0.086f, 0.000f }, { -0.0050f, -0.0003f, 0.0654f, 0.9978f }, { 0.007f, 0.068f, 0.199f }, 0.000f, "" },
+    { "breadbox_a", { 0.002f, 0.096f, -0.195f }, { 0.0000f, 0.0000f, -0.0557f, 0.9984f }, { 0.148f, 0.080f, 0.007f }, 0.000f, "" },
+    { "breadbox_a", { 0.005f, 0.096f, 0.200f }, { 0.0001f, 0.0036f, -0.0474f, 0.9989f }, { 0.139f, 0.082f, 0.007f }, 0.000f, "" },
+    { "knife_stand_a", { -0.003f, 0.099f, 0.038f }, { -0.0053f, 0.0003f, -0.0580f, 0.9983f }, { 0.051f, 0.094f, 0.007f }, 0.000f, "" },
+    { "knife_stand_a", { 0.002f, 0.083f, -0.038f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.052f, 0.083f, 0.007f }, 0.000f, "" },
+    { "knife_stand_a", { 0.004f, 0.176f, -0.002f }, { 0.0000f, 0.0000f, -0.0805f, 0.9968f }, { 0.051f, 0.018f, 0.042f }, 0.000f, "" },
+    { "knife_stand_a", { 0.062f, 0.068f, 0.000f }, { 0.0000f, 0.0000f, 0.0089f, 1.0000f }, { 0.010f, 0.068f, 0.044f }, 0.000f, "" },
+    { "knife_stand_a", { -0.059f, 0.084f, 0.000f }, { 0.0000f, 0.0000f, -0.0821f, 0.9966f }, { 0.007f, 0.084f, 0.044f }, 0.000f, "" },
+    { "knife_stand_a", { -0.008f, 0.008f, 0.000f }, { 0.0000f, 0.0000f, 0.0076f, 1.0000f }, { 0.066f, 0.007f, 0.044f }, 0.000f, "" },
+    { "watering_can_a", { -0.038f, 0.145f, -0.060f }, { 0.0409f, 0.2659f, -0.0181f, 0.9630f }, { 0.059f, 0.143f, 0.011f }, 0.000f, "" },
+    { "watering_can_a", { 0.039f, 0.145f, 0.058f }, { -0.0400f, 0.2825f, 0.0095f, 0.9584f }, { 0.059f, 0.146f, 0.011f }, 0.000f, "" },
+    { "watering_can_a", { -0.061f, 0.145f, 0.037f }, { -0.0183f, 0.2593f, -0.0415f, 0.9647f }, { 0.010f, 0.144f, 0.058f }, 0.000f, "" },
+    { "watering_can_a", { 0.060f, 0.146f, -0.041f }, { 0.0151f, 0.3039f, 0.0388f, 0.9518f }, { 0.010f, 0.145f, 0.056f }, 0.000f, "" },
+    { "watering_can_a", { -0.149f, 0.166f, 0.000f }, { -0.0172f, 0.0850f, 0.2257f, 0.9703f }, { 0.015f, 0.178f, 0.014f }, 0.030f, "" },
+    { "watering_can_a", { -0.001f, 0.008f, 0.001f }, { -0.0055f, 0.1355f, 0.0006f, 0.9908f }, { 0.066f, 0.007f, 0.087f }, 0.000f, "" },
+    { "watering_can_a", { 0.134f, 0.144f, 0.002f }, { -0.0046f, 0.0492f, -0.1759f, 0.9832f }, { 0.007f, 0.151f, 0.011f }, 0.021f, "" },
+    { "watering_can_a", { -0.028f, 0.300f, -0.006f }, { -0.0408f, -0.0489f, 0.2194f, 0.9735f }, { 0.027f, 0.009f, 0.052f }, 0.054f, "" },
+    { "watering_can_a", { 0.129f, 0.302f, 0.000f }, { 0.0000f, 0.0000f, 0.0280f, 0.9996f }, { 0.038f, 0.007f, 0.009f }, 0.019f, "" },
+    { "microscope_a", { 0.011f, 0.154f, -0.030f }, { 0.0058f, 0.0000f, 0.0000f, 1.0000f }, { 0.030f, 0.084f, 0.084f }, 0.000f, "" },
+    { "microscope_a", { 0.011f, 0.023f, -0.021f }, { 0.0218f, 0.0000f, 0.0000f, 0.9998f }, { 0.073f, 0.020f, 0.090f }, 0.000f, "" },
+    { "microscope_a", { 0.010f, 0.240f, 0.050f }, { -0.1847f, -0.0007f, -0.0026f, 0.9828f }, { 0.049f, 0.029f, 0.082f }, 0.000f, "" },
+    { "microscope_a", { 0.011f, 0.012f, -0.021f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.075f, 0.013f, 0.093f }, 0.000f, "" },
+    { "washing_powder_a", { 0.000f, 0.138f, -0.021f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.094f, 0.138f, 0.008f }, 0.000f, "" },
+    { "washing_powder_a", { 0.000f, 0.138f, 0.021f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.094f, 0.138f, 0.008f }, 0.000f, "" },
+    { "road_barrier_d", { 0.000f, 0.006f, 0.000f }, { 0.0000f, -0.3811f, 0.0000f, 0.9245f }, { 0.111f, 0.007f, 0.110f }, 0.000f, "" },
+    { "road_barrier_d", { 0.023f, 0.392f, 0.045f }, { -0.0057f, 0.2852f, 0.0008f, 0.9585f }, { 0.030f, 0.351f, 0.007f }, 0.059f, "" },
+    { "road_barrier_d", { 0.027f, 0.799f, -0.023f }, { -0.0844f, 0.3308f, -0.1150f, 0.9329f }, { 0.007f, 0.042f, 0.035f }, 0.000f, "" },
+    { "road_barrier_d", { -0.036f, 0.819f, -0.016f }, { -0.0061f, -0.2246f, -0.0168f, 0.9743f }, { 0.007f, 0.040f, 0.026f }, 0.053f, "" },
+    { "road_barrier_d", { -0.011f, 0.814f, 0.036f }, { 0.0677f, -0.1467f, 0.1234f, 0.9791f }, { 0.027f, 0.041f, 0.007f }, 0.054f, "" },
+    { "road_barrier_d", { 0.000f, 0.008f, 0.001f }, { -0.0002f, 0.0048f, 0.0001f, 1.0000f }, { 0.103f, 0.007f, 0.104f }, 0.000f, "" },
+    { "road_barrier_d", { -0.050f, 0.393f, -0.009f }, { -0.0007f, -0.1002f, -0.0070f, 0.9949f }, { 0.008f, 0.351f, 0.024f }, 0.048f, "" },
+    { "road_barrier_d", { 0.045f, 0.391f, -0.019f }, { 0.0013f, 0.2008f, 0.0056f, 0.9796f }, { 0.008f, 0.349f, 0.034f }, 0.067f, "" },
+    { "road_barrier_d", { -0.030f, 0.393f, 0.042f }, { -0.0062f, -0.3098f, -0.0038f, 0.9508f }, { 0.022f, 0.352f, 0.007f }, 0.044f, "" },
+    { "road_barrier_d", { 0.026f, 0.848f, 0.009f }, { -0.0194f, -0.2070f, -0.3330f, 0.9197f }, { 0.038f, 0.007f, 0.027f }, 0.053f, "" },
+    { "road_barrier_d", { -0.015f, 0.392f, -0.049f }, { 0.0066f, 0.1410f, 0.0010f, 0.9900f }, { 0.029f, 0.351f, 0.007f }, 0.058f, "" },
+    { "salt_cellar_a", { -0.068f, 0.048f, -0.083f }, { -0.0001f, 0.0047f, -0.0087f, 1.0000f }, { 0.118f, 0.048f, 0.007f }, 0.000f, "" },
+    { "salt_cellar_a", { -0.015f, 0.101f, -0.098f }, { 0.0181f, 0.0499f, 0.3405f, 0.9387f }, { 0.024f, 0.111f, 0.017f }, 0.049f, "" },
+    { "salt_cellar_a", { -0.018f, 0.065f, 0.017f }, { -0.0107f, -0.2584f, 0.0399f, 0.9652f }, { 0.007f, 0.065f, 0.030f }, 0.061f, "" },
+    { "salt_cellar_a", { -0.149f, 0.064f, 0.001f }, { -0.0413f, 0.1029f, 0.0029f, 0.9938f }, { 0.031f, 0.064f, 0.007f }, 0.062f, "" },
+    { "salt_cellar_a", { -0.070f, 0.054f, -0.114f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.073f, 0.056f, 0.007f }, 0.000f, "" },
+    { "salt_cellar_a", { -0.046f, 0.068f, 0.000f }, { 0.0093f, -0.2913f, -0.0402f, 0.9557f }, { 0.007f, 0.067f, 0.029f }, 0.059f, "" },
+    { "salt_cellar_a", { -0.132f, 0.087f, -0.101f }, { -0.0485f, -0.1298f, -0.3473f, 0.9275f }, { 0.021f, 0.088f, 0.024f }, 0.048f, "" },
+    { "salt_cellar_a", { -0.154f, 0.070f, -0.032f }, { 0.0413f, 0.1056f, -0.0029f, 0.9935f }, { 0.027f, 0.070f, 0.007f }, 0.054f, "" },
+    { "salt_cellar_a", { -0.070f, 0.031f, -0.082f }, { 0.0020f, -0.0001f, -0.0004f, 1.0000f }, { 0.154f, 0.029f, 0.007f }, 0.057f, "" },
+    { "coffee_can_a", { 0.000f, 0.082f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.056f, 0.082f, 0.032f }, 0.000f, "" },
+    { "coffee_can_a", { 0.000f, 0.082f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.032f, 0.082f, 0.056f }, 0.000f, "" },
+    { "coffee_can_a", { 0.000f, 0.082f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.032f, 0.082f, 0.056f }, 0.000f, "" },
+    { "cup_a", { 0.002f, 0.016f, -0.005f }, { 0.1327f, -0.0812f, 0.0005f, 0.9878f }, { 0.029f, 0.009f, 0.030f }, 0.000f, "" },
+    { "cup_a", { 0.027f, 0.047f, 0.019f }, { 0.0880f, 0.3629f, -0.0076f, 0.9276f }, { 0.041f, 0.033f, 0.009f }, 0.065f, "" },
+    { "cup_a", { 0.006f, 0.057f, -0.034f }, { -0.0512f, -0.0870f, -0.0016f, 0.9949f }, { 0.036f, 0.022f, 0.007f }, 0.045f, "" },
+    { "cup_a", { -0.031f, 0.046f, 0.011f }, { 0.0094f, 0.1624f, 0.0564f, 0.9851f }, { 0.007f, 0.034f, 0.034f }, 0.000f, "" },
+    { "cup_a", { 0.000f, 0.007f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.016f, 0.007f, 0.016f }, 0.000f, "" },
+    { "cup_a", { 0.000f, 0.007f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.016f, 0.007f, 0.016f }, 0.000f, "" },
+    { "cup_c", { 0.000f, 0.050f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.037f, 0.050f, 0.021f }, 0.074f, "" },
+    { "cup_c", { 0.000f, 0.050f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.021f, 0.050f, 0.037f }, 0.074f, "" },
+    { "cup_c", { 0.000f, 0.050f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.021f, 0.050f, 0.037f }, 0.074f, "" },
+    { "cup_c", { 0.061f, 0.044f, 0.000f }, { 0.0002f, 0.0001f, -0.0044f, 1.0000f }, { 0.020f, 0.044f, 0.009f }, 0.041f, "" },
+    { "bowl_a", { 0.202f, 0.083f, -0.011f }, { -0.0047f, 0.0266f, -0.2052f, 0.9783f }, { 0.013f, 0.085f, 0.093f }, 0.000f, "" },
+    { "bowl_a", { 0.156f, 0.079f, 0.130f }, { 0.0908f, -0.3295f, -0.2529f, 0.9051f }, { 0.009f, 0.086f, 0.075f }, 0.000f, "" },
+    { "bowl_a", { 0.011f, 0.087f, 0.201f }, { 0.1983f, 0.0408f, -0.0388f, 0.9785f }, { 0.103f, 0.083f, 0.011f }, 0.000f, "" },
+    { "bowl_a", { -0.141f, 0.084f, 0.148f }, { 0.2417f, -0.3431f, 0.0887f, 0.9033f }, { 0.085f, 0.091f, 0.009f }, 0.000f, "" },
+    { "bowl_a", { -0.196f, 0.083f, 0.032f }, { 0.0094f, 0.0628f, 0.2240f, 0.9725f }, { 0.008f, 0.087f, 0.099f }, 0.000f, "" },
+    { "bowl_a", { -0.158f, 0.081f, -0.125f }, { -0.0817f, -0.3153f, 0.2324f, 0.9165f }, { 0.009f, 0.087f, 0.091f }, 0.000f, "" },
+    { "bowl_a", { -0.027f, 0.084f, -0.203f }, { -0.2056f, 0.0621f, -0.0004f, 0.9767f }, { 0.087f, 0.083f, 0.015f }, 0.000f, "" },
+    { "bowl_a", { 0.126f, 0.085f, -0.161f }, { -0.1695f, -0.3261f, -0.0840f, 0.9262f }, { 0.091f, 0.081f, 0.014f }, 0.000f, "" },
+    { "bowl_a", { -0.002f, 0.010f, 0.000f }, { 0.0014f, -0.1524f, -0.0079f, 0.9883f }, { 0.186f, 0.007f, 0.099f }, 0.000f, "" },
+    { "bowl_a", { 0.016f, 0.007f, -0.005f }, { 0.0000f, 0.2998f, 0.0000f, 0.9540f }, { 0.170f, 0.007f, 0.061f }, 0.000f, "" },
+    { "bowl_a", { -0.002f, 0.009f, 0.003f }, { -0.0054f, -0.1446f, -0.0008f, 0.9895f }, { 0.098f, 0.007f, 0.182f }, 0.000f, "" },
+    { "bowl_a", { 0.002f, 0.007f, -0.003f }, { 0.0000f, 0.3530f, 0.0000f, 0.9356f }, { 0.049f, 0.007f, 0.153f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.055f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.210f, 0.038f, 0.121f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.055f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.121f, 0.038f, 0.210f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.055f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.121f, 0.038f, 0.210f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.163f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.250f, 0.070f, 0.145f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.163f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.145f, 0.070f, 0.250f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.163f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.145f, 0.070f, 0.250f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.429f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.288f, 0.195f, 0.166f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.429f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.166f, 0.195f, 0.288f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.429f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.166f, 0.195f, 0.288f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.646f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.332f, 0.022f, 0.192f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.646f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.192f, 0.022f, 0.332f }, 0.000f, "" },
+    { "pot_palm_a", { 0.000f, 0.646f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.192f, 0.022f, 0.332f }, 0.000f, "" },
+    { "roof_bush_a", { 0.000f, 0.141f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.160f, 0.141f, 0.092f }, 0.000f, "" },
+    { "roof_bush_a", { 0.000f, 0.141f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.092f, 0.141f, 0.160f }, 0.000f, "" },
+    { "roof_bush_a", { 0.000f, 0.141f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.092f, 0.141f, 0.160f }, 0.000f, "" },
+    { "roof_bush_a", { 0.000f, 0.389f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.185f, 0.108f, 0.107f }, 0.000f, "" },
+    { "roof_bush_a", { 0.000f, 0.389f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.107f, 0.108f, 0.185f }, 0.000f, "" },
+    { "roof_bush_a", { 0.000f, 0.389f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.107f, 0.108f, 0.185f }, 0.000f, "" },
+    { "roof_bush_b", { 0.002f, 0.205f, -0.003f }, { 0.0879f, -0.0341f, 0.0809f, 0.9923f }, { 0.074f, 0.007f, 0.076f }, 0.000f, "" },
+    { "roof_bush_b", { 0.076f, 0.127f, 0.001f }, { 0.0082f, -0.0003f, -0.0320f, 0.9995f }, { 0.007f, 0.126f, 0.051f }, 0.000f, "" },
+    { "roof_bush_b", { -0.074f, 0.124f, 0.001f }, { 0.0081f, 0.0003f, 0.0289f, 0.9996f }, { 0.007f, 0.123f, 0.054f }, 0.000f, "" },
+    { "roof_bush_b", { 0.001f, 0.124f, 0.077f }, { 0.0312f, 0.0002f, -0.0041f, 0.9995f }, { 0.050f, 0.123f, 0.007f }, 0.000f, "" },
+    { "roof_bush_b", { 0.000f, 0.127f, -0.077f }, { -0.0315f, 0.0001f, 0.0000f, 0.9995f }, { 0.051f, 0.126f, 0.007f }, 0.000f, "" },
+    { "roof_bush_b", { 0.000f, 0.007f, 0.000f }, { 0.0000f, 0.0081f, 0.0000f, 1.0000f }, { 0.030f, 0.007f, 0.032f }, 0.000f, "" },
+    { "plant_a", { 0.000f, 0.122f, 0.000f }, { 0.0002f, -0.1312f, 0.0025f, 0.9913f }, { 0.114f, 0.121f, 0.054f }, 0.000f, "" },
+    { "plant_a", { 0.000f, 0.121f, 0.000f }, { 0.0038f, 0.3739f, -0.0015f, 0.9274f }, { 0.114f, 0.121f, 0.050f }, 0.000f, "" },
+    { "plant_a", { 0.000f, 0.121f, 0.000f }, { 0.0000f, 0.1168f, 0.0000f, 0.9932f }, { 0.054f, 0.121f, 0.113f }, 0.000f, "" },
+    { "plant_b", { 0.000f, 0.101f, -0.001f }, { 0.0103f, -0.0051f, -0.0042f, 0.9999f }, { 0.115f, 0.098f, 0.102f }, 0.000f, "" },
+    { "plant_b", { 0.009f, 0.107f, -0.003f }, { 0.0399f, -0.0351f, -0.0028f, 0.9986f }, { 0.070f, 0.087f, 0.122f }, 0.000f, "" },
+    { "plant_b", { 0.001f, 0.186f, 0.020f }, { -0.0846f, -0.0005f, 0.0022f, 0.9964f }, { 0.109f, 0.007f, 0.098f }, 0.000f, "" },
+    { "bowl_b", { 0.219f, 0.088f, 0.001f }, { 0.0047f, -0.0027f, -0.3307f, 0.9437f }, { 0.009f, 0.105f, 0.088f }, 0.000f, "" },
+    { "bowl_b", { 0.180f, 0.091f, 0.141f }, { 0.0608f, -0.2914f, -0.2762f, 0.9139f }, { 0.013f, 0.095f, 0.059f }, 0.000f, "" },
+    { "bowl_b", { 0.073f, 0.088f, 0.209f }, { 0.3257f, 0.1619f, -0.0569f, 0.9298f }, { 0.077f, 0.105f, 0.009f }, 0.000f, "" },
+    { "bowl_b", { -0.067f, 0.090f, 0.211f }, { 0.3174f, -0.1497f, 0.0548f, 0.9348f }, { 0.084f, 0.104f, 0.010f }, 0.000f, "" },
+    { "bowl_b", { -0.186f, 0.092f, 0.136f }, { 0.0878f, 0.2993f, 0.2657f, 0.9122f }, { 0.011f, 0.097f, 0.062f }, 0.000f, "" },
+    { "bowl_b", { -0.220f, 0.088f, -0.002f }, { -0.0027f, -0.0071f, 0.3175f, 0.9482f }, { 0.010f, 0.104f, 0.085f }, 0.000f, "" },
+    { "bowl_b", { -0.191f, 0.094f, -0.138f }, { -0.0785f, -0.2989f, 0.2416f, 0.9199f }, { 0.013f, 0.091f, 0.054f }, 0.000f, "" },
+    { "bowl_b", { -0.072f, 0.089f, -0.208f }, { -0.3177f, 0.1638f, 0.0603f, 0.9320f }, { 0.086f, 0.104f, 0.009f }, 0.000f, "" },
+    { "bowl_b", { 0.064f, 0.092f, -0.214f }, { -0.3041f, -0.1628f, -0.1022f, 0.9330f }, { 0.078f, 0.098f, 0.011f }, 0.000f, "" },
+    { "bowl_b", { 0.186f, 0.090f, -0.128f }, { -0.1338f, 0.3019f, -0.2735f, 0.9034f }, { 0.013f, 0.096f, 0.065f }, 0.000f, "" },
+    { "bowl_b", { 0.003f, 0.006f, 0.000f }, { 0.0000f, -0.0396f, 0.0000f, 0.9992f }, { 0.149f, 0.007f, 0.061f }, 0.000f, "" },
+    { "bowl_b", { -0.001f, 0.007f, 0.000f }, { 0.0000f, -0.3691f, 0.0000f, 0.9294f }, { 0.052f, 0.007f, 0.171f }, 0.000f, "" },
+    { "bowl_b", { 0.000f, 0.007f, -0.002f }, { -0.0033f, -0.0139f, 0.0000f, 0.9999f }, { 0.040f, 0.007f, 0.156f }, 0.000f, "" },
+    { "bowl_b", { -0.003f, 0.007f, -0.003f }, { 0.0028f, 0.3418f, -0.0010f, 0.9398f }, { 0.052f, 0.007f, 0.172f }, 0.000f, "" },
+    { "bowl_c", { -0.001f, 0.012f, 0.001f }, { 0.0000f, -0.0382f, 0.0000f, 0.9993f }, { 0.034f, 0.012f, 0.034f }, 0.000f, "" },
+    { "bowl_c", { 0.000f, 0.009f, 0.001f }, { 0.0000f, 0.3138f, 0.0000f, 0.9495f }, { 0.015f, 0.008f, 0.017f }, 0.000f, "" },
+    { "bowl_c", { 0.000f, 0.038f, 0.000f }, { 0.0000f, -0.1746f, 0.0002f, 0.9846f }, { 0.041f, 0.007f, 0.048f }, 0.000f, "" },
+    { "bowl_c", { 0.000f, 0.022f, 0.000f }, { 0.0000f, 0.2202f, 0.0000f, 0.9754f }, { 0.042f, 0.022f, 0.042f }, 0.000f, "" },
+    { "saucer_a", { 0.000f, 0.006f, 0.000f }, { 0.0000f, 0.0104f, 0.0000f, 0.9999f }, { 0.048f, 0.007f, 0.047f }, 0.000f, "" },
+    { "sugar_bowl_a", { 0.000f, 0.055f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.038f, 0.055f, 0.038f }, 0.000f, "" },
+    { "sugar_bowl_a", { 0.000f, 0.055f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.038f, 0.055f, 0.038f }, 0.000f, "" },
+    { "sugar_bowl_a", { 0.000f, 0.117f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.018f, 0.007f, 0.018f }, 0.000f, "" },
+    { "sugar_bowl_a", { 0.000f, 0.117f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.018f, 0.007f, 0.018f }, 0.000f, "" },
+    { "tea_pot_a", { 0.020f, 0.095f, 0.000f }, { 0.0038f, 0.0008f, 0.1469f, 0.9891f }, { 0.077f, 0.075f, 0.049f }, 0.000f, "" },
+    { "tea_pot_a", { 0.020f, 0.030f, 0.000f }, { -0.0527f, 0.0873f, 0.0131f, 0.9947f }, { 0.050f, 0.023f, 0.055f }, 0.000f, "" },
+    { "tea_pot_a", { 0.017f, 0.096f, 0.000f }, { -0.0143f, -0.0006f, 0.0141f, 0.9998f }, { 0.054f, 0.051f, 0.085f }, 0.000f, "" },
+    { "tea_pot_a", { -0.015f, 0.178f, -0.017f }, { -0.0358f, -0.2060f, 0.0906f, 0.9737f }, { 0.016f, 0.007f, 0.046f }, 0.032f, "" },
+    { "tea_pot_a", { 0.007f, 0.180f, 0.030f }, { 0.1407f, -0.1715f, -0.0245f, 0.9748f }, { 0.019f, 0.007f, 0.037f }, 0.038f, "" },
+    { "tea_pot_a", { 0.008f, 0.188f, -0.013f }, { -0.2000f, -0.2374f, 0.2901f, 0.9053f }, { 0.011f, 0.007f, 0.008f }, 0.000f, "" },
+    { "tea_pot_a", { -0.101f, 0.104f, -0.001f }, { 0.0825f, -0.2402f, 0.2918f, 0.9222f }, { 0.012f, 0.072f, 0.013f }, 0.027f, "" },
+    { "tea_pot_a", { 0.118f, 0.102f, -0.002f }, { 0.0088f, -0.0610f, -0.1049f, 0.9926f }, { 0.032f, 0.065f, 0.007f }, 0.064f, "" },
+    { "tea_pot_a", { 0.020f, 0.007f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.040f, 0.007f, 0.040f }, 0.000f, "" },
+    { "dlc_kitchen_pot_a", { 0.002f, 0.016f, 0.003f }, { -0.0058f, -0.3390f, 0.0096f, 0.9407f }, { 0.088f, 0.013f, 0.086f }, 0.000f, "" },
+    { "dlc_kitchen_pot_a", { 0.000f, 0.077f, 0.000f }, { 0.0000f, -0.0552f, 0.0000f, 0.9985f }, { 0.083f, 0.007f, 0.097f }, 0.000f, "" },
+    { "dlc_kitchen_pot_a", { 0.088f, 0.093f, 0.044f }, { 0.0135f, -0.2398f, -0.0577f, 0.9690f }, { 0.008f, 0.053f, 0.071f }, 0.000f, "" },
+    { "dlc_kitchen_pot_a", { -0.085f, 0.069f, -0.044f }, { 0.0122f, -0.2341f, 0.0471f, 0.9710f }, { 0.010f, 0.065f, 0.071f }, 0.000f, "" },
+    { "dlc_kitchen_pot_a", { 0.046f, 0.068f, -0.083f }, { -0.0277f, -0.2412f, 0.0020f, 0.9701f }, { 0.070f, 0.067f, 0.007f }, 0.000f, "" },
+    { "dlc_kitchen_pot_a", { -0.048f, 0.070f, 0.084f }, { 0.0042f, -0.2512f, -0.0145f, 0.9678f }, { 0.070f, 0.065f, 0.007f }, 0.000f, "" },
+    { "plate_tray_a", { -0.001f, 0.011f, 0.000f }, { 0.0000f, 0.0011f, 0.0000f, 1.0000f }, { 0.176f, 0.011f, 0.221f }, 0.000f, "" },
+    { "plate_tray_a", { -0.014f, 0.019f, 0.226f }, { 0.1612f, -0.0091f, 0.0075f, 0.9869f }, { 0.146f, 0.017f, 0.007f }, 0.035f, "" },
+    { "plate_tray_a", { -0.058f, 0.021f, -0.219f }, { -0.3702f, 0.0470f, 0.0388f, 0.9270f }, { 0.113f, 0.018f, 0.007f }, 0.036f, "" },
+    { "plate_tray_a", { 0.081f, 0.013f, -0.001f }, { 0.0028f, -0.0225f, -0.0770f, 0.9968f }, { 0.020f, 0.010f, 0.223f }, 0.040f, "" },
+    { "plate_tray_a", { -0.058f, 0.014f, 0.003f }, { 0.1056f, -0.0311f, -0.0174f, 0.9938f }, { 0.119f, 0.009f, 0.007f }, 0.018f, "" },
+    { "plate_tray_a", { 0.135f, 0.019f, 0.081f }, { -0.2330f, -0.0437f, 0.1002f, 0.9663f }, { 0.042f, 0.007f, 0.011f }, 0.022f, "" },
+    { "plate_tray_a", { 0.125f, 0.017f, -0.081f }, { -0.2175f, -0.0361f, 0.0617f, 0.9734f }, { 0.051f, 0.007f, 0.011f }, 0.023f, "" },
+    { "tin_basin_a", { 0.340f, 0.146f, -0.002f }, { 0.0015f, 0.0067f, -0.2037f, 0.9790f }, { 0.013f, 0.152f, 0.145f }, 0.000f, "" },
+    { "tin_basin_a", { 0.244f, 0.147f, 0.237f }, { 0.1852f, 0.3812f, -0.0752f, 0.9026f }, { 0.145f, 0.153f, 0.013f }, 0.000f, "" },
+    { "tin_basin_a", { 0.004f, 0.147f, 0.341f }, { 0.1990f, 0.0027f, 0.0041f, 0.9800f }, { 0.145f, 0.153f, 0.013f }, 0.000f, "" },
+    { "tin_basin_a", { -0.239f, 0.147f, 0.242f }, { 0.1856f, -0.3712f, 0.0741f, 0.9068f }, { 0.144f, 0.154f, 0.013f }, 0.000f, "" },
+    { "tin_basin_a", { -0.341f, 0.147f, 0.000f }, { 0.0000f, 0.0000f, 0.2002f, 0.9798f }, { 0.013f, 0.154f, 0.148f }, 0.000f, "" },
+    { "tin_basin_a", { -0.241f, 0.147f, -0.242f }, { -0.1885f, 0.3709f, 0.0753f, 0.9062f }, { 0.142f, 0.154f, 0.013f }, 0.000f, "" },
+    { "tin_basin_a", { -0.002f, 0.147f, -0.341f }, { -0.1991f, 0.0027f, -0.0040f, 0.9800f }, { 0.148f, 0.152f, 0.013f }, 0.000f, "" },
+    { "tin_basin_a", { 0.240f, 0.147f, -0.243f }, { -0.1807f, -0.3738f, -0.0866f, 0.9056f }, { 0.144f, 0.151f, 0.013f }, 0.000f, "" },
+    { "tin_basin_a", { 0.001f, 0.006f, 0.001f }, { 0.0000f, 0.0017f, 0.0000f, 1.0000f }, { 0.297f, 0.007f, 0.086f }, 0.000f, "" },
+    { "tin_basin_a", { -0.002f, 0.007f, 0.000f }, { 0.0000f, 0.3106f, 0.0000f, 0.9505f }, { 0.295f, 0.007f, 0.087f }, 0.000f, "" },
+    { "tin_basin_a", { 0.000f, 0.007f, 0.001f }, { 0.0000f, -0.1430f, 0.0000f, 0.9897f }, { 0.085f, 0.007f, 0.297f }, 0.000f, "" },
+    { "tin_basin_a", { -0.001f, 0.007f, 0.000f }, { 0.0000f, 0.1531f, 0.0000f, 0.9882f }, { 0.073f, 0.007f, 0.297f }, 0.000f, "" },
+    { "tin_basin_a", { 0.000f, 0.007f, -0.001f }, { 0.0000f, -0.3106f, 0.0000f, 0.9505f }, { 0.295f, 0.007f, 0.087f }, 0.000f, "" },
+    { "tin_basin_a", { -0.421f, 0.244f, 0.001f }, { 0.0003f, 0.0004f, -0.1338f, 0.9910f }, { 0.063f, 0.009f, 0.095f }, 0.000f, "" },
+    { "tin_basin_a", { 0.433f, 0.247f, 0.000f }, { 0.0003f, -0.0001f, 0.1460f, 0.9893f }, { 0.050f, 0.008f, 0.094f }, 0.000f, "" },
+    { "chair_folding_a", { 0.000f, 0.462f, 0.128f }, { -0.0446f, 0.0000f, 0.0000f, 0.9990f }, { 0.258f, 0.014f, 0.250f }, 0.000f, "" },
+    { "chair_folding_a", { -0.299f, 0.324f, -0.138f }, { 0.3315f, 0.0000f, 0.0000f, 0.9434f }, { 0.011f, 0.399f, 0.019f }, 0.039f, "" },
+    { "chair_folding_a", { 0.000f, 0.074f, 0.338f }, { -0.1749f, -0.0001f, -0.0003f, 0.9846f }, { 0.281f, 0.012f, 0.007f }, 0.024f, "" },
+    { "chair_folding_a", { 0.272f, 0.332f, 0.232f }, { -0.1771f, 0.0000f, 0.0002f, 0.9842f }, { 0.013f, 0.347f, 0.021f }, 0.043f, "" },
+    { "chair_folding_a", { -0.310f, 0.632f, 0.023f }, { -0.0329f, -0.0122f, -0.0003f, 0.9994f }, { 0.050f, 0.015f, 0.222f }, 0.000f, "" },
+    { "chair_folding_a", { 0.309f, 0.632f, 0.024f }, { -0.0319f, 0.0115f, 0.0002f, 0.9994f }, { 0.050f, 0.015f, 0.221f }, 0.000f, "" },
+    { "chair_folding_a", { -0.001f, 0.113f, -0.310f }, { 0.3242f, 0.0000f, 0.0000f, 0.9460f }, { 0.306f, 0.013f, 0.009f }, 0.026f, "" },
+    { "chair_folding_a", { -0.272f, 0.330f, 0.235f }, { -0.1770f, -0.0002f, -0.0008f, 0.9842f }, { 0.013f, 0.344f, 0.020f }, 0.041f, "" },
+    { "chair_folding_a", { -0.289f, 0.191f, -0.224f }, { -0.3684f, 0.0682f, 0.1284f, 0.9182f }, { 0.009f, 0.011f, 0.262f }, 0.022f, "" },
+    { "chair_folding_a", { 0.296f, 0.330f, -0.133f }, { 0.3541f, -0.0004f, 0.0011f, 0.9352f }, { 0.012f, 0.415f, 0.028f }, 0.057f, "" },
+    { "chair_folding_a", { 0.000f, 0.669f, -0.205f }, { -0.2164f, 0.0000f, 0.0000f, 0.9763f }, { 0.290f, 0.336f, 0.017f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 0.499f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.378f, 0.499f, 0.157f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 0.499f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.378f, 0.499f, 0.157f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 0.499f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.157f, 0.499f, 0.378f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 0.499f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.157f, 0.499f, 0.378f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.029f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.360f, 0.031f, 0.149f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.029f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.360f, 0.031f, 0.149f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.029f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.149f, 0.031f, 0.360f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.029f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.149f, 0.031f, 0.360f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.079f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.338f, 0.020f, 0.140f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.079f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.338f, 0.020f, 0.140f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.079f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.140f, 0.020f, 0.338f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.079f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.140f, 0.020f, 0.338f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.161f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.320f, 0.061f, 0.133f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.161f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.320f, 0.061f, 0.133f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.161f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.133f, 0.061f, 0.320f }, 0.000f, "" },
+    { "barrel_plastic_a", { 0.000f, 1.161f, 0.000f }, { 0.0000f, 0.3827f, 0.0000f, 0.9239f }, { 0.133f, 0.061f, 0.320f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.115f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.426f, 0.115f, 0.246f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.115f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.246f, 0.115f, 0.426f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.115f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.246f, 0.115f, 0.426f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.354f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.405f, 0.125f, 0.234f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.354f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.234f, 0.125f, 0.405f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.354f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.234f, 0.125f, 0.405f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.615f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.382f, 0.136f, 0.221f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.615f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.221f, 0.136f, 0.382f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.615f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.221f, 0.136f, 0.382f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.876f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.360f, 0.125f, 0.208f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.876f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.208f, 0.125f, 0.360f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 0.876f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.208f, 0.125f, 0.360f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 1.126f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.338f, 0.125f, 0.195f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 1.126f, 0.000f }, { 0.0000f, -0.2588f, 0.0000f, 0.9659f }, { 0.195f, 0.125f, 0.338f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 1.126f, 0.000f }, { 0.0000f, 0.2588f, 0.0000f, 0.9659f }, { 0.195f, 0.125f, 0.338f }, 0.000f, "" },
+    { "water_tank_barricade_a", { 0.000f, 1.301f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.323f, 0.060f, 0.032f }, 0.000f, "" },
+    { "book_a", { 0.001f, 0.019f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.084f, 0.018f, 0.110f }, 0.000f, "" },
+    { "book_b", { 0.000f, 0.011f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.110f, 0.010f, 0.068f }, 0.000f, "" },
+    { "book_c", { 0.009f, 0.010f, -0.006f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.109f, 0.010f, 0.084f }, 0.000f, "" },
+    { "photo_frame_a", { 0.000f, 0.152f, 0.006f }, { 0.0033f, 0.0000f, 0.0000f, 1.0000f }, { 0.201f, 0.152f, 0.007f }, 0.000f, "" },
+    { "photo_frame_b", { 0.000f, 0.148f, -0.040f }, { -0.1245f, -0.0002f, 0.0000f, 0.9922f }, { 0.200f, 0.150f, 0.010f }, 0.000f, "" },
+    { "photo_frame_b", { -0.036f, 0.089f, -0.097f }, { 0.1477f, 0.2687f, -0.1526f, 0.9395f }, { 0.011f, 0.075f, 0.055f }, 0.000f, "" },
+    { "photo_frame_b", { 0.006f, 0.187f, -0.065f }, { -0.0649f, -0.3211f, -0.2728f, 0.9046f }, { 0.025f, 0.022f, 0.017f }, 0.000f, "" },
+    { "photo_frame_b", { 0.166f, 0.160f, -0.042f }, { -0.0203f, -0.1056f, 0.0411f, 0.9934f }, { 0.007f, 0.009f, 0.008f }, 0.000f, "" },
+    { "phone_a", { -0.001f, 0.041f, 0.003f }, { 0.0000f, -0.0135f, 0.0000f, 0.9999f }, { 0.032f, 0.014f, 0.142f }, 0.064f, "" },
+    { "phone_a", { -0.002f, 0.014f, 0.001f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.054f, 0.014f, 0.146f }, 0.000f, "" },
+    { "phone_a", { -0.042f, 0.007f, -0.158f }, { 0.0000f, 0.0000f, -0.0709f, 0.9975f }, { 0.007f, 0.007f, 0.009f }, 0.000f, "" },
+    { "phone_a", { 0.012f, 0.034f, -0.147f }, { 0.0117f, 0.2967f, 0.0301f, 0.9544f }, { 0.015f, 0.007f, 0.007f }, 0.000f, "" },
+    { "phone_b", { -0.090f, 0.033f, -0.001f }, { 0.0235f, 0.0567f, -0.0624f, 0.9962f }, { 0.031f, 0.022f, 0.138f }, 0.062f, "" },
+    { "phone_b", { 0.000f, 0.014f, 0.000f }, { 0.0035f, 0.0000f, 0.0000f, 1.0000f }, { 0.127f, 0.014f, 0.140f }, 0.000f, "" },
+    { "phone_b", { -0.114f, 0.007f, -0.152f }, { -0.0587f, 0.0587f, -0.0035f, 0.9965f }, { 0.007f, 0.007f, 0.008f }, 0.000f, "" },
+    { "phone_b", { -0.087f, 0.040f, -0.148f }, { 0.1397f, 0.0483f, -0.0637f, 0.9870f }, { 0.007f, 0.007f, 0.008f }, 0.000f, "" },
+    { "phone_b", { 0.051f, 0.022f, -0.109f }, { 0.1217f, 0.0000f, 0.0000f, 0.9926f }, { 0.067f, 0.017f, 0.025f }, 0.050f, "" },
+    { "clipboard", { 0.001f, 0.007f, -0.002f }, { 0.0000f, -0.0002f, 0.0000f, 1.0000f }, { 0.091f, 0.007f, 0.137f }, 0.000f, "" },
+    { "clipboard", { -0.063f, 0.007f, -0.055f }, { 0.0079f, -0.2611f, 0.0132f, 0.9652f }, { 0.007f, 0.007f, 0.007f }, 0.000f, "" },
+    { "clipboard", { -0.003f, 0.010f, 0.013f }, { 0.0765f, 0.2736f, 0.2130f, 0.9348f }, { 0.007f, 0.007f, 0.007f }, 0.000f, "" },
+    { "speaker_b", { -0.005f, 0.006f, 0.003f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.201f, 0.007f, 0.165f }, 0.000f, "" },
+    { "speaker_b", { -0.007f, 0.268f, 0.001f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.203f, 0.007f, 0.177f }, 0.000f, "" },
+    { "speaker_b", { -0.007f, 0.130f, 0.173f }, { 0.0038f, 0.0074f, 0.0000f, 1.0000f }, { 0.199f, 0.132f, 0.007f }, 0.000f, "" },
+    { "speaker_b", { -0.009f, 0.130f, -0.169f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.202f, 0.132f, 0.007f }, 0.000f, "" },
+    { "speaker_b", { 0.202f, 0.136f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.136f, 0.143f }, 0.000f, "" },
+    { "speaker_b", { -0.203f, 0.131f, 0.004f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.131f, 0.167f }, 0.000f, "" },
+    { "construction_helmet", { 0.000f, 0.017f, -0.001f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.098f, 0.017f, 0.142f }, 0.000f, "" },
+    { "construction_helmet", { 0.000f, 0.096f, -0.021f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.079f, 0.019f, 0.085f }, 0.000f, "" },
+    { "lab_dish_a", { 0.277f, 0.064f, -0.002f }, { 0.0004f, 0.0027f, -0.1342f, 0.9910f }, { 0.007f, 0.064f, 0.183f }, 0.000f, "" },
+    { "lab_dish_a", { 0.001f, 0.062f, 0.181f }, { 0.1269f, 0.0018f, 0.0002f, 0.9919f }, { 0.279f, 0.062f, 0.007f }, 0.000f, "" },
+    { "lab_dish_a", { -0.274f, 0.064f, -0.001f }, { 0.0000f, 0.0000f, 0.1342f, 0.9910f }, { 0.007f, 0.065f, 0.186f }, 0.000f, "" },
+    { "lab_dish_a", { 0.002f, 0.061f, -0.181f }, { -0.1169f, 0.0000f, 0.0000f, 0.9931f }, { 0.277f, 0.061f, 0.007f }, 0.000f, "" },
+    { "lab_dish_a", { 0.000f, 0.009f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.267f, 0.009f, 0.172f }, 0.000f, "" },
+    { "toy_car_a", { -0.002f, 0.163f, 0.154f }, { -0.0736f, -0.0074f, -0.0051f, 0.9972f }, { 0.110f, 0.056f, 0.115f }, 0.000f, "" },
+    { "toy_car_a", { -0.115f, 0.053f, -0.202f }, { -0.0014f, 0.0079f, -0.0104f, 0.9999f }, { 0.024f, 0.049f, 0.069f }, 0.000f, "" },
+    { "toy_car_a", { 0.000f, 0.078f, 0.199f }, { 0.0364f, -0.0003f, 0.0029f, 0.9993f }, { 0.138f, 0.067f, 0.110f }, 0.000f, "" },
+    { "toy_car_a", { 0.115f, 0.057f, -0.098f }, { -0.0148f, -0.0071f, 0.0152f, 0.9997f }, { 0.024f, 0.048f, 0.173f }, 0.000f, "" },
+    { "toy_car_a", { 0.006f, 0.315f, -0.115f }, { 0.1204f, -0.0341f, -0.0599f, 0.9903f }, { 0.012f, 0.036f, 0.133f }, 0.071f, "" },
+    { "toy_car_a", { -0.113f, 0.064f, 0.000f }, { -0.0479f, 0.0061f, -0.0218f, 0.9986f }, { 0.026f, 0.047f, 0.140f }, 0.000f, "" },
+    { "toy_car_a", { -0.002f, 0.163f, -0.239f }, { 0.3029f, -0.3312f, -0.0176f, 0.8934f }, { 0.043f, 0.084f, 0.090f }, 0.000f, "" },
+    { "toy_car_a", { 0.001f, 0.082f, -0.064f }, { -0.0075f, -0.0032f, 0.0125f, 0.9999f }, { 0.090f, 0.064f, 0.248f }, 0.000f, "" },
+    { "toy_car_a", { 0.025f, 0.181f, -0.057f }, { -0.0444f, 0.2199f, -0.0259f, 0.9742f }, { 0.059f, 0.042f, 0.063f }, 0.000f, "" },
+    { "toy_car_b", { -0.003f, 0.183f, -0.130f }, { -0.0065f, 0.0016f, 0.0000f, 1.0000f }, { 0.120f, 0.070f, 0.221f }, 0.000f, "" },
+    { "toy_car_b", { -0.116f, 0.057f, 0.180f }, { -0.0726f, 0.0242f, -0.0085f, 0.9970f }, { 0.024f, 0.046f, 0.056f }, 0.000f, "" },
+    { "toy_car_b", { 0.115f, 0.104f, -0.225f }, { -0.2102f, -0.0021f, 0.0047f, 0.9776f }, { 0.023f, 0.079f, 0.070f }, 0.000f, "" },
+    { "toy_car_b", { -0.106f, 0.126f, -0.040f }, { -0.0609f, 0.0179f, -0.0519f, 0.9966f }, { 0.027f, 0.105f, 0.135f }, 0.000f, "" },
+    { "toy_car_b", { 0.104f, 0.127f, -0.047f }, { -0.0726f, -0.0234f, 0.0577f, 0.9954f }, { 0.028f, 0.105f, 0.120f }, 0.000f, "" },
+    { "toy_car_b", { -0.001f, 0.067f, -0.045f }, { 0.0093f, 0.0434f, 0.0169f, 0.9989f }, { 0.123f, 0.053f, 0.267f }, 0.000f, "" },
+    { "toy_car_b", { -0.001f, 0.167f, 0.171f }, { 0.0777f, -0.0088f, -0.0007f, 0.9969f }, { 0.113f, 0.057f, 0.093f }, 0.000f, "" },
+    { "toy_car_b", { -0.002f, 0.082f, 0.231f }, { 0.1319f, -0.0020f, -0.0036f, 0.9913f }, { 0.126f, 0.063f, 0.064f }, 0.000f, "" },
+    { "toy_train", { -0.031f, 0.073f, 0.025f }, { 0.0104f, 0.0068f, -0.0095f, 0.9999f }, { 0.056f, 0.063f, 0.144f }, 0.000f, "" },
+    { "toy_train", { -0.086f, 0.033f, 0.110f }, { -0.0104f, 0.0035f, -0.0215f, 0.9997f }, { 0.007f, 0.031f, 0.022f }, 0.000f, "" },
+    { "toy_train", { -0.085f, 0.033f, 0.027f }, { -0.0400f, -0.0027f, -0.0161f, 0.9991f }, { 0.007f, 0.028f, 0.022f }, 0.000f, "" },
+    { "toy_train", { -0.086f, 0.040f, -0.061f }, { 0.0903f, -0.0019f, -0.0105f, 0.9959f }, { 0.007f, 0.036f, 0.027f }, 0.054f, "" },
+    { "toy_train", { 0.025f, 0.037f, -0.064f }, { -0.0262f, -0.0172f, 0.0006f, 0.9995f }, { 0.007f, 0.036f, 0.025f }, 0.050f, "" },
+    { "toy_train", { -0.035f, 0.162f, 0.114f }, { -0.0286f, 0.2212f, -0.0069f, 0.9748f }, { 0.039f, 0.028f, 0.039f }, 0.000f, "" },
+    { "toy_train", { -0.034f, 0.171f, -0.047f }, { -0.0092f, -0.0009f, -0.0095f, 0.9999f }, { 0.051f, 0.037f, 0.070f }, 0.000f, "" },
+    { "toy_train_cart", { -0.035f, 0.085f, -0.005f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.052f, 0.055f, 0.118f }, 0.000f, "" },
+    { "toy_train_cart", { -0.087f, 0.036f, 0.059f }, { 0.1345f, 0.0111f, -0.0361f, 0.9902f }, { 0.007f, 0.028f, 0.030f }, 0.000f, "" },
+    { "toy_train_cart", { -0.088f, 0.035f, -0.064f }, { -0.0771f, 0.0073f, -0.0339f, 0.9964f }, { 0.007f, 0.029f, 0.030f }, 0.000f, "" },
+    { "toy_train_cart", { 0.022f, 0.034f, 0.058f }, { 0.0705f, -0.0074f, -0.0069f, 0.9975f }, { 0.007f, 0.028f, 0.028f }, 0.000f, "" },
+    { "toy_train_cart", { 0.022f, 0.033f, -0.064f }, { -0.0586f, 0.0098f, -0.0101f, 0.9982f }, { 0.007f, 0.028f, 0.027f }, 0.000f, "" },
+    { "deckchair_a", { -0.336f, 0.456f, 0.201f }, { -0.0526f, 0.0000f, -0.0085f, 0.9986f }, { 0.021f, 0.036f, 0.336f }, 0.073f, "" },
+    { "deckchair_a", { 0.336f, 0.449f, 0.199f }, { -0.0424f, -0.0003f, 0.0085f, 0.9991f }, { 0.022f, 0.033f, 0.339f }, 0.066f, "" },
+    { "deckchair_a", { -0.326f, 0.298f, -0.018f }, { -0.0007f, -0.0011f, -0.0289f, 0.9996f }, { 0.034f, 0.062f, 0.775f }, 0.000f, "" },
+    { "deckchair_a", { 0.326f, 0.295f, -0.017f }, { -0.0027f, 0.0013f, 0.0275f, 0.9996f }, { 0.033f, 0.060f, 0.774f }, 0.000f, "" },
+    { "deckchair_a", { -0.329f, 0.123f, -0.582f }, { 0.0743f, 0.0041f, -0.0019f, 0.9972f }, { 0.015f, 0.118f, 0.045f }, 0.000f, "" },
+    { "deckchair_a", { -0.329f, 0.124f, 0.550f }, { -0.0629f, -0.0080f, -0.0008f, 0.9980f }, { 0.015f, 0.118f, 0.046f }, 0.000f, "" },
+    { "deckchair_a", { 0.001f, 0.212f, -0.779f }, { -0.1318f, 0.0013f, -0.0002f, 0.9913f }, { 0.311f, 0.017f, 0.179f }, 0.000f, "" },
+    { "deckchair_a", { 0.000f, 0.322f, 0.228f }, { 0.0086f, -0.0001f, -0.0017f, 1.0000f }, { 0.289f, 0.008f, 0.042f }, 0.000f, "" },
+    { "deckchair_a", { 0.001f, 0.329f, 0.080f }, { 0.0291f, -0.0009f, 0.0005f, 0.9996f }, { 0.289f, 0.007f, 0.094f }, 0.000f, "" },
+    { "deckchair_a", { 0.003f, 0.329f, -0.362f }, { -0.1285f, 0.0000f, 0.0000f, 0.9917f }, { 0.292f, 0.008f, 0.025f }, 0.050f, "" },
+    { "deckchair_a", { 0.000f, 0.334f, -0.088f }, { 0.0050f, -0.0033f, 0.0005f, 1.0000f }, { 0.289f, 0.008f, 0.077f }, 0.000f, "" },
+    { "deckchair_a", { -0.001f, 0.339f, -0.201f }, { 0.0327f, 0.0008f, -0.0001f, 0.9995f }, { 0.289f, 0.008f, 0.049f }, 0.000f, "" },
+    { "deckchair_a", { -0.001f, 0.375f, 0.433f }, { -0.2561f, 0.0022f, 0.0007f, 0.9666f }, { 0.345f, 0.017f, 0.089f }, 0.000f, "" },
+    { "deckchair_a", { 0.000f, 0.544f, 0.675f }, { -0.3010f, 0.0000f, 0.0006f, 0.9536f }, { 0.313f, 0.018f, 0.233f }, 0.000f, "" },
+    { "deckchair_a", { 0.001f, 0.704f, 0.903f }, { -0.3012f, 0.0025f, -0.0011f, 0.9535f }, { 0.311f, 0.018f, 0.032f }, 0.065f, "" },
+    { "deckchair_a", { 0.001f, 0.290f, -0.509f }, { -0.1249f, 0.0000f, -0.0010f, 0.9922f }, { 0.297f, 0.008f, 0.095f }, 0.000f, "" },
+    { "deckchair_a", { 0.329f, 0.124f, -0.583f }, { 0.0701f, 0.0047f, 0.0026f, 0.9975f }, { 0.015f, 0.117f, 0.046f }, 0.000f, "" },
+    { "deckchair_a", { 0.330f, 0.124f, 0.550f }, { -0.0629f, 0.0011f, -0.0012f, 0.9980f }, { 0.015f, 0.118f, 0.046f }, 0.000f, "" },
+    { "cosmetics_a", { -0.012f, 0.156f, -0.019f }, { 0.0000f, 0.2762f, 0.0000f, 0.9611f }, { 0.032f, 0.156f, 0.007f }, 0.064f, "" },
+    { "cosmetics_a", { 0.012f, 0.156f, 0.019f }, { 0.0000f, 0.2698f, 0.0000f, 0.9629f }, { 0.032f, 0.156f, 0.008f }, 0.064f, "" },
+    { "cosmetics_b", { 0.000f, 0.106f, -0.017f }, { 0.0000f, 0.0115f, 0.0000f, 0.9999f }, { 0.043f, 0.106f, 0.007f }, 0.000f, "" },
+    { "cosmetics_b", { 0.000f, 0.106f, 0.017f }, { 0.0000f, 0.0116f, 0.0000f, 0.9999f }, { 0.044f, 0.106f, 0.007f }, 0.000f, "" },
+    { "cosmetics_b", { 0.000f, 0.235f, -0.001f }, { 0.0001f, -0.3740f, -0.0069f, 0.9274f }, { 0.016f, 0.018f, 0.016f }, 0.000f, "" },
+    { "cosmetics_c", { 0.000f, 0.101f, 0.000f }, { 0.0000f, -0.0506f, 0.0000f, 0.9987f }, { 0.042f, 0.101f, 0.015f }, 0.000f, "" },
+    { "cosmetics_d", { 0.000f, 0.032f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.023f, 0.032f, 0.022f }, 0.000f, "" },
+    { "cosmetics_d", { 0.000f, 0.085f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.029f, 0.035f, 0.016f }, 0.058f, "" },
+    { "cosmetics_d", { 0.000f, 0.146f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.033f, 0.026f, 0.007f }, 0.000f, "" },
+    { "cosmetics_e", { 0.000f, 0.091f, 0.000f }, { 0.0002f, 0.0492f, 0.0000f, 0.9988f }, { 0.029f, 0.091f, 0.017f }, 0.058f, "" },
+    { "cosmetics_e", { -0.009f, 0.194f, 0.001f }, { 0.0000f, 0.0000f, -0.0742f, 0.9972f }, { 0.022f, 0.009f, 0.007f }, 0.000f, "" },
+    { "cosmetics_f", { 0.000f, 0.008f, 0.001f }, { 0.0000f, 0.3704f, 0.0000f, 0.9289f }, { 0.040f, 0.007f, 0.040f }, 0.000f, "" },
+    { "cosmetics_f", { 0.000f, 0.050f, 0.000f }, { 0.0000f, -0.1079f, 0.0000f, 0.9942f }, { 0.036f, 0.007f, 0.037f }, 0.000f, "" },
+    { "cosmetics_g", { 0.005f, 0.066f, -0.021f }, { -0.0302f, -0.1054f, -0.0032f, 0.9940f }, { 0.035f, 0.066f, 0.011f }, 0.070f, "" },
+    { "cosmetics_g", { -0.005f, 0.066f, 0.022f }, { 0.0319f, -0.0981f, 0.0000f, 0.9947f }, { 0.035f, 0.066f, 0.010f }, 0.071f, "" },
+    { "sauce_c", { 0.000f, 0.056f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.024f, 0.056f, 0.024f }, 0.048f, "" },
+    { "sauce_c", { 0.000f, 0.146f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.016f, 0.036f, 0.016f }, 0.032f, "" },
+    { "shortglass", { 0.000f, 0.032f, 0.000f }, { 0.0026f, 0.0254f, -0.0082f, 0.9996f }, { 0.021f, 0.031f, 0.021f }, 0.000f, "" },
+    { "glass_b", { 0.011f, 0.081f, 0.000f }, { -0.0046f, 0.2812f, -0.0112f, 0.9596f }, { 0.008f, 0.081f, 0.029f }, 0.059f, "" },
+    { "glass_b", { -0.021f, 0.081f, 0.021f }, { 0.0032f, 0.2865f, 0.0090f, 0.9580f }, { 0.008f, 0.080f, 0.031f }, 0.062f, "" },
+    { "can_a", { 0.000f, 0.081f, 0.000f }, { 0.0000f, -0.3827f, 0.0000f, 0.9239f }, { 0.048f, 0.081f, 0.047f }, 0.000f, "" },
+    { "can_a", { 0.000f, 0.042f, 0.000f }, { 0.0000f, 0.0013f, 0.0000f, 1.0000f }, { 0.051f, 0.042f, 0.051f }, 0.000f, "" },
+    { "can_a", { 0.001f, 0.127f, 0.000f }, { 0.0000f, -0.0079f, 0.0000f, 1.0000f }, { 0.051f, 0.036f, 0.051f }, 0.000f, "" },
+    { "can_b", { -0.002f, 0.042f, -0.001f }, { 0.0000f, -0.2505f, 0.0000f, 0.9681f }, { 0.049f, 0.042f, 0.050f }, 0.000f, "" },
+    { "can_b", { 0.001f, 0.013f, 0.005f }, { 0.0000f, -0.2727f, 0.0000f, 0.9621f }, { 0.008f, 0.007f, 0.008f }, 0.000f, "" },
+    { "can_b", { 0.002f, 0.042f, 0.001f }, { 0.0000f, 0.1434f, 0.0000f, 0.9897f }, { 0.050f, 0.042f, 0.050f }, 0.000f, "" },
+    { "can_c", { 0.000f, 0.082f, -0.001f }, { 0.0000f, 0.0000f, -0.0062f, 1.0000f }, { 0.037f, 0.082f, 0.079f }, 0.000f, "" },
+    { "can_c", { 0.000f, 0.127f, 0.001f }, { 0.0000f, -0.0025f, 0.0000f, 1.0000f }, { 0.046f, 0.036f, 0.055f }, 0.000f, "" },
+    { "can_c", { 0.000f, 0.043f, 0.003f }, { -0.0003f, 0.0005f, 0.0000f, 1.0000f }, { 0.046f, 0.044f, 0.056f }, 0.000f, "" },
+    { "opened_can", { 0.000f, 0.021f, -0.005f }, { -0.0104f, 0.1164f, 0.0012f, 0.9931f }, { 0.048f, 0.020f, 0.048f }, 0.000f, "" },
+    { "opened_can", { 0.015f, 0.082f, 0.045f }, { 0.0000f, 0.1628f, 0.0000f, 0.9867f }, { 0.046f, 0.082f, 0.008f }, 0.000f, "" },
+    { "opened_can", { 0.032f, 0.082f, -0.034f }, { 0.0002f, -0.3727f, 0.0003f, 0.9279f }, { 0.046f, 0.083f, 0.007f }, 0.000f, "" },
+    { "opened_can", { -0.046f, 0.082f, -0.009f }, { 0.0000f, -0.1011f, 0.0000f, 0.9949f }, { 0.008f, 0.082f, 0.047f }, 0.000f, "" },
+    { "cup_coffee_a", { 0.004f, 0.044f, -0.018f }, { -0.0294f, -0.0606f, 0.0019f, 0.9977f }, { 0.027f, 0.043f, 0.007f }, 0.054f, "" },
+    { "cup_coffee_a", { -0.004f, 0.045f, 0.020f }, { -0.0038f, -0.0785f, -0.0004f, 0.9969f }, { 0.026f, 0.044f, 0.007f }, 0.052f, "" },
+    { "loot_sugar_a", { 0.043f, 0.100f, 0.004f }, { 0.0061f, 0.0234f, 0.0238f, 0.9994f }, { 0.007f, 0.100f, 0.048f }, 0.000f, "" },
+    { "loot_sugar_a", { -0.044f, 0.096f, 0.003f }, { 0.0003f, -0.0010f, -0.0151f, 0.9999f }, { 0.007f, 0.096f, 0.045f }, 0.000f, "" },
+    { "loot_sugar_a", { 0.000f, 0.098f, 0.059f }, { -0.0079f, 0.0061f, 0.0039f, 0.9999f }, { 0.036f, 0.098f, 0.007f }, 0.072f, "" },
+    { "loot_sugar_a", { -0.001f, 0.101f, -0.049f }, { 0.0132f, -0.0043f, 0.0177f, 0.9997f }, { 0.035f, 0.099f, 0.007f }, 0.070f, "" },
+    { "loot_sugar_a", { 0.002f, 0.006f, 0.004f }, { 0.0000f, 0.0044f, 0.0000f, 1.0000f }, { 0.043f, 0.007f, 0.050f }, 0.000f, "" },
+    { "loot_sugar_a", { -0.006f, 0.207f, 0.004f }, { -0.0202f, 0.0141f, 0.0594f, 0.9979f }, { 0.027f, 0.007f, 0.049f }, 0.054f, "" },
+    { "loot_bleach_a", { -0.001f, 0.138f, -0.044f }, { 0.0254f, 0.0451f, -0.0031f, 0.9987f }, { 0.039f, 0.138f, 0.007f }, 0.000f, "" },
+    { "loot_bleach_a", { 0.000f, 0.147f, 0.044f }, { -0.0061f, -0.0089f, -0.0261f, 0.9996f }, { 0.032f, 0.145f, 0.007f }, 0.064f, "" },
+    { "loot_bleach_a", { -0.041f, 0.146f, -0.003f }, { 0.0248f, -0.0370f, -0.0243f, 0.9987f }, { 0.007f, 0.144f, 0.042f }, 0.000f, "" },
+    { "loot_bleach_a", { 0.044f, 0.144f, 0.002f }, { 0.0071f, 0.0028f, 0.0049f, 1.0000f }, { 0.007f, 0.143f, 0.040f }, 0.000f, "" },
+    { "loot_bleach_a", { 0.000f, 0.306f, -0.013f }, { -0.3278f, 0.0407f, -0.0147f, 0.9438f }, { 0.021f, 0.013f, 0.037f }, 0.042f, "" },
+    { "loot_bleach_a", { -0.003f, 0.008f, 0.001f }, { -0.0016f, 0.1261f, -0.0127f, 0.9919f }, { 0.041f, 0.007f, 0.048f }, 0.000f, "" },
+    { "loot_nails_a", { -0.004f, 0.077f, -0.006f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.116f, 0.007f, 0.052f }, 0.000f, "" },
+    { "loot_nails_a", { 0.001f, 0.006f, 0.003f }, { 0.0000f, 0.0024f, 0.0000f, 1.0000f }, { 0.110f, 0.007f, 0.048f }, 0.000f, "" },
+    { "loot_nails_a", { -0.004f, 0.043f, 0.054f }, { -0.0133f, -0.0001f, 0.0064f, 0.9999f }, { 0.116f, 0.041f, 0.007f }, 0.000f, "" },
+    { "loot_nails_a", { 0.000f, 0.041f, -0.051f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.112f, 0.041f, 0.007f }, 0.000f, "" },
+    { "loot_nails_a", { -0.117f, 0.035f, -0.003f }, { 0.0000f, 0.0000f, 0.0303f, 0.9995f }, { 0.007f, 0.035f, 0.051f }, 0.069f, "" },
+    { "loot_nails_a", { 0.118f, 0.042f, 0.001f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.042f, 0.059f }, 0.000f, "" },
+    { "loot_batteries_a", { 0.034f, 0.044f, -0.004f }, { 0.0000f, 0.0000f, -0.0111f, 0.9999f }, { 0.007f, 0.044f, 0.086f }, 0.000f, "" },
+    { "loot_batteries_a", { -0.030f, 0.044f, 0.011f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.044f, 0.084f }, 0.000f, "" },
+    { "loot_batteries_a", { -0.001f, 0.094f, 0.004f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.035f, 0.007f, 0.079f }, 0.071f, "" },
+    { "loot_batteries_a", { -0.005f, 0.008f, -0.005f }, { 0.0000f, -0.0010f, -0.0159f, 0.9999f }, { 0.032f, 0.007f, 0.087f }, 0.063f, "" },
+    { "loot_batteries_a", { 0.000f, 0.050f, 0.088f }, { 0.0000f, 0.0000f, -0.0099f, 0.9999f }, { 0.036f, 0.051f, 0.007f }, 0.072f, "" },
+    { "loot_batteries_a", { -0.001f, 0.050f, -0.093f }, { 0.0114f, -0.0001f, -0.0114f, 0.9999f }, { 0.034f, 0.049f, 0.007f }, 0.069f, "" },
+    { "loot_metal_scraps", { 0.002f, 0.036f, 0.001f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.114f, 0.036f, 0.053f }, 0.000f, "" },
+    { "plate_b", { 0.000f, 0.009f, 0.000f }, { 0.0000f, -0.0050f, 0.0000f, 1.0000f }, { 0.100f, 0.009f, 0.099f }, 0.000f, "" },
+    { "plate_b", { 0.000f, 0.006f, 0.000f }, { 0.0000f, -0.3827f, 0.0000f, 0.9239f }, { 0.099f, 0.007f, 0.097f }, 0.000f, "" },
+    { "plate_c", { 0.000f, 0.014f, -0.001f }, { 0.0000f, -0.0443f, 0.0000f, 0.9990f }, { 0.061f, 0.008f, 0.091f }, 0.000f, "" },
+    { "plate_c", { -0.001f, 0.015f, 0.001f }, { 0.0000f, -0.0210f, 0.0000f, 0.9998f }, { 0.096f, 0.007f, 0.057f }, 0.000f, "" },
+    { "photo_frame_c", { 0.000f, 0.194f, -0.055f }, { -0.1287f, 0.0059f, -0.0009f, 0.9917f }, { 0.150f, 0.200f, 0.010f }, 0.000f, "" },
+    { "photo_frame_c", { 0.002f, 0.107f, -0.093f }, { 0.1760f, 0.3020f, -0.1956f, 0.9163f }, { 0.007f, 0.098f, 0.053f }, 0.000f, "" },
+    { "photo_frame_c", { 0.000f, 0.003f, -0.004f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.150f, 0.007f, 0.008f }, 0.016f, "" },
+    { "photo_frame_c", { -0.052f, 0.005f, -0.117f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.010f, 0.007f, 0.009f }, 0.000f, "" },
+    { "glass_a", { -0.022f, 0.032f, 0.019f }, { 0.0146f, 0.2371f, 0.0623f, 0.9694f }, { 0.009f, 0.033f, 0.030f }, 0.000f, "" },
+    { "glass_a", { 0.011f, 0.033f, 0.001f }, { -0.0031f, 0.2566f, -0.0071f, 0.9665f }, { 0.008f, 0.033f, 0.029f }, 0.000f, "" },
+    { "cola_can", { -0.040f, 0.006f, 0.006f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.068f, 0.025f }, 0.051f, "" },
+    { "cola_can", { 0.043f, 0.005f, 0.006f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.007f, 0.067f, 0.027f }, 0.054f, "" },
+    { "cola_can", { 0.001f, 0.004f, -0.036f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.028f, 0.066f, 0.007f }, 0.056f, "" },
+    { "cola_can", { 0.001f, 0.005f, 0.047f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.028f, 0.067f, 0.007f }, 0.055f, "" },
+    { "cola_can", { 0.002f, 0.087f, 0.004f }, { -0.0145f, 0.0378f, 0.0022f, 0.9992f }, { 0.030f, 0.007f, 0.032f }, 0.000f, "" },
+    { "cola_can", { 0.001f, -0.056f, 0.005f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.035f, 0.007f, 0.035f }, 0.000f, "" },
+    { "bottle_trash_a", { 0.016f, 0.037f, -0.002f }, { 0.1798f, 0.2161f, -0.0127f, 0.9596f }, { 0.036f, 0.032f, 0.013f }, 0.000f, "" },
+    { "bottle_trash_a", { 0.007f, 0.051f, 0.017f }, { 0.3828f, -0.0595f, -0.0723f, 0.9191f }, { 0.021f, 0.011f, 0.058f }, 0.043f, "" },
+    { "bottle_trash_a", { -0.036f, 0.045f, -0.021f }, { 0.1408f, 0.3004f, 0.0449f, 0.9423f }, { 0.013f, 0.038f, 0.028f }, 0.057f, "" },
+    { "bottle_trash_b", { 0.000f, 0.032f, 0.046f }, { -0.0437f, -0.0193f, 0.0009f, 0.9989f }, { 0.039f, 0.035f, 0.012f }, 0.000f, "" },
+    { "bottle_trash_b", { 0.037f, 0.070f, 0.017f }, { 0.2225f, -0.0917f, -0.1180f, 0.9634f }, { 0.007f, 0.007f, 0.023f }, 0.000f, "" },
+    { "bottle_trash_b", { 0.006f, 0.007f, 0.024f }, { -0.0564f, 0.0386f, 0.0244f, 0.9974f }, { 0.041f, 0.007f, 0.027f }, 0.053f, "" },
+    { "bottle_trash_b", { -0.040f, 0.029f, -0.011f }, { -0.1819f, -0.0515f, -0.2942f, 0.9369f }, { 0.007f, 0.007f, 0.048f }, 0.015f, "" },
+    { "bottle_trash_c", { 0.013f, 0.032f, 0.001f }, { 0.1078f, -0.1362f, -0.2717f, 0.9466f }, { 0.007f, 0.016f, 0.061f }, 0.031f, "" },
+    { "bottle_trash_c", { -0.020f, 0.041f, -0.018f }, { -0.2609f, 0.1817f, 0.2264f, 0.9207f }, { 0.010f, 0.025f, 0.021f }, 0.000f, "" },
+    { "bottle_trash_c", { 0.003f, 0.048f, 0.013f }, { 0.3156f, -0.0251f, -0.1077f, 0.9424f }, { 0.016f, 0.007f, 0.054f }, 0.032f, "" },
+    { "bottle_trash_d", { 0.002f, 0.011f, 0.000f }, { -0.0062f, 0.0000f, 0.0068f, 1.0000f }, { 0.070f, 0.010f, 0.076f }, 0.000f, "" },
+    { "bottle_trash_d", { -0.064f, 0.070f, -0.025f }, { 0.0250f, -0.1907f, 0.0370f, 0.9806f }, { 0.011f, 0.068f, 0.050f }, 0.000f, "" },
+    { "bottle_trash_d", { -0.029f, 0.053f, 0.061f }, { 0.1052f, -0.1957f, -0.1793f, 0.9584f }, { 0.051f, 0.036f, 0.011f }, 0.073f, "" },
+    { "bottle_trash_d", { 0.062f, 0.031f, -0.033f }, { -0.0528f, 0.2477f, -0.0265f, 0.9670f }, { 0.009f, 0.028f, 0.049f }, 0.055f, "" },
+    { "bottle_trash_d", { -0.027f, 0.089f, -0.066f }, { 0.0284f, 0.2950f, 0.2754f, 0.9145f }, { 0.019f, 0.092f, 0.008f }, 0.038f, "" },
+    { "bottle_trash_d", { 0.066f, 0.051f, 0.023f }, { 0.3250f, -0.1911f, 0.0312f, 0.9257f }, { 0.008f, 0.022f, 0.054f }, 0.044f, "" },
+    { "lab_bottle_a", { 0.000f, 0.095f, -0.023f }, { 0.0000f, 0.0000f, -0.0054f, 1.0000f }, { 0.064f, 0.094f, 0.007f }, 0.000f, "" },
+    { "lab_bottle_a", { 0.001f, 0.096f, 0.024f }, { -0.0001f, -0.0089f, -0.0054f, 0.9999f }, { 0.056f, 0.096f, 0.007f }, 0.000f, "" },
+    { "lab_bottle_a", { -0.001f, 0.230f, 0.000f }, { 0.0118f, -0.0275f, -0.0029f, 0.9995f }, { 0.036f, 0.026f, 0.019f }, 0.052f, "" },
+    { "lab_bottle_b", { 0.000f, 0.057f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.037f, 0.056f, 0.037f }, 0.074f, "" },
+    { "lab_bottle_b", { 0.000f, 0.124f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.028f, 0.014f, 0.028f }, 0.000f, "" },
+    { "lab_bottle_b", { 0.000f, 0.150f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.018f, 0.014f, 0.018f }, 0.000f, "" },
     { "pottery_i", { -0.031f, 0.140f, -0.010f }, { 0.0293f, -0.0569f, -0.0640f, 0.9959f }, { 0.011f, 0.084f, 0.063f }, 0.000f, "" },
     { "pottery_i", { 0.034f, 0.127f, -0.005f }, { 0.0134f, 0.0306f, 0.0433f, 0.9985f }, { 0.009f, 0.087f, 0.068f }, 0.000f, "" },
     { "pottery_i", { -0.025f, 0.102f, 0.060f }, { -0.0065f, 0.3463f, 0.0509f, 0.9367f }, { 0.007f, 0.090f, 0.041f }, 0.000f, "" },
@@ -2821,6 +3516,98 @@ const ShapeBox kShapeBoxes[] = {
     { "pottery_i", { 0.000f, 0.254f, -0.001f }, { -0.0338f, 0.0156f, 0.0006f, 0.9993f }, { 0.021f, 0.015f, 0.035f }, 0.000f, "" },
     { "pottery_i", { 0.000f, 0.022f, 0.000f }, { 0.0000f, 0.0070f, 0.0000f, 1.0000f }, { 0.036f, 0.022f, 0.064f }, 0.072f, "" },
     { "pottery_i", { 0.030f, 0.132f, 0.026f }, { -0.0762f, -0.2031f, 0.0574f, 0.9745f }, { 0.012f, 0.094f, 0.049f }, 0.000f, "" },
+    { "pot_flower_a", { 0.001f, 0.194f, 0.001f }, { -0.0119f, 0.3061f, 0.0171f, 0.9518f }, { 0.102f, 0.007f, 0.096f }, 0.000f, "" },
+    { "pot_flower_a", { 0.002f, 0.007f, 0.000f }, { 0.0000f, 0.0674f, 0.0000f, 0.9977f }, { 0.061f, 0.007f, 0.064f }, 0.000f, "" },
+    { "pot_flower_a", { -0.102f, 0.121f, 0.043f }, { 0.0162f, 0.1924f, 0.0563f, 0.9796f }, { 0.007f, 0.120f, 0.058f }, 0.000f, "" },
+    { "pot_flower_a", { 0.007f, 0.120f, -0.112f }, { -0.0520f, -0.0188f, -0.0197f, 0.9983f }, { 0.056f, 0.119f, 0.007f }, 0.000f, "" },
+    { "pot_flower_a", { 0.087f, 0.121f, 0.069f }, { 0.0237f, -0.3238f, -0.0500f, 0.9445f }, { 0.007f, 0.120f, 0.057f }, 0.000f, "" },
+    { "pot_flower_a", { 0.104f, 0.120f, -0.044f }, { -0.0127f, 0.2012f, -0.0601f, 0.9776f }, { 0.007f, 0.120f, 0.057f }, 0.000f, "" },
+    { "pot_flower_a", { -0.015f, 0.118f, 0.113f }, { 0.0624f, -0.0614f, 0.0033f, 0.9962f }, { 0.051f, 0.119f, 0.007f }, 0.000f, "" },
+    { "pot_flower_a", { -0.090f, 0.120f, -0.069f }, { -0.0108f, -0.3219f, 0.0594f, 0.9448f }, { 0.007f, 0.121f, 0.053f }, 0.000f, "" },
+    { "pot_flower_b", { 0.005f, 0.145f, -0.007f }, { -0.0001f, 0.0100f, 0.0026f, 0.9999f }, { 0.201f, 0.007f, 0.342f }, 0.000f, "" },
+    { "pot_flower_b", { 0.001f, 0.009f, 0.002f }, { 0.0000f, -0.0017f, -0.0031f, 1.0000f }, { 0.154f, 0.007f, 0.313f }, 0.000f, "" },
+    { "pot_flower_b", { 0.193f, 0.091f, 0.035f }, { 0.0058f, -0.0109f, -0.1756f, 0.9844f }, { 0.007f, 0.092f, 0.268f }, 0.000f, "" },
+    { "pot_flower_b", { 0.001f, 0.144f, -0.002f }, { 0.0011f, -0.0012f, 0.0041f, 1.0000f }, { 0.123f, 0.007f, 0.431f }, 0.000f, "" },
+    { "pot_flower_b", { -0.144f, 0.090f, 0.351f }, { 0.0676f, 0.3375f, 0.1797f, 0.9215f }, { 0.007f, 0.092f, 0.070f }, 0.000f, "" },
+    { "pot_flower_b", { -0.077f, 0.107f, -0.415f }, { -0.1590f, 0.1903f, 0.0658f, 0.9665f }, { 0.050f, 0.077f, 0.010f }, 0.000f, "" },
+    { "pot_flower_b", { 0.121f, 0.097f, -0.383f }, { -0.1791f, -0.3327f, -0.0103f, 0.9258f }, { 0.050f, 0.085f, 0.010f }, 0.000f, "" },
+    { "pot_flower_b", { 0.015f, 0.058f, 0.406f }, { 0.2314f, 0.0579f, 0.0197f, 0.9709f }, { 0.075f, 0.054f, 0.007f }, 0.000f, "" },
+    { "pot_flower_b", { -0.158f, 0.089f, -0.329f }, { -0.0457f, -0.2801f, 0.1718f, 0.9434f }, { 0.007f, 0.092f, 0.073f }, 0.000f, "" },
+    { "pot_flower_b", { 0.021f, 0.096f, -0.424f }, { -0.1857f, -0.0529f, 0.0170f, 0.9810f }, { 0.062f, 0.085f, 0.009f }, 0.000f, "" },
+    { "pot_flower_b", { 0.139f, 0.095f, 0.359f }, { 0.1194f, -0.3614f, -0.1455f, 0.9132f }, { 0.007f, 0.091f, 0.070f }, 0.000f, "" },
+    { "pot_flower_b", { 0.173f, 0.090f, -0.298f }, { -0.0356f, 0.1811f, -0.1891f, 0.9644f }, { 0.008f, 0.092f, 0.070f }, 0.000f, "" },
+    { "pot_flower_b", { -0.014f, 0.131f, 0.434f }, { 0.1340f, -0.0354f, -0.0577f, 0.9887f }, { 0.086f, 0.050f, 0.009f }, 0.000f, "" },
+    { "pot_flower_b", { 0.001f, 0.009f, 0.000f }, { 0.0000f, -0.0014f, 0.0055f, 1.0000f }, { 0.090f, 0.007f, 0.380f }, 0.000f, "" },
+    { "pot_flower_b", { -0.194f, 0.092f, 0.017f }, { -0.0023f, 0.0098f, 0.1735f, 0.9848f }, { 0.008f, 0.091f, 0.281f }, 0.000f, "" },
+    { "pot_flower_in_a", { 0.000f, 0.049f, -0.003f }, { 0.0000f, 0.0014f, 0.0000f, 1.0000f }, { 0.125f, 0.007f, 0.143f }, 0.000f, "" },
+    { "pot_flower_in_a", { 0.000f, 0.008f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.090f, 0.008f, 0.119f }, 0.000f, "" },
+    { "pot_flower_in_a", { -0.104f, 0.059f, -0.010f }, { 0.0114f, 0.0010f, -0.2441f, 0.9697f }, { 0.037f, 0.011f, 0.168f }, 0.074f, "" },
+    { "pot_flower_in_a", { 0.099f, 0.059f, -0.002f }, { 0.0034f, 0.0070f, 0.2444f, 0.9696f }, { 0.035f, 0.010f, 0.175f }, 0.070f, "" },
+    { "pot_flower_in_a", { 0.000f, 0.008f, 0.001f }, { 0.0000f, -0.0025f, 0.0000f, 1.0000f }, { 0.115f, 0.007f, 0.063f }, 0.000f, "" },
+    { "pot_flower_in_a", { 0.035f, 0.057f, -0.151f }, { 0.3643f, -0.0198f, 0.1079f, 0.9248f }, { 0.099f, 0.012f, 0.030f }, 0.060f, "" },
+    { "pot_flower_in_a", { -0.017f, 0.052f, 0.157f }, { -0.3434f, -0.0082f, -0.0515f, 0.9377f }, { 0.098f, 0.016f, 0.033f }, 0.066f, "" },
+    { "pot_ficus_a", { -0.268f, 0.264f, 0.265f }, { 0.0018f, 0.0000f, -0.0038f, 1.0000f }, { 0.059f, 0.259f, 0.061f }, 0.000f, "" },
+    { "pot_ficus_a", { -0.271f, 0.260f, -0.270f }, { -0.0001f, -0.0330f, 0.0014f, 0.9995f }, { 0.060f, 0.255f, 0.058f }, 0.000f, "" },
+    { "pot_ficus_a", { 0.272f, 0.264f, 0.274f }, { 0.0001f, -0.0330f, -0.0035f, 0.9994f }, { 0.059f, 0.259f, 0.054f }, 0.000f, "" },
+    { "pot_ficus_a", { 0.270f, 0.260f, -0.272f }, { -0.0054f, -0.0331f, 0.0037f, 0.9994f }, { 0.056f, 0.255f, 0.059f }, 0.000f, "" },
+    { "pot_ficus_a", { 0.000f, 0.280f, 0.000f }, { 0.0005f, -0.0016f, 0.0011f, 1.0000f }, { 0.308f, 0.228f, 0.308f }, 0.000f, "" },
+    { "pot_ficus_a", { 0.002f, 0.524f, 0.000f }, { 0.0000f, -0.0030f, 0.0000f, 1.0000f }, { 0.338f, 0.017f, 0.327f }, 0.000f, "" },
+    { "vase_a", { 0.088f, 0.149f, 0.063f }, { 0.0771f, -0.3328f, -0.0952f, 0.9350f }, { 0.010f, 0.141f, 0.049f }, 0.000f, "" },
+    { "vase_a", { -0.002f, 0.154f, 0.111f }, { 0.1011f, -0.0234f, 0.0305f, 0.9941f }, { 0.047f, 0.146f, 0.011f }, 0.000f, "" },
+    { "vase_a", { -0.090f, 0.143f, 0.049f }, { 0.0150f, 0.2531f, 0.1161f, 0.9603f }, { 0.009f, 0.143f, 0.066f }, 0.000f, "" },
+    { "vase_a", { -0.070f, 0.153f, -0.082f }, { -0.1017f, 0.3338f, 0.0508f, 0.9358f }, { 0.068f, 0.119f, 0.009f }, 0.000f, "" },
+    { "vase_a", { 0.029f, 0.131f, -0.100f }, { -0.1227f, -0.1493f, -0.0288f, 0.9807f }, { 0.057f, 0.131f, 0.013f }, 0.000f, "" },
+    { "vase_a", { 0.101f, 0.145f, -0.036f }, { -0.0223f, 0.1831f, -0.1110f, 0.9766f }, { 0.011f, 0.146f, 0.055f }, 0.000f, "" },
+    { "vase_a", { 0.109f, 0.289f, 0.000f }, { 0.2674f, 0.0339f, 0.1202f, 0.9554f }, { 0.017f, 0.071f, 0.062f }, 0.000f, "" },
+    { "vase_a", { -0.006f, 0.294f, 0.104f }, { -0.1457f, -0.0216f, 0.0181f, 0.9889f }, { 0.078f, 0.058f, 0.017f }, 0.000f, "" },
+    { "vase_a", { -0.103f, 0.298f, -0.021f }, { 0.3800f, -0.1258f, -0.0860f, 0.9123f }, { 0.018f, 0.072f, 0.066f }, 0.000f, "" },
+    { "vase_a", { 0.021f, 0.300f, -0.104f }, { 0.1927f, -0.0963f, 0.0253f, 0.9762f }, { 0.083f, 0.048f, 0.015f }, 0.000f, "" },
+    { "vase_a", { 0.088f, 0.419f, 0.010f }, { 0.0222f, -0.0599f, -0.1147f, 0.9914f }, { 0.009f, 0.058f, 0.059f }, 0.000f, "" },
+    { "vase_a", { -0.002f, 0.422f, 0.087f }, { 0.1458f, -0.0081f, -0.0109f, 0.9892f }, { 0.066f, 0.056f, 0.007f }, 0.000f, "" },
+    { "vase_a", { -0.088f, 0.415f, 0.020f }, { 0.0310f, 0.0971f, 0.0892f, 0.9908f }, { 0.009f, 0.062f, 0.055f }, 0.000f, "" },
+    { "vase_a", { -0.061f, 0.408f, -0.068f }, { -0.0723f, 0.3569f, -0.0052f, 0.9313f }, { 0.048f, 0.068f, 0.008f }, 0.000f, "" },
+    { "vase_a", { 0.033f, 0.418f, -0.084f }, { -0.1057f, -0.1713f, -0.0549f, 0.9780f }, { 0.053f, 0.060f, 0.010f }, 0.000f, "" },
+    { "vase_a", { -0.003f, 0.017f, 0.001f }, { -0.0006f, 0.1824f, -0.0020f, 0.9832f }, { 0.060f, 0.016f, 0.082f }, 0.000f, "" },
+    { "mc_vase_a", { -0.010f, 0.954f, -0.070f }, { -0.0288f, 0.0517f, -0.0165f, 0.9981f }, { 0.062f, 0.243f, 0.015f }, 0.000f, "" },
+    { "mc_vase_a", { 0.006f, 0.957f, 0.069f }, { 0.0232f, -0.0008f, -0.0095f, 0.9997f }, { 0.063f, 0.241f, 0.018f }, 0.000f, "" },
+    { "mc_vase_a", { 0.167f, 0.469f, 0.012f }, { -0.0046f, -0.0441f, 0.0164f, 0.9989f }, { 0.007f, 0.217f, 0.087f }, 0.000f, "" },
+    { "mc_vase_a", { 0.014f, 0.455f, 0.168f }, { -0.0048f, 0.0352f, -0.0088f, 0.9993f }, { 0.081f, 0.226f, 0.009f }, 0.000f, "" },
+    { "mc_vase_a", { -0.018f, 0.441f, -0.171f }, { 0.0007f, 0.0501f, 0.0055f, 0.9987f }, { 0.074f, 0.216f, 0.008f }, 0.000f, "" },
+    { "mc_vase_a", { -0.171f, 0.442f, 0.025f }, { -0.0084f, 0.0865f, 0.0048f, 0.9962f }, { 0.009f, 0.235f, 0.054f }, 0.000f, "" },
+    { "mc_vase_a", { -0.067f, 0.109f, -0.021f }, { -0.0454f, -0.1474f, 0.3473f, 0.9250f }, { 0.013f, 0.133f, 0.056f }, 0.000f, "" },
+    { "mc_vase_a", { 0.093f, 0.148f, 0.022f }, { -0.1726f, -0.0398f, -0.3584f, 0.9166f }, { 0.007f, 0.098f, 0.079f }, 0.000f, "" },
+    { "mc_vase_a", { 0.001f, 0.864f, -0.183f }, { -0.1485f, -0.0168f, 0.0034f, 0.9888f }, { 0.011f, 0.191f, 0.023f }, 0.046f, "" },
+    { "mc_vase_a", { 0.000f, 0.865f, 0.183f }, { 0.1473f, -0.0330f, -0.0085f, 0.9885f }, { 0.011f, 0.188f, 0.024f }, 0.047f, "" },
+    { "mc_vase_a", { 0.118f, 0.442f, -0.127f }, { -0.0056f, -0.3780f, 0.0072f, 0.9258f }, { 0.062f, 0.227f, 0.010f }, 0.000f, "" },
+    { "mc_vase_a", { -0.069f, 0.963f, 0.001f }, { 0.0071f, 0.0012f, 0.0242f, 0.9997f }, { 0.020f, 0.234f, 0.062f }, 0.000f, "" },
+    { "mc_vase_a", { 0.070f, 0.953f, -0.006f }, { -0.0157f, -0.0002f, -0.0122f, 0.9998f }, { 0.018f, 0.244f, 0.057f }, 0.000f, "" },
+    { "mc_vase_a", { -0.139f, 0.452f, -0.095f }, { -0.0013f, -0.2907f, -0.0026f, 0.9568f }, { 0.012f, 0.238f, 0.064f }, 0.000f, "" },
+    { "mc_vase_a", { 0.138f, 0.450f, 0.090f }, { -0.0069f, -0.2903f, 0.0059f, 0.9569f }, { 0.008f, 0.249f, 0.061f }, 0.000f, "" },
+    { "mc_vase_a", { -0.001f, 1.079f, 0.002f }, { 0.0041f, -0.0002f, 0.0397f, 0.9992f }, { 0.021f, 0.024f, 0.203f }, 0.048f, "" },
+    { "mc_vase_a", { -0.123f, 0.455f, 0.127f }, { -0.0108f, 0.3799f, -0.0047f, 0.9250f }, { 0.007f, 0.207f, 0.058f }, 0.000f, "" },
+    { "mc_vase_a", { -0.046f, 0.173f, 0.107f }, { 0.3332f, -0.0884f, -0.2523f, 0.9042f }, { 0.087f, 0.081f, 0.008f }, 0.000f, "" },
+    { "mc_vase_a", { 0.041f, 0.695f, -0.088f }, { -0.2280f, -0.2320f, -0.0497f, 0.9443f }, { 0.119f, 0.010f, 0.057f }, 0.000f, "" },
+    { "mc_vase_a", { 0.025f, 0.173f, -0.115f }, { -0.1947f, -0.1714f, -0.3478f, 0.9010f }, { 0.079f, 0.076f, 0.013f }, 0.000f, "" },
+    { "mc_vase_a", { -0.056f, 0.693f, 0.083f }, { 0.2428f, -0.2932f, 0.0700f, 0.9221f }, { 0.112f, 0.012f, 0.061f }, 0.000f, "" },
+    { "mc_vase_a", { 0.000f, 0.020f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.028f, 0.020f, 0.028f }, 0.000f, "" },
+    { "mc_vase_a", { 0.000f, 0.020f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.028f, 0.020f, 0.028f }, 0.000f, "" },
+    { "mc_vase_b", { 0.164f, 0.326f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.009f, 0.253f, 0.084f }, 0.000f, "" },
+    { "mc_vase_b", { -0.002f, 0.329f, -0.164f }, { 0.0000f, 0.0062f, 0.0000f, 1.0000f }, { 0.075f, 0.266f, 0.007f }, 0.000f, "" },
+    { "mc_vase_b", { -0.168f, 0.313f, 0.007f }, { -0.0002f, 0.0255f, 0.0087f, 0.9996f }, { 0.009f, 0.241f, 0.080f }, 0.000f, "" },
+    { "mc_vase_b", { -0.001f, 0.741f, 0.001f }, { -0.0076f, -0.3727f, -0.0043f, 0.9279f }, { 0.057f, 0.062f, 0.058f }, 0.000f, "" },
+    { "mc_vase_b", { 0.000f, 0.020f, 0.000f }, { 0.0000f, 0.0002f, 0.0000f, 1.0000f }, { 0.110f, 0.010f, 0.108f }, 0.000f, "" },
+    { "mc_vase_b", { -0.050f, 0.659f, -0.053f }, { -0.1816f, 0.0388f, 0.2334f, 0.9545f }, { 0.081f, 0.013f, 0.097f }, 0.000f, "" },
+    { "mc_vase_b", { 0.063f, 0.657f, 0.038f }, { 0.1812f, 0.2798f, -0.2155f, 0.9178f }, { 0.096f, 0.009f, 0.084f }, 0.000f, "" },
+    { "mc_vase_b", { -0.103f, 0.333f, 0.131f }, { -0.0093f, -0.3308f, 0.0074f, 0.9436f }, { 0.057f, 0.259f, 0.012f }, 0.000f, "" },
+    { "mc_vase_b", { 0.112f, 0.314f, -0.127f }, { -0.0132f, -0.3582f, 0.0081f, 0.9335f }, { 0.051f, 0.250f, 0.011f }, 0.000f, "" },
+    { "mc_vase_b", { 0.089f, 0.333f, 0.137f }, { -0.0046f, 0.2900f, 0.0074f, 0.9570f }, { 0.065f, 0.261f, 0.011f }, 0.000f, "" },
+    { "mc_vase_b", { -0.134f, 0.337f, -0.094f }, { 0.0093f, -0.2900f, -0.0038f, 0.9570f }, { 0.011f, 0.263f, 0.062f }, 0.000f, "" },
+    { "mc_vase_b", { -0.003f, 0.738f, -0.001f }, { -0.0052f, -0.0041f, -0.2299f, 0.9732f }, { 0.015f, 0.025f, 0.168f }, 0.050f, "" },
+    { "mc_vase_b", { -0.077f, 0.632f, 0.084f }, { -0.3558f, -0.3682f, 0.0354f, 0.8582f }, { 0.127f, 0.041f, 0.013f }, 0.000f, "" },
+    { "mc_vase_b", { 0.070f, 0.468f, -0.141f }, { 0.0696f, -0.2733f, -0.0478f, 0.9582f }, { 0.078f, 0.175f, 0.007f }, 0.000f, "" },
+    { "mc_vase_b", { -0.015f, 0.335f, 0.165f }, { -0.0032f, -0.0441f, 0.0031f, 0.9990f }, { 0.034f, 0.275f, 0.011f }, 0.069f, "" },
+    { "mc_vase_b", { 0.000f, 0.025f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.095f, 0.025f, 0.095f }, 0.000f, "" },
+    { "mc_vase_b", { 0.000f, 0.025f, 0.000f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.095f, 0.025f, 0.095f }, 0.000f, "" },
     { "dlc_pallet_brick", { 0.011f, 0.145f, -0.003f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.411f, 0.009f, 0.697f }, 0.000f, "" },
     { "dlc_pallet_brick", { 0.009f, 0.999f, -0.006f }, { 0.0000f, 0.0000f, 0.0000f, 1.0000f }, { 0.427f, 0.007f, 0.701f }, 0.000f, "" },
     { "dlc_pallet_brick", { -0.428f, 0.583f, -0.001f }, { 0.0000f, 0.0001f, -0.0033f, 1.0000f }, { 0.007f, 0.427f, 0.690f }, 0.000f, "" },
@@ -3324,8 +4111,11 @@ const ShapeOpening kShapeOpenings[] = {
     { "carton_box_b", 0.130f, 0.253f, false, false, { 0.060f, 0.264f, -0.005f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.065f, 0.250f }, { 0.065f, 0.250f } },
     { "carton_box_e", 0.130f, 0.253f, false, false, { 0.060f, 0.264f, -0.005f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.065f, 0.250f }, { 0.065f, 0.250f } },
     { "pottery_g", 0.151f, 0.175f, false, true, { 0.000f, 0.265f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.086f, 0.086f }, { 0.132f, 0.132f } },
+    { "vase_a", 0.163f, 0.445f, false, true, { -0.001f, 0.475f, -0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.092f, 0.092f }, { 0.089f, 0.089f } },
     { "pottery_f", 0.166f, 0.133f, false, true, { 0.001f, 0.196f, 0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.092f, 0.092f }, { 0.141f, 0.141f } },
     { "pumpkin#01", 0.169f, 0.033f, false, true, { 0.001f, 0.130f, 0.013f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.095f, 0.088f }, { 0.081f, 0.075f } },
+    { "dlc_kitchen_pot_a", 0.176f, 0.119f, false, true, { 0.001f, 0.135f, 0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.101f, 0.101f }, { 0.098f, 0.098f } },
+    { "kitchen_pot_a", 0.176f, 0.119f, false, true, { 0.001f, 0.135f, 0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.101f, 0.101f }, { 0.098f, 0.098f } },
     { "pottery_c", 0.184f, 0.251f, false, true, { 0.001f, 0.384f, 0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.098f, 0.098f }, { 0.142f, 0.142f } },
     { "pottery_a", 0.216f, 0.471f, false, true, { 0.000f, 0.554f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.119f, 0.119f }, { 0.127f, 0.127f } },
     { "museum_wase_a", 0.227f, 0.215f, false, true, { -0.001f, 0.232f, -0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.127f, 0.128f }, { 0.148f, 0.149f } },
@@ -3336,6 +4126,7 @@ const ShapeOpening kShapeOpenings[] = {
     { "bucket_a", 0.305f, 0.340f, false, true, { 0.000f, 0.358f, 0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.159f, 0.159f }, { 0.153f, 0.153f } },
     { "bucket_b", 0.311f, 0.308f, false, true, { 0.000f, 0.353f, -0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.169f, 0.169f }, { 0.134f, 0.134f } },
     { "dlc_wl_bucket_a", 0.311f, 0.308f, false, true, { 0.000f, 0.353f, -0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.169f, 0.169f }, { 0.134f, 0.134f } },
+    { "lab_dish_a", 0.352f, 0.100f, false, false, { 0.000f, 0.118f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.273f, 0.177f }, { 0.263f, 0.168f } },
     { "chiv_bucket", 0.355f, 0.363f, false, true, { 0.000f, 0.401f, 0.002f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.188f, 0.189f }, { 0.173f, 0.174f } },
     { "dlc_bucket_a", 0.355f, 0.363f, false, true, { 0.000f, 0.401f, 0.002f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.188f, 0.189f }, { 0.173f, 0.174f } },
     { "tire_b", 0.356f, 0.207f, true, true, { -0.141f, 0.240f, -0.364f }, { -0.2087f, 0.7389f, -0.6407f }, { 0.178f, 0.178f }, { 0.178f, 0.178f } },
@@ -3344,9 +4135,11 @@ const ShapeOpening kShapeOpenings[] = {
     { "bucket_medi_a", 0.362f, 0.371f, false, true, { 0.002f, 0.406f, -0.003f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.188f, 0.188f }, { 0.176f, 0.176f } },
     { "tire_b", 0.364f, 0.197f, true, true, { 0.042f, 0.078f, 0.299f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.182f, 0.182f }, { 0.182f, 0.182f } },
     { "tire_a", 0.365f, 0.197f, true, true, { 0.006f, 0.135f, 0.003f }, { 1.0000f, 0.0000f, 0.0000f }, { 0.182f, 0.182f }, { 0.182f, 0.182f } },
+    { "bowl_a", 0.401f, 0.152f, false, true, { 0.000f, 0.161f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.213f, 0.213f }, { 0.188f, 0.188f } },
     { "basket_d", 0.416f, 0.342f, false, true, { 0.000f, 0.365f, -0.002f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.443f, 0.208f }, { 0.391f, 0.196f } },
     { "shoping_cart_b", 0.440f, 0.430f, false, false, { -0.010f, 0.890f, 0.090f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.220f, 0.420f }, { 0.220f, 0.420f } },
     { "barrel_b_medi", 0.447f, 0.949f, false, true, { 0.014f, 0.985f, 0.066f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.235f, 0.231f }, { 0.340f, 0.393f } },
+    { "bowl_b", 0.451f, 0.152f, false, true, { 0.000f, 0.162f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.231f, 0.231f }, { 0.190f, 0.190f } },
     { "pottery_d", 0.461f, 0.130f, false, true, { 0.000f, 0.198f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.243f, 0.243f }, { 0.184f, 0.184f } },
     { "basket_b_medi", 0.473f, 0.269f, false, true, { 0.000f, 0.309f, -0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.429f, 0.236f }, { 0.432f, 0.234f } },
     { "basket_bb", 0.473f, 0.269f, false, true, { 0.000f, 0.309f, -0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.429f, 0.236f }, { 0.432f, 0.234f } },
@@ -3356,6 +4149,7 @@ const ShapeOpening kShapeOpenings[] = {
     { "basket_c#01", 0.594f, 0.445f, false, false, { -0.001f, 0.507f, -0.005f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.546f, 0.301f }, { 0.546f, 0.307f } },
     { "crate_b", 0.599f, 0.126f, false, false, { 0.000f, 0.149f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.490f, 0.300f }, { 0.490f, 0.300f } },
     { "basket_a", 0.697f, 0.555f, false, true, { -0.024f, 0.591f, -0.005f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.361f, 0.375f }, { 0.276f, 0.279f } },
+    { "tin_basin_a", 0.717f, 0.273f, false, true, { 0.000f, 0.285f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.383f, 0.383f }, { 0.305f, 0.305f } },
     { "crate_medi_b_opened", 0.733f, 0.624f, false, false, { -0.001f, 0.666f, -0.001f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.663f, 0.367f }, { 0.674f, 0.367f } },
     { "basket_a_medi", 0.734f, 0.440f, false, true, { 0.000f, 0.494f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.369f, 0.369f }, { 0.361f, 0.361f } },
     { "basket_aa", 0.734f, 0.440f, false, true, { 0.000f, 0.494f, 0.000f }, { 0.0000f, 1.0000f, 0.0000f }, { 0.369f, 0.369f }, { 0.361f, 0.361f } },

@@ -122,7 +122,7 @@ void End(int h, const char* why)
     g_t[h].cool = now + 500;
 }
 
-bool TwoHands(int h) { return h == 0 ? TwoHandGripping() : OffHandGripping(); }
+bool TwoHands(int h) { return TwoHandGripOn(h) || (h == 1 && OffHandGripping()); }
 
 // ---- the surface under a tip ----
 struct Surface { float p[3], n[3]; float outM; const char* via; float throughM = -1.0f; };   // throughM = how thick it is there, -1 = not said
@@ -381,7 +381,10 @@ void TryTick(uintptr_t player, int h, ULONGLONG now)
             PropContactInfo c;
             if (!PropIndexContact(ph.obj, s.p, ax[i], &c)) { continue; }
             In in;
-            in.mat = c.part >= 0 ? MatOf(c.material, (c.flags & dlvr::propphys::kPF_pierceable) != 0) : Mat::Solid;
+            PropPhysInfo pi;
+            const char* family = c.part >= 0 && PropIndexPhys(ph.obj, &pi) ? pi.key : "";
+            in.mat = c.part >= 0 ? MatOfProp(ph.mesh, family, c.material, (c.flags & dlvr::propphys::kPF_pierceable) != 0) : Mat::Solid;
+            const bool never = c.part >= 0 && NeverLodges(ph.mesh, family);
             const float haft[3] = { p[i][0] + off[0] - H[3], p[i][1] + off[1] - H[7], p[i][2] + off[2] - H[11] };
             const float hl = Len(haft);
             in.form = FormOf(tp[i].edge, hl > 0.05f ? (haft[0] * ax[i][0] + haft[1] * ax[i][1] + haft[2] * ax[i][2]) / hl : 1.0f);
@@ -422,7 +425,7 @@ void TryTick(uintptr_t player, int h, ULONGLONG now)
             if (!t.said && now - t.since >= kAskMs) {
                 t.said = true;
                 LOG("[PROPSTAB] %s %s at %s '%s' (%s): %.1f J, needs %.1f -> %s | %s at %.2f m/s, %.0f deg off its axis, the surface by %s", Side(h), nm,
-                    ph.mesh, part, mat, o.energyJ, o.needJ, o.v == V::Solid ? "nothing goes into it" : o.v == V::Glance ? "it slides off" : "it stops there",
+                    ph.mesh, part, mat, o.energyJ, o.needJ, o.v == V::Solid ? never ? "nothing goes into it (a pot or a pan: whatever part)" : "nothing goes into it" : o.v == V::Glance ? "it slides off" : "it stops there",
                     FormName(in.form), o.alongMps, o.angleDeg, s.via);
             }
             return;

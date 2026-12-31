@@ -111,6 +111,73 @@ int main()
         for (int i = 1; i < 5; ++i) { CHECK(o.First(&x[i], i)); }
         CHECK(o.First(&x[0], 1));   // pushed out by four others: told again, never more than that
     }
+    {   // F / D: what a hand picks off the level, and what breaks loudly
+        CHECK(propidx::LooseByHand("brick_a") && propidx::LooseByHand("pot_flower_b") && propidx::LooseByHand("mc_vase_a") && !propidx::LooseByHand("flowerpot_b") && propidx::LooseByHand("vase_a"));
+        CHECK(!propidx::LooseByHand("pallet_bricks_a") && !propidx::LooseByHand("brick") && !propidx::LooseByHand("") && !propidx::LooseByHand(nullptr));
+        CHECK(!propidx::LooseByHand("furniture_table_b") && !propidx::LooseByHand("carton_box_a"));   // these stay climbable
+        CHECK(propidx::ClayPot("pot_ficus_a") && propidx::ClayPot("pottery_c") && propidx::ClayPot("mc_vase_b") && !propidx::ClayPot("flowerpot_b") && !propidx::ClayPot("brick_a") && !propidx::ClayPot("pot_palm_single_a") && !propidx::ClayPot(nullptr));
+        for (const char* m : { "pot_palm_a", "roof_bush_a", "roof_bush_b.msh" }) { CHECK(propidx::ClayPot(m) && propidx::LooseByHand(m) && propidx::GoesToPieces(m)); }   // round 22: clay
+        for (const char* m : { "plant_a", "plant_b", "plant_b.msh" }) { CHECK(!propidx::ClayPot(m) && propidx::LooseByHand(m)); }                                 // plastic
+        for (const char* m : { "plant_a_a", "plant_a_b", "plant_b_a", "plant_b_b", "pot_palm_single_a" }) { CHECK(!propidx::LooseByHand(m)); }
+    }
+    {   // BR1: what breaks, and how far it is heard
+        using propidx::Frail;
+        for (const char* m : { "bottle_a", "bottle_b_open", "bottle_e", "bottle_e_open", "carafe_a", "growler", "bottle_a.msh", "sauce_c", "lab_bottle_a", "lab_bottle_b", "cup_a", "cup_b", "cup_c" }) {
+            CHECK(propidx::FrailOf(m) == Frail::Glass && propidx::GoesToPieces(m) && propidx::FrailNoiseM(m) == (m[1] == 'u' ? 12.0f : 18.0f));
+        }
+        for (const char* m : { "bowl_c", "saucer_a", "sugar_bowl_a", "tea_pot_a", "glass_b", "shortglass", "cosmetics_g.msh", "glass_a", "plate_b", "plate_c" }) { CHECK(propidx::FrailOf(m) == Frail::Glass && propidx::FrailNoiseM(m) == 12.0f); }
+        for (const char* m : { "glass_breakable", "bowl_b", "cosmetics_a", "sauce_b", "plate_tray_a", "bottle_trash_d", "photo_frame_c", "cola_can" }) { CHECK(propidx::FrailOf(m) == Frail::None); }
+        for (const char* m : { "bottle_a_explosive", "bottle_e_explosive", "bottle_trash_a", "plastic_bottle_a", "water_bottle_a", "water_dispenser_bottle_a", "sauce_a", "cup_cola_a", "bottle_crate_a",
+                               "ash_tray_a", "bottle_a#01", "growler#02", "pot_ficus_a#1", "bottle", "bottle_", "cup_", "brick_a", "" }) {
+            CHECK(propidx::FrailOf(m) == Frail::None && !propidx::GoesToPieces(m) && propidx::FrailNoiseM(m) == 0.0f);
+        }
+        for (const char* m : { "monitor_a", "monitor_b", "notebook_a", "tv_old", "tv_old.msh" }) {   // BR2: they crack and stay: nobody may take them for gone
+            CHECK(propidx::FrailOf(m) == Frail::Screen && !propidx::GoesToPieces(m) && propidx::FrailNoiseM(m) == 25.0f);
+        }
+        for (const char* m : { "monitor_a_hang", "tv_led", "tv_led_hang", "tv_lcd_a", "tv_lcd_a_hang", "monitor_a#01", "monitor", "box_rtv_a" }) { CHECK(propidx::FrailOf(m) == Frail::None); }
+        CHECK(propidx::FrailOf(nullptr) == Frail::None && propidx::FrailOf("mc_vase_b") == Frail::Pot && propidx::FrailNoiseM("pot_ficus_a") == propidx::kPotNoiseM);
+    }
+    {   // TH3: the object map after a very long session: every held one is found, no other is, and a miss stays short
+        static ObjMap<2048> m;
+        static uintptr_t held[400];
+        uint64_t r = 88172645463325252ull;
+        const auto next = [&r]() { r ^= r << 13; r ^= r >> 7; r ^= r << 17; return static_cast<uintptr_t>((r & 0x7FFFFFFFFFull) << 4 | 0x10); };
+        for (int i = 0; i < 400; ++i) { held[i] = next(); CHECK(m.Add(reinterpret_cast<void*>(held[i]), i)); }
+        for (int i = 0; i < 60000; ++i) {
+            const int k = static_cast<int>((next() >> 8) % 400);
+            const uintptr_t was = held[k];
+            m.Remove(reinterpret_cast<void*>(was));
+            held[k] = next();
+            m.Add(reinterpret_cast<void*>(held[k]), k);
+            if (i % 5000 == 0) { CHECK(m.Find(reinterpret_cast<void*>(was)) == -1); }
+        }
+        int wrong = 0, used = 0, probes = 0;
+        for (int i = 0; i < 400; ++i) { wrong += m.Find(reinterpret_cast<void*>(held[i])) != i; }
+        for (const void* p : m.key) { used += p != nullptr; }
+        for (int i = 0; i < 1000; ++i) { m.Find(reinterpret_cast<void*>(next()), &probes); }
+        CHECK(wrong == 0 && used == 400);
+        CHECK(probes < 1500);
+        std::printf("object map: 400 held after 60000 changes, a miss takes %.2f probes\n", probes / 1000.0);
+        m.Remove(reinterpret_cast<void*>(next()));   // one that is not in it
+        CHECK(!m.Add(nullptr, 1));
+    }
+    {   // TH3: a full list keeps the nearest: what this pass has not seen makes room, what it has seen does not
+        struct F { const void* obj; unsigned long long seenMs; };
+        int x = 0;
+        F f[3] = { { &x, 100 }, { &x, 90 }, { nullptr, 0 } };
+        CHECK(NearSlot(f, 3, 200) == 2);
+        f[2] = { &x, 200 };
+        CHECK(NearSlot(f, 3, 200) == 1);
+        f[1].seenMs = 200;
+        CHECK(NearSlot(f, 3, 200) == 0);
+        f[0].seenMs = 200;
+        CHECK(NearSlot(f, 3, 200) == -1);
+    }
+    {   // PN1: 12 m round the player beside a roof piece with a half-size of 4.1 m; an ordinary one of 1.7 m
+        const auto cells = [](float w) { return CellOf(100.5f + w) - CellOf(100.5f - w) + 1; };
+        CHECK(WholeList(cells(16.1f), cells(16.1f), cells(16.1f)) && !WholeList(cells(13.7f), cells(13.7f), cells(13.7f)));
+        CHECK(WholeList(100000, 100000, 100000));
+    }
     std::printf("%s %d checks, %d failures\n", g_fail ? "FAILED" : "PASSED", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -21,6 +21,7 @@ bool HandPassOnLetGo(int hand);
 // boneblend's item placement, each hand's item just before it is written: w = its Holder's world. A kept hold replaces it.
 void HandPassPlace(int hand, uintptr_t inv, float w[12]);
 bool HandPassLeftHandBusy();   // any thread: the left hand has hold of a weapon, a part of one or a small thing - its trigger is not the grapple
+bool HandPassOnGun(int hand);         // GP1, any thread: this empty hand is on the long gun the other hand has at its main grip
 bool HandPassHandOn(int hand);        // any thread: this empty hand is on the other hand's weapon, or taking one - no fist
 bool HandPassKept(int hand);          // any thread: the hand holds its weapon elsewhere than at the main grip
 bool HandPassTriggerDead(int hand);   // any thread: and it is a gun - it does not fire

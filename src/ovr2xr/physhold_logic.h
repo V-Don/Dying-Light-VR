@@ -105,6 +105,8 @@ struct Drive {              // what one hand asks for (physhold.cpp, every updat
     bool  backstop = false; // K3: no hand at all - the player's body: touch[] only push the prop off, vel = how fast the body moves, forceN = at most
     int   nTouch = 0;
     Touch touch[kTouches];
+    bool  lead = false;     // CY1: at and turn move on with vel and spin, step by step
+    float ahead = 0.0f;     // ... the first step starts this much (s) after at and turn were true
 };
 struct Body {               // the engine's body at this step
     V3    pos;
@@ -164,6 +166,57 @@ inline bool TouchRows(const Drive& d, const Body& b, float h, Row out[6])
     }
     return true;
 }
+// ---- CY1 (test 22: a 1.2 kg bucket ran 88 mm behind the hand, spinning at 5.9 rad/s): WHEN the place that is asked for is true ----
+// The engine (engine +327520 / +327A20 / +32F220, read 2026-12-29): each frame it steps until the physics' clock is PAST the frame's time by up to one step, then
+// draws every body between its last two steps at the frame's time. Our update comes after that. So the hand's place we hand over is met one frame later, and at
+// 47-68 fps with 33 ms frames in between, by one or two steps. It stood still meanwhile: the first step was late, the second one pulled the prop BACK. At a
+// walk of 3 m/s that alone is 60 mm, whatever the prop weighs. Now the place moves on with its speed, for each step as far as that step is ahead.
+constexpr float kLeadMostS = 0.06f, kMostMps = 15.0f, kMostRadS = 40.0f;   // a hitch: no guess further ahead; faster than a hand can go = a snap turn, not a speed
+inline V3 Real(V3 v, float most) { return Len(v) <= most ? v : V3{}; }
+inline Drive Led(Drive d, unsigned step, float h)   // step = how many steps have been made with this asking
+{
+    if (!d.lead || d.backstop) { return d; }
+    const float s = std::fmax(0.0f, std::fmin(kLeadMostS, d.ahead + static_cast<float>(step) * h));
+    if (!Finite(d.vel) || !Finite(d.spin)) { return d; }
+    d.at = Add(d.at, Mul(d.vel, s));
+    d.turn = NormQ(MulQ(Exp(Mul(d.spin, s)), d.turn));
+    return d;
+}
+// How far the physics' clock is past the frame's: more by each step, less by the frame's length, always within 0..h. Whatever is wrong (the first frame,
+// a clock that differs, slow motion) is squeezed out by those two walls within a few uneven frames.
+inline float AheadStep(float ahead, unsigned steps, float dt, float h) { return std::fmax(0.0f, std::fmin(h, ahead + static_cast<float>(steps) * h - dt)); }
+
+// ---- WK1 (test 25: a 16 kg block stayed within 31 mm of a standing player's hand and ran 120-230 mm off it at a walk of 3 m/s, lurching every 150 ms) ----
+// The hold's update comes BEFORE this frame's arms are solved (boneblend HookTail): the palm it reads is the last frame's, 10-60 mm behind the player who has
+// walked on since. And its speed was that step divided by OUR clock, which runs unevenly against the game's: 3 m/s came out as 1.5 to 5. So the player's own
+// way is taken out: the palm goes along with it to where the player is NOW, the hand's speed is measured against the player, and the walk's speed - the same
+// from frame to frame - is averaged over kBaseS and added.
+inline V3 Smooth(V3 was, V3 now, float dt, float tau);
+constexpr float kBaseS = 0.04f, kBaseMostMps = 40.0f;
+struct Base { bool on = false; V3 at, vel, moved; };   // moved = since the last update: what the palm has to catch up
+inline void BaseStep(Base& b, V3 at, float dt)
+{
+    if (!b.on || !Finite(b.vel) || !Finite(at)) { b = { true, at, {}, {} }; return; }
+    b.moved = Sub(at, b.at);
+    b.at = at;
+    if (!(dt > 0.0f)) { return; }
+    const V3 v = Mul(b.moved, 1.0f / dt);
+    if (Len(v) > kBaseMostMps) { b.vel = {}; b.moved = {}; return; }   // put somewhere else
+    b.vel = Smooth(b.vel, v, dt, kBaseS);
+}
+// The physics' clock past the picture's, read from the prop itself: the body stands where the last step left it, the picture between the last two. At speed
+// the way between them IS the time. false = too slow to tell (AheadStep's count goes on).
+constexpr float kAheadMps = 0.8f;
+inline bool AheadSeen(float* ahead, V3 body, V3 drawn, V3 vel, float h)
+{
+    const float v = Len(vel);
+    if (!(v > kAheadMps) || !Finite(body) || !Finite(drawn)) { return false; }
+    const float t = Dot(Sub(body, drawn), vel) / (v * v);
+    if (!(t > -0.25f * h) || !(t < 1.25f * h)) { return false; }
+    *ahead = std::fmax(0.0f, std::fmin(h, t));
+    return true;
+}
+
 // The six rows at this step. h = the step (s). Anything not finite = rows that do nothing.
 inline bool Rows(const Drive& d, const Body& b, float h, Row out[6])
 {
@@ -232,56 +285,122 @@ inline bool TwoHandsRebase(TwoHands& t, const V3 palm[2], Q prop, const Q hand[2
     return true;
 }
 // ---- K2: calm ----
-// What two hands ask for, without their tremble: near the last asking it follows over kCalmS, further off at once. It never lags more than the far limit.
-constexpr float kCalmS = 0.15f, kCalmNearM = 0.004f, kCalmFarM = 0.015f, kCalmNearRad = 0.02f, kCalmFarRad = 0.08f;
-struct Calm { bool on = false; V3 mid; Q turn; };
-inline float CalmShare(float off, float near_, float far_, float dt)
-{
-    const float u = std::fmax(0.0f, std::fmin(1.0f, (off - near_) / (far_ - near_)));
-    return dt / (dt + kCalmS * (1.0f - u));
-}
-inline void CalmStep(Calm& c, V3 mid, Q turn, float dt)
-{
-    if (!c.on || !(dt > 0.0f) || !Finite(c.mid)) { c = { true, mid, turn }; return; }
-    const V3 d = Sub(mid, c.mid), r = Log(MulQ(turn, Conj(c.turn)));
-    c.mid = Add(c.mid, Mul(d, CalmShare(Len(d), kCalmNearM, kCalmFarM, dt)));
-    c.turn = NormQ(MulQ(Exp(Mul(r, CalmShare(Len(r), kCalmNearRad, kCalmFarRad, dt))), c.turn));
-}
+// A point's velocity from its positions, with the tracking noise taken off (tau 15 ms).
+inline V3 Smooth(V3 was, V3 now, float dt, float tau = 0.015f) { const float k = dt / (dt + tau); return Add(was, Mul(Sub(now, was), k)); }
 // PX3: ONE hand. Its raw pose went straight into the drive: 2 mm of tracking noise at 90 Hz came out as 3.1 mm of shake at the held point (the speed that is
 // asked for along with the place is made of the same noise). Now the hand is followed by a tracker that goes on at the speed it has seen, so a steady move is
 // not late, and leans on the last pose only while the hand is near where the tracker expects it: 1.1 mm, a slow move 3-8 ms later, a quick one not at all (the test).
+// CY1: for two hands too (they had a filter of their own that stayed up to 15 mm and 4.6 deg behind on purpose), and a hand that MOVES is not smoothed at all:
+// tremble only shows on a hand that stands still.
 constexpr float kFollowS = 0.06f, kFollowNearM = 0.004f, kFollowFarM = 0.012f, kFollowNearRad = 0.02f, kFollowFarRad = 0.06f;
-struct Follow { bool on = false; V3 at, vel; Q turn; V3 spin; };
-inline float FollowShare(float off, float near_, float far_, float dt)
+constexpr float kFollowSlowMps = 0.08f, kFollowFreeMps = 0.18f, kFollowSlowRadS = 0.20f, kFollowFreeRadS = 0.50f, kFollowPaceS = 0.08f;
+struct Follow { bool on = false; V3 at, vel; Q turn; V3 spin; V3 raw, pace; Q rawQ; V3 paceQ; };   // raw = the last reading; pace, paceQ = how fast the readings go over kFollowPaceS
+inline float FollowShare(float off, float near_, float far_, float speed, float slow, float free_, float dt)
 {
-    const float u = std::fmax(0.0f, std::fmin(1.0f, (off - near_) / (far_ - near_)));
+    const float u = std::fmax(0.0f, std::fmin(1.0f, std::fmax((off - near_) / (far_ - near_), (speed - slow) / (free_ - slow))));
     return dt / (dt + kFollowS * (1.0f - u * u * (3.0f - 2.0f * u)));
 }
 inline void FollowStep(Follow& f, V3 at, Q turn, float dt)
 {
-    if (!f.on || !(dt > 0.0f) || !Finite(f.at) || !Finite(f.vel) || !Finite(f.spin)) { f = { true, at, {}, turn, {} }; return; }
+    if (!f.on || !(dt > 0.0f) || !Finite(f.at) || !Finite(f.vel) || !Finite(f.spin)) { f = { true, at, {}, turn, {}, at, {}, turn, {} }; return; }
     const V3 on = Add(f.at, Mul(f.vel, dt)), e = Sub(at, on);
     const Q onQ = MulQ(Exp(Mul(f.spin, dt)), f.turn);
     const V3 r = Log(MulQ(turn, Conj(onQ)));
-    const float a = FollowShare(Len(e), kFollowNearM, kFollowFarM, dt), b = FollowShare(Len(r), kFollowNearRad, kFollowFarRad, dt);
+    if (Len(e) > kMostMps * dt || Len(r) > kMostRadS * dt) { f.at = f.raw = at; f.turn = f.rawQ = turn; return; }   // the player was turned or put somewhere: no speed of the hand's
+    f.pace = Smooth(f.pace, Mul(Sub(at, f.raw), 1.0f / dt), dt, kFollowPaceS);
+    f.paceQ = Smooth(f.paceQ, Mul(Log(MulQ(turn, Conj(f.rawQ))), 1.0f / dt), dt, kFollowPaceS);
+    f.raw = at;
+    f.rawQ = turn;
+    const float a = FollowShare(Len(e), kFollowNearM, kFollowFarM, Len(f.pace), kFollowSlowMps, kFollowFreeMps, dt);
+    const float b = FollowShare(Len(r), kFollowNearRad, kFollowFarRad, Len(f.paceQ), kFollowSlowRadS, kFollowFreeRadS, dt);
     f.at = Add(on, Mul(e, a));
     f.vel = Add(f.vel, Mul(e, a * a / (2.0f - a) / dt));
     f.turn = NormQ(MulQ(Exp(Mul(r, b)), onQ));
     f.spin = Add(f.spin, Mul(r, b * b / (2.0f - b) / dt));
 }
+// ... and with a place that is true and calm the hold itself may be stiffer, and its speed taken without a filter.
+constexpr float kHoldHz = 24.0f, kHoldTurnHz = 18.0f, kHoldTauS = 0.002f, kHoldStillMps = 0.03f, kHoldStillRadS = 0.10f;
 // A light prop that is caught (on a wall, the ground) is not pressed with all two hands have: 840 N against a 5 kg chair is the jitter. 0 = all the strength,
 // 1 = eased. It comes back as soon as the prop is free.
 constexpr float kEaseMaxKg = 12.0f, kCaughtM = 0.025f, kFreeM = 0.015f, kEaseS = 0.15f;
 constexpr uint64_t kCaughtMs = 150;
 struct Ease { uint64_t since = 0; float u = 0.0f; };
-inline float EasedN(Ease& e, float gap, float kg, float fullN, uint64_t now, float dt)
+inline float EasedN(Ease& e, float gap, float kg, float fullN, uint64_t now, float dt, float mostKg = kEaseMaxKg)
 {
-    if (!(kg < kEaseMaxKg)) { e = Ease{}; return fullN; }
+    if (!(kg < mostKg)) { e = Ease{}; return fullN; }
     if (gap > kCaughtM) { if (!e.since) { e.since = now ? now : 1; } } else if (!(gap > kFreeM)) { e.since = 0; }
     const float to = e.since && now - e.since >= kCaughtMs ? 1.0f : 0.0f, step = std::fmax(0.0f, dt) / kEaseS;
     e.u = to > e.u ? std::fmin(to, e.u + step) : std::fmax(to, e.u - step);
     const float soft = std::fmin(fullN, std::fmax(60.0f, 1.5f * 9.81f * kg));
     return fullN + (soft - fullN) * e.u;
+}
+
+// ---- E (Jay, V1.3: "without the crazy jiggle at the wrist"): a firm hand and a slow arm ----
+// One wrist had 25 Nm whatever it held. A 25 kg table taken by its edge pulls down with 150 Nm: it swung under the hand, and the drawn hand, which lies on the
+// prop, broke at the wrist with it. What a hand can LIFT (its old force) it now also holds level: the force and the turn grow with the weight and with how
+// far from its centre it is held. The weight is told by the arm instead: it follows late, and the player walks slower.
+// CY1: 25 m/s2 left a 40 kg palm in two hands AT ITS LIMIT 54 % of the time. Caught on something it still eases (EasedN).
+constexpr float kFirmMostN = 1600.0f, kFirmMostNm = 400.0f, kFirmMps2 = 60.0f, kFirmLever = 4.0f, kFirmBoth = 0.65f;
+struct Firm { float forceN = 0.0f, torqueNm = 0.0f; bool on = false; };
+inline Firm FirmHold(float kg, float leverM, int hands, float baseN, float baseNm)
+{
+    Firm f{ baseN, baseNm, false };
+    if (!(kg > 0.0f) || !(leverM >= 0.0f) || 1.05f * 9.81f * kg > baseN * (hands > 1 ? 2.0f : 1.0f)) { return f; }   // more than it can lift: as before
+    const float share = hands > 1 ? kFirmBoth : 1.0f;
+    f.forceN = std::fmax(baseN, std::fmin(kFirmMostN, kFirmMps2 * kg * share));
+    f.torqueNm = std::fmax(baseNm, std::fmin(kFirmMostNm, kFirmLever * 9.81f * kg * leverM * share));
+    f.on = true;
+    return f;
+}
+// How late the arm is (s): nothing up to 3 kg, 0.07 at 10, 0.15 at 25. Two hands share the weight.
+constexpr float kArmFreeKg = 3.0f, kArmMostS = 0.20f, kArmKg = 15.0f, kArmBehindM = 0.25f, kArmBehindRad = 0.6f;
+inline float ArmLateS(float kg, int hands)
+{
+    const float each = kg / (hands > 1 ? 2.0f : 1.0f) - kArmFreeKg;
+    return each > 0.0f ? kArmMostS * (1.0f - std::exp(-each / kArmKg)) : 0.0f;
+}
+// CY1 (Jay: "help stick with our free flowing arm movement ... though I still want the weight to be present when using the object"): only a hand that swings the
+// prop feels it. Carrying = no lateness at all, from kUseMps on it comes in, all of it from kUseFullMps. It goes in and out over kUseS: it never snaps.
+constexpr float kUseMps = 1.5f, kUseFullMps = 4.0f, kUseS = 0.10f;
+struct Use { bool on = false; V3 at, vel; float u = 0.0f; };
+inline float UseStep(Use& s, V3 room, float dt)   // room = the hand in the room's frame: walking is no swing
+{
+    if (!s.on || !(dt > 0.0f) || !Finite(s.at) || !Finite(s.vel)) { s = { true, room, {}, dt > 0.0f ? s.u : 0.0f }; return s.u; }
+    const V3 v = Real(Mul(Sub(room, s.at), 1.0f / dt), kMostMps);
+    const float k = dt / (dt + 0.03f);
+    s.vel = Add(s.vel, Mul(Sub(v, s.vel), k));
+    s.at = room;
+    const float x = std::fmax(0.0f, std::fmin(1.0f, (Len(s.vel) - kUseMps) / (kUseFullMps - kUseMps)));
+    s.u += (x * x * (3.0f - 2.0f * x) - s.u) * dt / (dt + kUseS);
+    if (s.u < 0.001f) { s.u = 0.0f; }
+    return s.u;
+}
+// The place and the turn that are asked for, in the ROOM's frame (walking and turning with the stick are not the arm's work), following the hands lateS late.
+struct ArmLag { bool on = false; V3 at; Q turn; };
+inline void ArmStep(ArmLag& a, V3 at, Q turn, float lateS, float dt)
+{
+    if (!a.on || !(lateS > 0.0f) || !(dt > 0.0f) || !Finite(a.at)) { a = { true, at, turn }; return; }
+    const float k = dt / (dt + lateS);
+    a.at = Add(a.at, Mul(Sub(at, a.at), k));
+    a.turn = NormQ(MulQ(Exp(Mul(Log(MulQ(turn, Conj(a.turn))), k)), a.turn));
+    const V3 d = Sub(a.at, at), r = Log(MulQ(a.turn, Conj(turn)));
+    if (Len(d) > kArmBehindM) { a.at = Add(at, Mul(d, kArmBehindM / Len(d))); }
+    if (Len(r) > kArmBehindRad) { a.turn = NormQ(MulQ(Exp(Mul(r, kArmBehindRad / Len(r))), turn)); }
+}
+// The stick's share while something is carried. CY1: all of it up to 15 kg, 0.92 from 40 kg on (it was 0.88 at 15 and 0.75 at 40).
+constexpr float kWalkFreeKg = 15.0f, kWalkMost = 0.08f, kWalkFullKg = 40.0f;
+inline float WalkScale(float kg) { return 1.0f - kWalkMost * std::fmax(0.0f, std::fmin(1.0f, (kg - kWalkFreeKg) / (kWalkFullKg - kWalkFreeKg))); }
+// The drawn hand goes with what is ASKED of the prop, not with its every tremble: kGiveRad of difference is not shown at all, more comes in slowly.
+constexpr float kGiveRad = 0.14f, kGiveMostRad = 0.70f, kGiveS = 0.10f;
+struct Give { V3 by; };
+inline Q HandTurn(Give& g, Q body, Q asked, float dt)
+{
+    const V3 off = Log(MulQ(body, Conj(asked)));
+    const float a = Len(off);
+    const V3 to = a > kGiveRad ? Mul(off, std::fmin(a - kGiveRad, kGiveMostRad) / a) : V3{};
+    if (!Finite(g.by)) { g.by = {}; }
+    g.by = Add(g.by, Mul(Sub(to, g.by), dt > 0.0f ? dt / (dt + kGiveS) : 0.0f));
+    return NormQ(MulQ(Exp(g.by), asked));
 }
 
 // ---- G2: too far apart for too long = it slips ----
@@ -303,8 +422,6 @@ inline V3 OnePlace(const V3* palm, const V3* local, int n, Q turn)   // where th
     for (int i = 0; i < n; ++i) { p = Add(p, Mul(palm[i], 1.0f / n)); l = Add(l, Mul(local[i], 1.0f / n)); }
     return Sub(p, Rot(turn, l));
 }
-// A point's velocity from its positions, with the tracking noise taken off (tau 15 ms).
-inline V3 Smooth(V3 was, V3 now, float dt) { const float k = dt / (dt + 0.015f); return Add(was, Mul(Sub(now, was), k)); }
 // A hand that stands still asks for no speed at all: below `slow` the tracking's own tremble is all there is, by 4 x slow it is all real.
 constexpr float kStillMps = 0.08f, kStillRadS = 0.25f;
 inline V3 Asked(V3 v, float slow)
@@ -368,6 +485,10 @@ inline float GapToPlayer(V3 feet, const float mn[3], const float mx[3])
     const float dy = std::fmax(0.0f, std::fmax(mn[1] - hi, lo - mx[1]));
     return std::sqrt(dx * dx + dy * dy + dz * dz) - kBodyR;
 }
+// TH1: let go, it touches him again when it is clear of him. Just thrown that is not the 6 cm of test 26's bush: its leaves were still at his arms.
+constexpr float kFarM = 0.60f;
+constexpr uint64_t kThrownMs = 1500;
+inline bool TouchesAgain(float gap, uint64_t sinceMs) { return gap > (sinceMs < kThrownMs ? kFarM : kClearM); }
 // A jump of the player's speed (m/s between two readings ~50 ms apart) worth a line.
 constexpr float kJumpMps = 3.0f;
 

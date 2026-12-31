@@ -16,6 +16,7 @@ extern bool  PropHoldJoint;      // prop_hold_joint - G2. DEFAULT ON (off = the 
 extern bool  PropPalmLay;        // prop_palm_lay - G3. DEFAULT ON (off = the drawn hand keeps the wrist's turn)
 extern bool  PropCalmHold;       // prop_calm_hold - K2: two hands hold two places, ONE turn about the line between them. DEFAULT ON
 extern float PropHoldTorqueNm;   // prop_hold_torque_nm - what one wrist can do (Nm); the pull is heavy_hand_force_n
+extern bool  PropFirmHold;       // prop_firm_hold - E: what a hand can lift it holds level; the weight is a late arm and a slower walk. DEFAULT ON
 
 // ---- G1 ----
 // Who holds what: told by the grip and by physworld's light hold, at the start and (null) at the end.
@@ -46,5 +47,8 @@ struct HoldNow {
 };
 void HoldStep(int h, HoldNow* out);
 void HoldEnd(int h, const char* why);
+
+// Any thread: the share of the walking stick that is left while something heavy is carried (1 = all).
+float HoldWalkScale();
 
 }  // namespace dlvr

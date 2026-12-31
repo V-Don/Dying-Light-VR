@@ -70,6 +70,29 @@ int main()
     CHECK(PropSoundPick("barrel_a", 0, 7, 20, 3, &w) && PropSoundPick("barrel_a", 1, 7, 20, 3, &f) && PropSoundPick("barrel_a", 2, 7, 20, 3, &r));
     CHECK(w.vol > f.vol && f.vol > r.vol);
     CHECK(PropFleshPick("barrel_a", 7, 20, 3, &t) && Listed(t.name) && !PropFleshPick("newspaper_a", 7, 20, 3, &t) && !PropFleshPick("barrel_a", 1, 20, 3, &t));
+    // BD2: a bucket that is struck. Metal and plastic never share a sample; what has no row sounds as when it falls
+    for (const StrikeRow& s : kPsStrikes) { CHECK(s.cls >= 0 && s.cls < Count(kPsClasses)); for (int k : s.set) { CHECK(k >= 0 && k < Count(kPsSets)); } }
+    for (int by = kByMetal; by <= kByBullet; ++by) {
+        PickState s3, s4;
+        const char* last = nullptr;
+        for (unsigned i = 0; i < 40; ++i) {
+            Pick m{}, p{};
+            CHECK(PropStrikePick("bucket_b.msh", by, 6.0f, i * 7919u, &m, &s3) && PropStrikePick("bucket_a", by, 6.0f, i * 7919u, &p, &s4));
+            if (!m.name || !p.name) { continue; }
+            CHECK(Listed(m.name) && Listed(p.name) && m.name != last && m.vol > 0.3f && m.vol <= 1.0f && p.vol < m.vol);
+            CHECK(!std::strstr(m.name, "plastic") && !std::strstr(m.name, "cone") && (std::strstr(p.name, "plastic") || std::strstr(p.name, "cone")));
+            CHECK((std::strstr(m.name, "ricmetal") != nullptr) == (by == kByBullet) && (std::strstr(m.name, "sharp") != nullptr) == (by == kByBlade));
+            last = m.name;
+        }
+    }
+    CHECK(PropStrikePick("bucket_medi_a", kByMetal, 6.0f, 3, &t) && PropSoundPick("bucket_medi_a", kWorld, 6.0f, 5.0f, 3, &w) && !std::strcmp(t.name, w.name));
+    CHECK(Is("basket_a", "wicker") && Is("basket_aa.msh", "wicker") && Is("basket_c_medi", "wicker"));   // round 26: a basket on a head is no crate
+    CHECK(Is("tin_basin_a", "metal_bucket") && Is("tools_box_b", "plastic_bucket") && !Is("basket_a_seeds_a", "wicker"));
+    CHECK(PropStrikePick("basket_a", kByBullet, 6.0f, 3, &t) && !std::strncmp(t.name, "ricwood", 7) && PropNoiseM("basket_a", 8.0f, 4.6f) < PropNoiseM("tin_basin_a", 8.0f, 4.6f));
+    CHECK(PropStrikePick("bucket_b", kByWood, 3.0f, 3, &t) && PropStrikePick("bucket_b", kByWood, 8.0f, 3, &w) && w.vol > t.vol);
+    CHECK(PropStrikePick("bucket_b", kByBullet, 5.0f, 3, &t) && PropStrikePick("bucket_b", kByBullet, 400.0f, 3, &w) && w.vol == t.vol);
+    CHECK(!PropStrikePick("bucket_b", 5, 6.0f, 3, &t) && !PropStrikePick("bucket_b", -1, 6.0f, 3, &t) && !PropStrikePick("bucket_b", kByFist, NAN, 3, &t));
+    CHECK(!PropStrikePick("bucket_b", kByFist, 0.5f, 3, &t) && !PropStrikePick("bucket_b", kByFist, 6.0f, 3, nullptr));
     // set down, not a number, nowhere to write: silent
     CHECK(!PropSoundPick("barrel_a", 0, 0.5f, 20, 3, &w) && !PropSoundPick("barrel_a", 0, NAN, 20, 3, &w) && !PropSoundPick("barrel_a", 0, 5, 20, 3, nullptr));
     CHECK(PropNoiseM("barrel_a", NAN, 20) == 0.0f && PropNoiseM("barrel_a", 8, NAN) == 0.0f);

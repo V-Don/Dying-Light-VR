@@ -21,6 +21,7 @@
 #include "gun_hulls.h"     // the guns' boxes by mesh
 #include "bodycombat.h"    // FistState
 #include "xray.h"          // XrayStrike
+#include "assassin.h"      // AssassinBlow
 #include "xray_logic.h"
 #include "bodygrab.h"      // BodyGrabAisNear, BodyGrabRagdollHitboxes, BodyGrabObjectId / Alive
 #include "boneblend.h"     // HeldItemElementWorld, ItemMeshName
@@ -31,12 +32,15 @@
 #include "physattach.h"    // PhysTipRows
 #include "physbody.h"      // BodySkinRead - the skin under the hitbox
 #include "physdmg.h"       // PhysDmgProfileOfMesh - the weapon's mass
+#include "headshield.h"    // HeadShieldBlow - round 25: a bucket on the head
+#include "headwear.h"      // HeadBucketLine
 #include "heavyprop.h"     // HeavyPropStrike - a blow on a frozen or fixed prop
 #include "heavyprop_logic.h"   // StrikeImpulse, ToolMassKg
 #include "physworld.h"     // PhysHapticScale
 #include "propguard.h"     // PropGuardWrote
 #include "propguard_logic.h"
 #include "playerbody.h"    // PlayerBodyShapes
+#include "propbat.h"       // PropBatStep - BT1: a tossed prop is batted
 #include "pushgrab.h"      // PushGrabStagger, PushGrabArmMps
 #include "regrip.h"        // WeaponHandHold
 #include "stabstick.h"     // StabStickLodged
@@ -735,7 +739,7 @@ struct Fist {
     float a[3], b[3]; LONGLONG qpc; ULONGLONG at;   // at = last swept
     float h[8][3]; double ht[8]; int hn;             // where its tip was (ht in s), for a speed over 35 ms and not over one update
     wbody::FistContacts c;
-    void* ai; float where[3], vel[3], mps; ULONGLONG hit;   // the last punch
+    void* ai; float where[3], vel[3], mps; ULONGLONG hit; bool bucket;   // the last punch
 } g_fist[2] = {};
 uintptr_t g_player = 0;
 unsigned g_fistLines = 0;
@@ -767,12 +771,19 @@ void FistMeets(int side, const wbody::Shape& s, const float where[3], const floa
     const char* bone = s.bone >= 0 && s.bone < kBodyBones ? HandCollisionBoneName(s.bone) : "the body";
     float origin[3];
     for (int k = 0; k < 3; ++k) { origin[k] = where[k] - v[k] / mps * 10.0f; }
+    HeadBlow blow;
+    blow.fist = true;
+    blow.mps = mps;
+    blow.kg = 1.34f;                         // as physdmg's punch
+    blow.push = kind == 2;
+    const bool bucket = HeadShieldBlow(g_player, ai, bone, where, v, blow);
     if (kind == 2) {
+        f.bucket = bucket;
         f.ai = ai;
         f.mps = mps;
         f.hit = now;
         for (int k = 0; k < 3; ++k) { f.where[k] = where[k]; f.vel[k] = v[k]; }
-        PhysDmgPunch(side, ai, s.id, mps, bone ? bone : "?", origin);
+        PhysDmgPunch(side, ai, s.id, mps, bone ? bone : "?", origin, bucket);
         return;
     }
     static unsigned s_dice = 2463534242u;    // xorshift
@@ -781,7 +792,7 @@ void FistMeets(int side, const wbody::Shape& s, const float where[3], const floa
     const wbody::Slap o = wbody::SlapOf(PhysDmgPunchDamage(mps), health, mps, s_dice >> 8);
     const char *hw = "nothing", *sw = "no";
     void* const pl = reinterpret_cast<void*>(g_player);
-    if (o.damage > 0.0f) { PushGrabImpactHit(ai, pl, o.damage, origin, &hw); }
+    if (o.damage > 0.0f) { PushGrabImpactHit(ai, pl, o.damage * (bucket ? HeadShieldShare() : 1.0f), origin, &hw); }
     if (o.stumble) { PushGrabStagger(ai, pl, origin, &sw); }
     PulseController(side ? kLeftHand : kRightHand, 0.3f * PhysHapticScale, 30);
     if (g_fistLines++ < 400) {
@@ -793,7 +804,7 @@ void FistSweep(int side, ULONGLONG now)
 {
     Fist& f = g_fist[side];
     float tip[3], H[12];
-    if (!HandCollisionArmTip(side, tip) || !RigDrawnHolderRead(side, H) || !wbody::Fin(tip, 3) || !wbody::Fin(H, 12)) { f.qpc = 0; return; }
+    if (PushGrabMagnet(side) || !HandCollisionArmTip(side, tip) || !RigDrawnHolderRead(side, H) || !wbody::Fin(tip, 3) || !wbody::Fin(H, 12)) { f.qpc = 0; return; }
     const LONGLONG q = Qpc();
     float b[3];
     for (int k = 0; k < 3; ++k) { b[k] = tip[k] + (H[4 * k + 3] - tip[k]) * 0.6f; }
@@ -848,8 +859,8 @@ void WeaponBodyPunched(int side, void* ai, float took, const char* how)
     if (side < 0 || side > 1) { return; }
     const Fist& f = g_fist[side];
     const bool mine = f.ai == ai && f.hit && GetTickCount64() - f.hit < 500;
-    const char* why = !mine ? "its contact is not known" : took < 0.0f ? "the health could not be read" : "it took no health";
-    if (mine && took > 0.0f) { XrayStrike(ai, reinterpret_cast<void*>(g_player), f.where, f.vel, f.mps, xray::kFist, &why); }
+    const char* why = !mine ? "its contact is not known" : took < 0.0f ? "the health could not be read" : f.bucket ? "none: it met the bucket" : "it took no health";
+    if (mine && took > 0.0f && !f.bucket) { XrayStrike(ai, reinterpret_cast<void*>(g_player), f.where, f.vel, f.mps, xray::kFist, &why); }
     if (g_fistLines++ < 400) {
         LOG("[FIST] %s fist (the other holds %s) at %.1f m/s -> enemy %p: %.1f health by %s | x-ray: %s", side ? "LEFT" : "RIGHT", OtherHolds(side), mine ? f.mps : 0.0f, ai, took, how, why);
     }
@@ -891,8 +902,9 @@ void WeaponBodyHit(int side, void* ai, bool fist)
         LOG("[WBODY] hits so far: %u with a weapon, %u of them with no contact; %u with a fist, %u of them with no contact", g_tally.hits, g_tally.none, g_tally.fists, g_tally.fistNone);
     }
 }
-bool WeaponBodyDecides(int side, void* const* ais, int n, bool fist)
+bool WeaponBodyDecides(int side, void* const* ais, int n, bool fist, bool* never)
 {
+    if (never) { *never = true; }   // lodged, gone from the hand, a ghost: no blow at all
     if (side >= 0 && side <= 1 && StabStickLodged(side) && WeaponBodyContact) { return true; }   // the blade sits in a body: pulling at it is no blow
     if (side < 0 || side > 1 || !WeaponBodyContact) { return false; }
     const ULONGLONG now = GetTickCount64();
@@ -906,6 +918,7 @@ bool WeaponBodyDecides(int side, void* const* ais, int n, bool fist)
     }
     if (!g_w[side].nc || !WeaponBodyContact || g_w[side].type < 11 || g_w[side].type > 17 ||
         (Qpc() - g_w[side].qpc) * 1000 > 100 * g_qpf) { return false; }
+    if (never) { *never = false; }
     for (int i = 0; i < n; ++i) { for (int k = 0; k < g_nWho; ++k) { if (g_who[k].ai == ais[i]) { return true; } } }
     return false;
 }
@@ -998,6 +1011,14 @@ bool CastThunk(void* c, const float a[3], const float b[3], wworld::Hit* h)
 {
     const CastCtx& x = *static_cast<CastCtx*>(c);
     h->on = x.fn(x.ctx, a, b, h->p, h->n, &h->owner);
+    if (h->on && h->owner && PropBatOwns(h->owner)) {   // BT1: the prop this swing bats does not hold the weapon out; what is behind it still does
+        float d[3], from[3], l = 0.0f;
+        for (int k = 0; k < 3; ++k) { d[k] = b[k] - a[k]; l += d[k] * d[k]; }
+        l = std::sqrt(l);
+        for (int k = 0; k < 3; ++k) { from[k] = h->p[k] + (l > 1e-4f ? d[k] / l * 0.02f : 0.0f); }
+        const float left = l - std::sqrt((from[0] - a[0]) * (from[0] - a[0]) + (from[1] - a[1]) * (from[1] - a[1]) + (from[2] - a[2]) * (from[2] - a[2]));
+        h->on = left > 0.02f && x.fn(x.ctx, from, b, h->p, h->n, &h->owner) && !PropBatOwns(h->owner);
+    }
     return h->on;
 }
 // what the rays cost, for the log
@@ -1023,11 +1044,12 @@ void WorldContact(HandW& w, int side, int type, const wworld::Out& o, ULONGLONG 
     float com[3], M = 0.0f;
     int bi = -1;
     const bool loose = o.owner && BodyGrabBodyNear(o.owner, o.p, &bi, com, &M) == 1 && M > 0.0f && M <= 400.0f;
+    const bool bats = o.owner && PropBatOwns(o.owner);   // BT1: the bat's own blow has it in this swing
     if (fresh) {
         w.wOn = true; w.wOwner = o.owner; w.wAt = now; w.wDepth = 0.0f;
         ++g_cost.contacts;
-        if (o.owner && !loose) { HeavyPropStrike(o.owner, o.p, o.n, v, type, side); }   // a frozen prop: hard enough, it wakes and takes the blow
-        if (loose && in > 0.3f) {
+        if (o.owner && !loose && !bats) { HeavyPropStrike(o.owner, o.p, o.n, v, type, side); }   // a frozen prop: hard enough, it wakes and takes the blow
+        if (loose && !bats && in > 0.3f) {
             float f[3];
             const float J = heavy::StrikeImpulse(kg, M, in) * PhysPushScale;
             for (int k = 0; k < 3; ++k) { f[k] = -o.n[k] * J / std::fmax(dt, 0.005f); }
@@ -1041,7 +1063,7 @@ void WorldContact(HandW& w, int side, int type, const wworld::Out& o, ULONGLONG 
                 !o.owner ? "the level" : loose ? "a loose prop it cannot push away" : "a fixed or frozen object", Len(v), in, Len(o.l), o.edge ? " on a line between two points" : "",
                 o.n[0], o.n[1], o.n[2], loose ? " | the prop's " : " | the weapon's ", loose ? M : kg);
         }
-    } else if (loose) {   // the arm leans on it: it moves as far as that moves it
+    } else if (loose && !bats) {   // the arm leans on it: it moves as far as that moves it
         const float F = std::fmin(kPressMaxN, kPressNPerM * depth);
         const float f[3] = { -o.n[0] * F, -o.n[1] * F, -o.n[2] * F };
         if (BodyGrabPushBody(o.owner, bi, o.p, f)) { PropGuardWrote(o.owner, propguard::kPress); }
@@ -1078,6 +1100,7 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
     if (!WeaponBodyContact || heldType < 0 || !wbody::Fin(gp, 3) || !wbody::Fin(gc, 9) ||
         !(HeldItemElementWorld(side, "Holder", H, &model, &eid, &why) || HeldItemElementWorld(side, "holder_0", H, &model, &eid, &why)) || !wbody::Fin(H, 12)) {
         CloseContact(side, " (the weapon is gone)");
+        PropBatNone(side);
         w.held = w.havePrev = false;
         w.st.on = w.ws.on = false;
         w.mo.n = 0;
@@ -1239,6 +1262,12 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
         }
     }
     if (w.entryAt && now - w.entryAt > kEntryMs) { e.on = false; }
+    if (e.on) {   // round 25: a point or an edge on its way into a bucket does not go in; from below, through the open rim, it does
+        float tw[3], ax[3], a[3], b[3];
+        wbody::Rot(pose.q, e.tip, tw); wbody::Rot(pose.q, e.axis, ax);
+        for (int k = 0; k < 3; ++k) { a[k] = pose.p[k] + tw[k] - 0.35f * ax[k]; b[k] = pose.p[k] + tw[k] + 0.12f * ax[k]; }
+        if (HeadBucketLine(nullptr, a, b, 0.01f, nullptr)) { e.on = false; }
+    }
 
     BiteTick(w, near_, ns, ran ? dt : 0.014f);
     const wbody::Out o = wbody::Step(w.st, pose, w.cap, w.nc, near_, ns, e, ran ? dt : 0.014f, w.let, w.open ? w.nLet : 0);
@@ -1309,15 +1338,24 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
             if (!in.prof && heldType >= 11 && heldType <= 17 && s_noProf++ < 60) { LOG("[WBODY] *** A BLOW WITH NO PROFILE: %s hand, %s: no edge, no point, a guessed weight", side ? "LEFT" : "RIGHT", w.mesh); }
             const float vl = Len(vw);
             for (int k = 0; k < 3; ++k) { w.way[k] = vl > 1.0e-3f ? vw[k] / vl : -o.c.n[k]; }
-            if (w.cut.kind == wcut::Kind::Cut && heldType >= 11 && heldType <= 17) {
+            HeadBlow blow;
+            blow.mesh = w.mesh;
+            blow.sharp = w.cut.kind == wcut::Kind::Cut || w.cut.st.type >= physdmg::kEdge;   // the flat of a blade is metal
+            blow.mps = std::fmax(w.along, 0.0f);
+            blow.kg = in.kg;
+            blow.push = who && who->live && !who->heavy;
+            const bool bucket = who && heldType >= 11 && heldType <= 17 && HeadShieldBlow(player, who->ai, bone, o.c.p, w.way, blow);
+            if (w.cut.kind == wcut::Kind::Cut && heldType >= 11 && heldType <= 17 && !bucket) {
                 wcut::BiteStart(w.bite, w.cut, in.r);
                 w.bite.cap = HeadDepth(w);
                 OpenLet(w, o.c.bone);
             }
-            if (who && heldType >= 11 && heldType <= 17 && w.cut.st.damage > 0.0f) {
+            const bool taken = who && who->live && heldType >= 11 && heldType <= 17 &&
+                               AssassinBlow(side, player, who->ai, o.c.id, w.mesh, o.c.bone, w.cut.kind == wcut::Kind::Blunt, w.cut.st.damage > 0.0f, o.c.p, w.way, w.along, w.cut.energy);
+            if (who && !taken && heldType >= 11 && heldType <= 17 && w.cut.st.damage > 0.0f) {
                 float from[3];
                 for (int k = 0; k < 3; ++k) { from[k] = o.c.p[k] + o.c.n[k] * 0.5f; }
-                PhysDmgContact(side, who->ai, o.c.id, w.cut.st, wcut::KindName(w.cut.kind), bone, from);
+                PhysDmgContact(side, who->ai, o.c.id, w.cut.st, wcut::KindName(w.cut.kind), bone, from, bucket);
             }
             PulseController(side ? kLeftHand : kRightHand, std::fmin(1.0f, (0.1f + 0.05f * std::fabs(w.along)) * PhysHapticScale), 50);
             w.buzzAt = now;
@@ -1336,8 +1374,17 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
             ++w.bones;
             if (w.bite.on && w.bite.through && w.bite.e > 0.0f && o.c.bone != w.biteBone && w.cut.feat >= 0) {   // out of one limb, on to the next
                 const physdmg::Profile* pf = PhysDmgProfileOfMesh(w.mesh);
-                wcut::BiteNext(w.bite, pf ? 2.0f * pf->f[w.cut.feat].half : 0.1f, LimbR(near_, ns, o.c.id, o.c.bone));
-                OpenLet(w, o.c.bone);
+                HeadBlow blow;
+                blow.mesh = w.mesh;
+                blow.sharp = true;
+                blow.mps = wcut::BiteMps(w.bite);
+                blow.kg = WeaponBodyKg(side, heavy::ToolMassKg(heldType));
+                blow.push = who && who->live && !who->heavy;
+                const bool bucket = who && HeadShieldBlow(player, who->ai, bone, o.c.p, w.way, blow);
+                if (!bucket) {
+                    wcut::BiteNext(w.bite, pf ? 2.0f * pf->f[w.cut.feat].half : 0.1f, LimbR(near_, ns, o.c.id, o.c.bone));
+                    OpenLet(w, o.c.bone);
+                }
                 // the rest of the blow is the next limb's: an arm held out does not save the head behind it
                 wcut::Out rest = w.cut;
                 rest.st.speed = rest.st.into = wcut::BiteMps(w.bite);
@@ -1347,7 +1394,7 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
                 if (who && rest.st.damage > 0.0f) {
                     float from[3];
                     for (int k = 0; k < 3; ++k) { from[k] = o.c.p[k] + o.c.n[k] * 0.5f; }
-                    PhysDmgContact(side, who->ai, o.c.id, rest.st, "CUT", bone, from);
+                    PhysDmgContact(side, who->ai, o.c.id, rest.st, "CUT", bone, from, bucket);
                 }
             }
             strncpy_s(w.last, bone, _TRUNCATE);
@@ -1405,7 +1452,12 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
                     physdmg::Rescore(st, physdmg::kBlunt, club.kg, PhysDmgCfg());
                     float from[3];
                     for (int k = 0; k < 3; ++k) { from[k] = o.c.p[k] + o.c.n[k] * 0.5f; }
-                    PhysDmgContact(side, who->ai, o.c.id, st, "CLUB", bone, from);
+                    HeadBlow blow;
+                    blow.mesh = w.mesh;
+                    blow.mps = club.mps;
+                    blow.kg = club.kg;
+                    blow.push = !who->heavy;
+                    PhysDmgContact(side, who->ai, o.c.id, st, "CLUB", bone, from, HeadShieldBlow(player, who->ai, bone, o.c.p, v, blow));
                     PulseController(side ? kLeftHand : kRightHand, std::fmin(1.0f, 0.6f * PhysHapticScale), 60);
                     if (g_lines < 500) {
                         ++g_lines;
@@ -1577,6 +1629,7 @@ int WeaponBodyStep(uintptr_t player, int side, const float gp[3], const float gc
     t.dt = ran ? dt : 0.0f;
     t.worldM = wo.on ? Len(wo.corr) : 0.0f;
     t.world = w.wOn;
+    if (PropBatStep(player, side, t)) { t.dt = 0.0f; }   // BT1: the swing has a prop: physworld.cpp's own push stands down (it needs dt > 0)
     return w.held ? 2 : 1;
 }
 

@@ -11,6 +11,8 @@ struct CalibView {
     int posture = 0, pose = 0, pausedArm = -1, vR = 0, vL = 0, nR = 0, nL = 0;
     bool reading = false;
     bool mainMenu = false;    // build B: the raw path at the main menu ("Face forward", ruling B3)
+    bool skipsToBody = false; // BF1: holding B goes to the body poses, not out
+    int bodyCount = 0;
     float ring = 0.0f, skipFrac = 0.0f;
     char resultLine[400] = "";
 };

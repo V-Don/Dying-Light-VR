@@ -56,14 +56,16 @@ inline bool Near(const float a[3], const float b[3])
 // 12:35:51.998: the left hand pulled the trigger beside the lamp and nothing happened; half a second and 2 cm of movement later 0.101 m took it (reach
 // 0.11). So the LEFT hand has a ring of kForgiveM round the reach, in which anything else the hand could mean goes first. The right hand has none: its
 // trigger is the punch.
-constexpr float kForgiveM = 0.03f;
-constexpr float kNearMissM = 0.25f;   // a pull this near that took nothing is logged
+// Test 26: 0.03 was not enough, his left hand pulled 0.145 - 0.20 m away. The nearer of the lamp and the headlamp has the trigger (LampFirst).
+constexpr float kForgiveM = 0.09f;
+constexpr float kNearMissM = 0.30f;   // a pull this near that took nothing is logged
 
 struct Pull {
     bool left = false;
     float lampM = -1.0f;              // the hand to the lamp, < 0 = not read
     float reachM = 0.11f;
     bool temple = false;              // the hand is at the temple: the trigger is the headlamp
+    float templeM = -1.0f;            // ... and how far it is from the headlamp, < 0 = not read
     bool gripDown = false;            // it is gripping already (a shoulder weapon, a vest item)
     float slotM = -1.0f;              // the nearest vest slot, < 0 = none
     bool inSlot = false;              // ... and the hand is in it
@@ -71,11 +73,12 @@ struct Pull {
 };
 enum class Take { Yes, TooFar, Temple, Gripping, VestSlot, Menu, NotEmpty, Busy, OtherHand };
 
+inline bool LampFirst(float lampM, float templeM) { return lampM >= 0.0f && (!(templeM >= 0.0f) || lampM <= templeM); }
 inline Take Decide(const Pull& p)
 {
     if (!(p.lampM >= 0.0f) || p.lampM > p.reachM + (p.left ? kForgiveM : 0.0f)) { return Take::TooFar; }
     if (p.lampM > p.reachM) {
-        if (p.temple) { return Take::Temple; }
+        if (p.temple && !(p.templeM >= 0.0f && LampFirst(p.lampM, p.templeM))) { return Take::Temple; }
         if (p.gripDown) { return Take::Gripping; }
         if (p.inSlot && p.slotM >= 0.0f && p.slotM < p.lampM) { return Take::VestSlot; }
     }

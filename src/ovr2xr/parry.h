@@ -21,6 +21,7 @@ extern float ParryBlockWindow;     // parry_block_window - a contact this recent
 extern float ParryPerfectWindow;   // parry_perfect_window - a contact that STARTED this recently (s) is a parry (0.20)
 extern float ParryStaminaCost;     // parry_stamina_cost - share of full stamina a block costs; a parry costs half (0.12)
 extern float ParryReachM;          // parry_reach_m - extra contact margin, metres (0.05)
+extern float ParryEasy;            // parry_easy - PE2, the menu's slider: 1 hard .. 10 easy (parry_logic.h)
 
 // Once gamedll is mapped (ovr2xr.cpp's install poll): the damage detour. One-shot; logs the result once.
 void ParryInstall();

@@ -13,6 +13,8 @@
 #   rolls = the axis a barrel rolls round (gen_shapes.py's rolls()); proud = how far its outline may stand out past the round, when 2 cm cannot be met
 #   skip = pieces left out, with the reason in why. most = boxes allowed when 12 cannot do it
 BAIL = "its wire handle has no box: no prop has a swinging handle"
+LEAVES = "the leaves and stems of a potted plant"
+RIM = lambda y, r: [(-a * r, a * r, y, -b * r, b * r) for a, b in ((0.7, 0.7), (0.95, 0.3), (0.3, 0.95))]      # a round pot closed at its rim, for "patch"
 SPEC = {
     "bucket_b": dict(body=[0], clip={"y": (-1, 0.36)}, skip=[1], why=BAIL),
     "bucket_a": dict(body=[0], skip=[1], why=BAIL),
@@ -219,7 +221,52 @@ SPEC = {
     "cardboard_h": dict(lies=True),
     "hotel_round_table": {},
     "office_hanging_lamp": dict(parts=False, most=10, tol=0.040, loose="its thin arms and round shade"),
+    # AP3 batch 1
+    "tv_old": {}, "monitor_b": dict(most=8, tol=0.030, loose="its back slopes in steps"), "computer_a": {}, "speaker_a": {}, "vise_b": dict(most=14, tol=0.026, loose="a screw and a bar with round ends"), "int_microwave_a": dict(parts=False),
+    "printer_a": dict(most=8), "coffee_machine_a": dict(most=16, tol=0.032, loose="its spouts and grips", extra=[("foot", "box", [k], {}, {}) for k in (7, 8, 9, 10)]), "welded_water_a": dict(parts=False, most=8, tol=0.030, loose="six round bottles as one block"),
+    "hookah_a": dict(parts=False, most=7, tol=0.030, loose="round, a box a step", skip=[0, 6, 7, 9, 10, 11, 12], why="the soft hose; 33 stand in one place, so few boxes"), "books_d": dict(most=10), "kitchen_pot_a": dict(body=[0], tol=0.026, loose="its two grips", most=16), "kitchen_pot_b": dict(parts=False, most=14, tol=0.026, loose="a round pan"),
+    "kitchen_pot_c": dict(parts=False, most=10, tol=0.026, loose="a round pan"), "fruit_box": dict(parts=False, tol=0.030, loose="the gaps between its boards", most=14), "pouffa_a": dict(parts=False, most=16, tol=0.040, loose="wide, soft and round"),
+    "fax_a": dict(most=8),
+    # AP3 batch 2
+    "lamp_workbench_a": dict(parts=False, most=14, tol=0.030, loose="its thin arms and round shade"), "hotel_bed_lamp": dict(parts=False, most=10, tol=0.028, loose="its shade is open below"), "kettle_a": dict(parts=False, most=12, tol=0.026, loose="round, with a bow for a grip"),
+    "breadbox_a": dict(most=8), "knife_stand_a": {}, "watering_can_a": dict(parts=False, most=14, tol=0.030, loose="its spout and grip"),
+    "microscope_a": dict(parts=False, most=12, tol=0.028, loose="its tubes and knobs", extra=[("foot", "box", [9], {}, {})]), "washing_powder_a": {}, "road_barrier_d": dict(parts=False, most=10), "salt_cellar_a": dict(most=10), "coffee_can_a": dict(parts=False, grown=False, lines=[("", "drum", [0], {}, dict(n=(3,)))]),
+    "cup_a": dict(parts=False, most=8, extra=[("foot", "drum", [0], {"y": (-1, 0.015)}, dict(n=2, steps=1))]), "cup_c": dict(parts=False, grown=False, most=8, tol=0.045, loose="its hollow is filled: a cup is thrown, nothing goes in", lines=[("", "drum", [1], {}, dict(n=3, steps=1)), ("handle", "box", [0], {}, {})]), "bowl_a": dict(body=[0], most=16, tol=0.026, loose="wide and round"),
+    # LP1: the pots of round 22, each without its leaves
+    "pot_palm_a": dict(parts=False, grown=False, tol=0.048, loose="the corners of its boxes: a wide round pot, closed at its rim", most=12, patch=RIM(0.655, 0.31), skip=[k for k in range(41) if k not in (0, 1)], why=LEAVES, lines=[("", "drum", [0, 1], {}, dict(n=3, steps=4))]),
+    "roof_bush_a": dict(parts=False, grown=False, tol=0.043, loose="the corners of its boxes: a tapering pot, closed at its rim", most=6, patch=RIM(0.492, 0.185), skip=[k for k in range(30) if k not in (2, 8)], why=LEAVES, lines=[("", "drum", [2], {}, dict(n=3, steps=2))]),
+    "roof_bush_b": dict(parts=False, skip=[k for k in range(30) if k not in (1, 2)], why=LEAVES, lines=[("", "drum", [1], {}, dict(n=4, steps=2))]),
+    "plant_a": dict(parts=False, tol=0.024, loose="the earth lies lower than its rim", skip=[k for k in range(35) if k != 0], why=LEAVES, lines=[("", "drum", [0], {}, dict(n=3, steps=1))]),
+    "plant_b": dict(parts=False, tol=0.024, loose="the earth lies lower than its rim", skip=[k for k in range(44) if k != 0], why=LEAVES, lines=[("", "drum", [0], {}, dict(n=3, steps=1))]),
+    # LP2: bowls, china, and what only The Following's list had
+    "bowl_b": dict(body=[0], most=16, tol=0.028, loose="wide and round"), "bowl_c": dict(parts=False, grown=False, patch=RIM(0.045, 0.053), tol=0.026, loose="closed at its rim: 11 cm across", most=4, lines=[("", "drum", [0], {}, dict(n=2, steps=2))]),
+    "saucer_a": dict(parts=False, most=3), "sugar_bowl_a": dict(raw=True, parts=False, grown=False, most=4, lines=[("", "drum", [0], {}, dict(n=2, steps=2))]),
+    "tea_pot_a": dict(parts=False, grown=False, most=10, tol=0.034, loose="its belly, its spout and its grip", extra=[("foot", "at", (), {}, (-0.02, 0.06, 0.0, 0.015, -0.04, 0.04))], lines=[("", "drum", [0], {}, dict(n=3, steps=2)), ("spout", "box", [1], {}, {}), ("grip", "box", [2], {}, {})]),
+    "dlc_kitchen_pot_a": dict(body=[0], tol=0.026, loose="its two grips", most=16), "plate_tray_a": dict(most=8, tol=0.024, loose="its low rims"),
+    "tin_basin_a": dict(body=[0], box=[1, 2], most=18, tol=0.034, loose="wide and round"), "chair_folding_a": dict(most=18, tol=0.034, loose="thin tubes and a bent cloth"),
+    "barrel_plastic_a": dict(rolls="y", parts=False, grown=False, most=16, tol=0.048, loose="the corners of its boxes: a wide barrel with a belly", lines=[("", "drum", [0], {}, dict(n=4, steps=4))]),
+    "water_tank_barricade_a": dict(parts=False, grown=False, most=17, tol=0.075, loose="the steps of its cone, 0.93 m wide", lines=[("", "drum", [0], {}, dict(n=3, steps=5)), ("grip", "box", [1], {}, {})]),
+    # LP3: books, frames, telephones, toys
+    "book_a": {}, "book_b": {}, "book_c": {}, "photo_frame_a": {}, "photo_frame_b": dict(most=4, tol=0.030, loose="its leg"), "phone_a": dict(most=4), "phone_b": dict(most=5, tol=0.024, loose="the hollow beside its receiver"), "clipboard": dict(most=3), "speaker_b": {},
+    "construction_helmet": dict(parts=False, most=8, tol=0.040, loose="a dome, closed below", patch=RIM(0.004, 0.11)), "lab_dish_a": dict(body=[0], square=True, most=9, tol=0.028, loose="its sloping sides"),
+    "toy_car_a": dict(most=9, tol=0.034, loose="its wheels and load"), "toy_car_b": dict(most=8, tol=0.034, loose="its wheels"), "toy_train": dict(most=7, tol=0.030, loose="its wheels and roof"), "toy_train_cart": dict(most=5, tol=0.026, loose="its wheels"),
+    "deckchair_a": dict(most=18, tol=0.040, loose="its slats and sloping legs"),
+    # LP4: kitchens, bathrooms, stores
+    "cosmetics_a": {}, "cosmetics_b": {}, "cosmetics_c": {}, "cosmetics_d": dict(raw=True, lines=[("cap", "at", (), {}, (-0.023, 0.023, 0.0, 0.064, -0.022, 0.022)), ("tube", "at", (), {}, (-0.029, 0.029, 0.05, 0.12, -0.016, 0.016)), ("tail", "at", (), {}, (-0.033, 0.033, 0.12, 0.172, -0.007, 0.007))]), "cosmetics_e": {}, "cosmetics_f": {}, "cosmetics_g": {}, "sauce_c": dict(raw=True, lines=[("body", "at", (), {}, (-0.024, 0.024, 0.0, 0.112, -0.024, 0.024)), ("neck", "at", (), {}, (-0.016, 0.016, 0.11, 0.182, -0.016, 0.016))]), "shortglass": dict(tol=0.024, loose="its hollow is filled: 5 cm across"), "glass_b": {}, "can_a": {}, "can_b": {}, "can_c": {},
+    "opened_can": dict(skip=[1, 2], why="the spoon in it has no box"), "cup_coffee_a": {}, "loot_sugar_a": {}, "loot_bleach_a": {}, "loot_nails_a": {}, "loot_batteries_a": {}, "loot_metal_scraps": dict(raw=True, tol=0.032, loose="closed at its rim", lines=[("tin", "at", (), {}, (-0.112, 0.116, 0.0, 0.072, -0.053, 0.054))]),
+    # LP5: no collision shape of their own
+    "plate_b": dict(parts=False, most=3), "plate_c": dict(parts=False, most=3), "photo_frame_c": dict(most=6, tol=0.032, loose="its thin prop stands off behind it", extra=[("foot", "at", (), {}, (-0.15, 0.15, -0.002, 0.008, -0.012, 0.004)), ("foot", "at", (), {}, (-0.062, -0.042, -0.002, 0.012, -0.126, -0.108))]), "glass_a": dict(tol=0.030, loose="its hollow is filled: 6 cm across"), "cola_can": dict(parts=False),
+    "bottle_trash_a": dict(lies=True, parts=False, tol=0.035, loose="broken glass, hollow"), "bottle_trash_b": dict(lies=True, parts=False, tol=0.045, loose="broken glass, hollow"), "bottle_trash_c": dict(lies=True, parts=False, tol=0.035, loose="broken glass, hollow"),
+    "bottle_trash_d": dict(lies=True, parts=False, tol=0.075, loose="broken glass, hollow"), "lab_bottle_a": dict(parts=False), "lab_bottle_b": dict(raw=True, tol=0.024, loose="round, its corners", lines=[("body", "at", (), {}, (-0.037, 0.037, 0.001, 0.112, -0.037, 0.037)), ("shoulder", "at", (), {}, (-0.028, 0.028, 0.11, 0.138, -0.028, 0.028)), ("neck", "at", (), {}, (-0.018, 0.018, 0.136, 0.164, -0.018, 0.018))]),
     "pottery_i": {},
+    # PP1: a pot is its pot; the leaves bend out of the way and have no boxes
+    "pot_flower_a": dict(parts=False, skip=[k for k in range(33) if k not in (0, 4)], why=LEAVES, lines=[("", "drum", [0], {}, dict(n=3, steps=2))]),
+    "pot_flower_b": dict(parts=False, skip=[k for k in range(75) if k not in (0, 1)], why=LEAVES),
+    "pot_flower_in_a": dict(parts=False, skip=[k for k in range(35) if k not in (0, 1)], why=LEAVES),
+    "pot_ficus_a": dict(parts=False, grown=False, tol=0.030, loose="the earth lies lower than its rim", most=8, lines=[("post", "box", [k], {}, {}) for k in (6, 7, 8, 10)] + [("tub", "box", [5, 46, 47, 67, 71], {}, {}), ("rim", "box", [1, 9, 11], {}, {})], skip=[k for k in range(74) if k not in (1, 5, 6, 7, 8, 9, 10, 11, 46, 47, 67, 71)], why=LEAVES),
+    "vase_a": dict(body=[0], most=16),
+    "mc_vase_a": dict(parts=False, most=16, tol=0.034, loose="tall and round, with two ears", extra=[("foot", "drum", [0], {"y": (-1, 0.04)}, dict(n=2, steps=1))]),
+    "mc_vase_b": dict(parts=False, most=16, tol=0.036, loose="tall and round, a hollow neck", extra=[("foot", "drum", [0], {"y": (-1, 0.05)}, dict(n=2, steps=1))]),
     "dlc_pallet_brick": dict(parts=False, most=12, tol=0.030, loose="rows of bricks with gaps between them"),
     "files_h": {},
     "hangar_b_roof_b_glass_b": dict(lies=True, parts=False, most=12, tol=0.035, loose="the bars of its steel frame"),

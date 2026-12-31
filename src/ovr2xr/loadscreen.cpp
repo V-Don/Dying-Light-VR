@@ -15,6 +15,8 @@
 #endif
 #include "loadscreen_logic.h"
 #include "camhook.h"   // CamHookCutsceneActive - the cutscene screen's trigger
+#include "clip.h"      // ClipImage / ShotImage: the only place that hands them a finished eye image (tests/capture_calls_test.cpp keeps it)
+#include "shot.h"
 #include "uipanel.h"   // uipanel::GameEyeTan - each eye's own frustum for the HUD box (INV-735)
 #include "uipin.h"   // the level walk: the loading module's screens, the HUD, a menu (amendment 1)
 
@@ -359,6 +361,10 @@ void NoteEyeChain(int eye, XrSwapchain chain, int64_t dxgiFormat)
 
 void CaptureBeforeRelease(XrSwapchain chain, ID3D11Texture2D* image)
 {
+    if (image && chain != XR_NULL_HANDLE && (chain == g_eyeChain[0] || chain == g_eyeChain[1])) {   // the player's video and picture; nothing asked for: one read
+        ::dlvr::ClipImage(reinterpret_cast<void*>(chain), image);
+        ::dlvr::ShotImage(reinterpret_cast<void*>(chain), image, g_eyeChain[0] != g_eyeChain[1] && g_eyeChain[0] && g_eyeChain[1]);
+    }
     if (!g_st.loading || g_st.fault || !image || chain == XR_NULL_HANDLE) { return; }
     if (chain != g_eyeChain[0] && chain != g_eyeChain[1]) { return; }
     Cap* c = FindCap(chain, true);

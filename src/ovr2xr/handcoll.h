@@ -92,6 +92,8 @@ int HandCollisionEnemyBodies(EnemyBody* out, int max);
 const char* HandCollisionBoneName(int bone);
 // A tracked enemy's bone world matrix now (mtx34 rows; game thread). False = not tracked / not that id / no such bone.
 bool HandCollisionBoneWorld(void* ai, int id, int bone, float m12[12]);
+// KN1: the head of any enemy, also one that is down (those are not tracked). The caller has just asked HandCollisionAiState about it. Game thread.
+bool HandCollisionHeadWorld(void* ai, float m12[12]);
 // 1 = tracked and heavy, 0 = tracked and grapple-able, -1 = not tracked (game thread).
 int HandCollisionHeavyOf(void* ai);
 // Any object's world position (IControlObject::GetWorldPosition, else its element 0). False = not ready / a fault.

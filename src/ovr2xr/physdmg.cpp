@@ -4,6 +4,7 @@
 // one level radius query (2.5 m) + up to 8 enemies' health read twice + ~20 features transformed; a profile build (element reads) once
 // per model. Nothing else.
 #include "physdmg.h"
+#include "headshield.h"   // round 25: a bucket on the head
 #include "dlxhost.h"       // DlxHit - plugin hit modifiers
 #include <windows.h>
 #include <cmath>
@@ -19,6 +20,7 @@
 #include "batmagnet_logic.h"
 #include "weaponbody.h"    // W1: WeaponBodyRealHolder; W2: WeaponBodyDecides
 #include "pushgrab.h"      // W2: PushGrabImpactHit - a contact without a swing
+#include "../common/buildrva.h"
 #include "../common/log.h"
 
 #define LOG(...) ::dlvr::LogTo("dlvr_ovr2xr.log", __VA_ARGS__)
@@ -574,7 +576,7 @@ physdmg::StrikeCfg Cfg()
 // W2: the one damage of a contact, waiting for its delivery
 constexpr ULONGLONG kOrderMs = 90;
 struct Order {
-    bool on = false;
+    bool on = false, bucket = false;   // bucket: it met the bucket, not the head
     void* ai = nullptr;
     int id = -1;
     physdmg::Strike st;
@@ -586,6 +588,19 @@ Order g_order[2];
 ULONGLONG g_askedAt[2] = {};       // the swing's last hit call: a swing is on
 float g_baseMul[2] = { 1.0f, 1.0f };
 unsigned g_held = 0;               // hit calls not made: the weapon touched nobody
+// G: the swing's own hit is back (melee_sure_hit)
+ULONGLONG g_contactOut[2] = {};    // a contact's damage went out
+struct Hurt { void* ai = nullptr; ULONGLONG at = 0; };
+Hurt g_swingHurt[2][4];            // whom this hand's swing line hurt last
+bool g_lineHit[2] = {};            // this call is the swing's line, no contact with it
+unsigned g_lineHits = 0, g_lineCalls = 0, g_spent = 0;
+void NoteSwingHurt(int hand, void* ai)
+{
+    Hurt* to = &g_swingHurt[hand][0];
+    for (Hurt& x : g_swingHurt[hand]) { if (x.ai == ai) { to = &x; break; } if (x.at < to->at) { to = &x; } }
+    *to = { ai, GetTickCount64() };
+}
+ULONGLONG SwingHurtAt(int hand, void* ai) { for (const Hurt& x : g_swingHurt[hand]) { if (x.ai == ai) { return x.at; } } return 0; }
 
 }  // namespace
 
@@ -617,7 +632,7 @@ bool IsPunch(const Order& o) { return o.on && !std::strcmp(o.kind, "fist"); }
 }  // namespace
 
 physdmg::StrikeCfg PhysDmgCfg() { return Cfg(); }
-void PhysDmgPunch(int hand, void* ai, int id, float mps, const char* bone, const float origin[3]) { PhysDmgContact(hand, ai, id, PunchOf(mps), "fist", bone, origin); }
+void PhysDmgPunch(int hand, void* ai, int id, float mps, const char* bone, const float origin[3], bool bucket) { PhysDmgContact(hand, ai, id, PunchOf(mps), "fist", bone, origin, bucket); }
 float PhysDmgPunchDamage(float mps)
 {
     int n = 0;
@@ -635,6 +650,142 @@ float PhysDmgFlightHit(uintptr_t player, void* ai, const physdmg::Strike& st, co
     *took = !ok ? 0.0f : known ? TookOf(was) : -1.0f;
     return d;
 }
+
+// ---- PP2: the break. Read from OUR binaries (gamedll 97046bba, engine e9fbfc2c), 2026-12-29:
+//   A ChunkObject's IControlObject is at +24, vtable +1656D50. Its slot +A0 is the engine's exported IControlObject::TakeDamage(const SDamageInfo&): it CLONES the
+//   record (the record's own slot +8), sets the target, calls the object's slot +88 = OnTakeDamage (+A65FE0), and tells the other players. Ours may lie on the stack.
+//   +A65FE0: damage type 7 / 8 (a collision) counts a tenth. Nothing happens if the preset's health ([control +B0] +0) or its own (control +2BC) is not over 0, or
+//   if the tenth is under the preset's threshold ([+B0] +4); else its own health goes down by it, and at 0 it breaks: sound, effect, pieces, the enemies hear it.
+//   The attacker may be null (tested at +A6608C and +A98C44); only a preset that asks for a skill ([+B0] +8 > 0) refuses then.
+//   The record, 0xA8 bytes, field by field as the game's own caller +277A6F fills it before it calls the same slot.
+namespace {
+constexpr uintptr_t kChunkVtRva = 0x1656D50, kOnDamageRva = 0xA65FE0, kInfoVtRva = 0x1443F38, kInfoCloneRva = 0x278F60;
+constexpr unsigned char kOnDamageHead[23] = { 0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x48, 0x8D, 0x6C, 0x24, 0xB9, 0x48, 0x81, 0xEC, 0xC0, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD9 };
+constexpr unsigned char kInfoCloneHead[14] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xB9, 0xA8, 0x00, 0x00, 0x00 };
+constexpr size_t kChunkControl = 24, kChunkPreset = 0xB0, kChunkHealth = 0x2BC, kSlotOnDamage = 0x88, kSlotTakeDamage = 0xA0;
+struct alignas(16) DamageRecord {
+    uintptr_t vt = 0; void* attacker = nullptr; void* target = nullptr;
+    float amount = 0.0f, force = 0.0f, at[3] = {}, dir[3] = {};
+    int part = -1, type = 7;
+    unsigned char specific = 1, pad41[7] = {};
+    int id48 = -1, z4c[2] = {}, flags = 0x8000000, z58[2] = {};
+    float v60[4] = {};
+    int v70[4] = { -1, 0, -1, 0 };
+    int m80 = -1; float k84 = 1.0f, k88 = 1.0f; int pad8c = 0;
+    void* p90 = nullptr; unsigned short w98 = 0, pad9a = 0; float k9c = 1.0f, ka0 = -1.0f; int pada4 = 0;
+};
+static_assert(offsetof(DamageRecord, amount) == 0x18 && offsetof(DamageRecord, at) == 0x20 && offsetof(DamageRecord, dir) == 0x2C && offsetof(DamageRecord, type) == 0x3C &&
+              offsetof(DamageRecord, id48) == 0x48 && offsetof(DamageRecord, flags) == 0x54 && offsetof(DamageRecord, v60) == 0x60 && offsetof(DamageRecord, v70) == 0x70 &&
+              offsetof(DamageRecord, m80) == 0x80 && offsetof(DamageRecord, p90) == 0x90 && offsetof(DamageRecord, k9c) == 0x9C && sizeof(DamageRecord) == 0xB0, "the game's damage record");
+uintptr_t g_breakGd = 0;
+int g_breakState = 0;     // 0 not asked, 1 proven, -1 refused
+int g_breakFaults = 0;
+bool BreakBytes(uintptr_t gd)
+{
+    __try {
+        return *reinterpret_cast<const uintptr_t*>(gd + kChunkVtRva + kSlotOnDamage) == gd + kOnDamageRva && std::memcmp(reinterpret_cast<const void*>(gd + kOnDamageRva), kOnDamageHead, sizeof(kOnDamageHead)) == 0 &&
+               *reinterpret_cast<const uintptr_t*>(gd + kInfoVtRva + 8) == gd + kInfoCloneRva && std::memcmp(reinterpret_cast<const void*>(gd + kInfoCloneRva), kInfoCloneHead, sizeof(kInfoCloneHead)) == 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool BreakReady()
+{
+    if (g_breakState) { return g_breakState > 0; }
+    const uintptr_t gd = reinterpret_cast<uintptr_t>(GetModuleHandleA("gamedll_x64_rwdi.dll"));
+    if (!gd) { return false; }
+    g_breakState = ::dlvr::buildrva::ModuleBuild(::dlvr::buildrva::kGamedll) == ::dlvr::buildrva::kSteam && BreakBytes(gd) ? 1 : -1;
+    g_breakGd = gd;
+    LOG("[POT] the game's damage call on a breakable prop %s", g_breakState > 0 ? "checked: pots can be broken on an enemy" : "NOT the one that was read (another build of the game): pots break by the engine's own collision only");
+    return g_breakState > 0;
+}
+// 1 read, 0 not a ChunkObject, -1 a fault
+int ChunkRead(void* obj, float* health, float* most, float* threshold)
+{
+    __try {
+        const uintptr_t c = reinterpret_cast<uintptr_t>(obj) + kChunkControl;
+        if (*reinterpret_cast<const uintptr_t*>(c) != g_breakGd + kChunkVtRva) { return 0; }
+        const float* preset = *reinterpret_cast<const float* const*>(c + kChunkPreset);
+        if (!preset) { return 0; }
+        *health = *reinterpret_cast<const float*>(c + kChunkHealth);
+        *most = preset[0];
+        *threshold = preset[1];
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+bool CallTakeDamage(void* obj, const DamageRecord* r)
+{
+    __try {
+        const uintptr_t c = reinterpret_cast<uintptr_t>(obj) + kChunkControl;
+        const auto fn = *reinterpret_cast<void(__fastcall* const*)(uintptr_t, const DamageRecord*)>(*reinterpret_cast<const uintptr_t*>(c) + kSlotTakeDamage);
+        fn(c, r);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+}  // namespace
+
+bool PropIsBroken(void* obj, int id)
+{
+    float h = 0.0f, most = 0.0f, thr = 0.0f;
+    return obj && BreakReady() && BodyGrabObjectAlive(obj, id) && ChunkRead(obj, &h, &most, &thr) == 1 && most > 0.0f && h <= 0.0f;
+}
+
+bool PropBreak(void* obj, int id, const float at[3], const float vel[3], const char** why)
+{
+    const char* dummy = nullptr;
+    if (!why) { why = &dummy; }
+    if (!obj || !at || !vel || !std::isfinite(at[0] + at[1] + at[2] + vel[0] + vel[1] + vel[2])) { *why = "no prop / place"; return false; }
+    if (g_breakFaults >= 2) { *why = "off after 2 faults"; return false; }
+    if (!BreakReady()) { *why = "the damage call is not proven in this build of the game"; return false; }
+    if (!BodyGrabObjectAlive(obj, id)) { *why = "it is gone already"; return false; }
+    float h = 0.0f, most = 0.0f, thr = 0.0f;
+    const int r = ChunkRead(obj, &h, &most, &thr);
+    if (r != 1) { *why = r < 0 ? "it could not be read" : "it is no breakable of the game's (a ChunkObject)"; return false; }
+    if (!(most > 0.0f)) { *why = "its preset does not break"; return false; }
+    if (!(h > 0.0f)) { *why = "it is broken already"; return false; }
+    if (!(h < 1.0e6f) || !(thr < 1.0e6f)) { *why = "its health makes no sense"; return false; }
+    DamageRecord d;
+    d.vt = g_breakGd + kInfoVtRva;
+    d.amount = 10.0f * (std::fmax(h, thr) + 1.0f);   // a collision counts a tenth
+    const float l = std::sqrt(vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]);
+    for (int k = 0; k < 3; ++k) { d.at[k] = at[k]; d.dir[k] = l > 1e-3f ? -vel[k] / l : k == 1 ? 1.0f : 0.0f; }   // against its way, as a collision's: the game turns it round
+    if (!CallTakeDamage(obj, &d)) { ++g_breakFaults; *why = "the game's call FAULTED"; LOG("[POT] *** the game's damage call FAULTED on %p ***", obj); return false; }
+    if (!BodyGrabObjectAlive(obj, id)) { *why = "broken"; return true; }
+    const float was = h;
+    if (ChunkRead(obj, &h, &most, &thr) == 1 && h <= 0.0f) { *why = "broken"; return true; }
+    *why = h < was ? "it was hurt but held" : "the game did not take the damage";
+    return false;
+}
+
+float PhysDmgBlunt(float kg, float mps)
+{
+    if (!(kg > 0.0f) || !(mps > 0.0f)) { return 0.0f; }
+    physdmg::Strike s;
+    s.speed = s.into = mps;
+    s.align = 1.0f;
+    physdmg::Rescore(s, physdmg::kBlunt, kg, Cfg());
+    int n = 0;
+    const float level = LevelBase(&n);
+    return physdmg::GameDamageOf(s.damage, n > 0 ? level : kGuessLevel, Cfg());
+}
+
+void PhysDmgMind(void* ai, char* out, size_t n, float* health)
+{
+    out[0] = 0;
+    Snap s;
+    *health = -1.0f;
+    if (!ai || !SnapOf(ai, s)) { return; }   // finds the entity too
+    for (float h : s.h) { *health = std::fmax(*health, h); }
+    constexpr char kEnd[] = "LogicModule";
+    constexpr size_t kEndN = sizeof(kEnd) - 1;
+    for (size_t slot = 0; g_entityOff >= 0 && slot < 48; ++slot) {
+        const uintptr_t m = ModuleOf(reinterpret_cast<uintptr_t>(ai) + g_entityOff, slot);
+        char cls[96];
+        if (!m || !RttiName(m, cls, sizeof(cls))) { continue; }
+        const size_t l = std::strlen(cls);
+        if ((l > kEndN && !std::strcmp(cls + l - kEndN, kEnd)) || !std::strcmp(cls, "VolatileModule")) {   // a volatile's mind has no "Logic" in its name
+            strncpy_s(out, n, cls, _TRUNCATE); return; }
+    }
+}
+
 float PhysDmgHealth(void* ai)
 {
     Snap s;
@@ -644,23 +795,38 @@ float PhysDmgHealth(void* ai)
     return least;
 }
 
-void PhysDmgContact(int hand, void* ai, int id, const physdmg::Strike& st, const char* kind, const char* bone, const float origin[3])
+void PhysDmgContact(int hand, void* ai, int id, const physdmg::Strike& st, const char* kind, const char* bone, const float origin[3], bool bucket)
 {
     if (hand < 0 || hand > 1 || !ai || !PhysicalDamage || !(st.damage > 0.0f)) { return; }
     if (BodyGrabAiDead(ai) != 0) { return; }
+    const ULONGLONG hurt = SwingHurtAt(hand, ai), clock = GetTickCount64();
+    if (std::strcmp(kind, "fist") != 0 && physdmg::ContactSpent(MeleeSureHit, hurt, clock)) {
+        if (++g_spent % 25 == 1) { LOG("[PHYSDMG] SURE-HIT %s hand: the %s contact on %s is the blow the swing's line dealt %llu ms ago: no second damage (%u so far)", hand ? "LEFT" : "RIGHT", kind, bone, clock - hurt, g_spent); }
+        return;
+    }
     Order& o = g_order[hand];
     const bool more = o.on && o.ai == ai && o.id == id && !std::strcmp(o.kind, kind);   // the next limb of the same blow, the first not out yet
-    const float had = more ? o.st.damage : 0.0f;
+    float had = more ? o.st.damage : 0.0f, now = st.damage;
+    if (more && o.bucket != bucket) {        // one limb of flesh, one of bucket: the share is taken here
+        (bucket ? now : had) *= HeadShieldShare();
+        bucket = false;
+    }
     o = Order{};
     o.on = true;
     o.ai = ai;
     o.id = id;
     o.st = st;
-    o.st.damage += had;
+    o.st.damage = now + had;
+    o.bucket = bucket;
     for (int k = 0; k < 3; ++k) { o.origin[k] = origin[k]; }
     strncpy_s(o.kind, kind, _TRUNCATE);
     strncpy_s(o.bone, bone, _TRUNCATE);
     o.at = GetTickCount64();
+}
+
+void PhysDmgForget(void* ai, int id)
+{
+    for (Order& o : g_order) { if (o.on && o.ai == ai && o.id == id) { o.on = false; } }
 }
 
 void PhysDmgContactTick(uintptr_t player, int hand)
@@ -675,15 +841,17 @@ void PhysDmgContactTick(uintptr_t player, int hand)
     if (!BodyGrabObjectAlive(o.ai, o.id) || BodyGrabAiDead(o.ai) != 0) { return; }
     int n = 0;
     const float level = LevelBase(&n);
-    const float d = physdmg::GameDamageOf(o.st.damage, n > 0 ? level : kGuessLevel, Cfg()) * (punch ? 1.0f : g_baseMul[hand]);
+    const float d = physdmg::GameDamageOf(o.st.damage, n > 0 ? level : kGuessLevel, Cfg()) * (punch ? 1.0f : g_baseMul[hand]) * (o.bucket ? HeadShieldShare() : 1.0f);
     Snap was;
     const bool known = punch && SnapOf(o.ai, was);
     const char* why = "under 1 point: nothing";
+    HeadShieldSwingEnd();                    // this hit has its share already
     const bool ok = d >= 1.0f && PushGrabImpactHit(o.ai, reinterpret_cast<void*>(player), d, o.origin, &why);
+    if (ok) { g_contactOut[hand] = now; }
     if (g_hitLines < 400) {
         ++g_hitLines;
-        LOG("[PHYSDMG] CONTACT %s hand: %s on %s: %.1f m/s into it, %.2f kg behind it, %.0f J -> %.1f damage by the collision hit (%s): %s%s", hand ? "LEFT" : "RIGHT",
-            o.kind, o.bone, o.st.speed, o.st.mEff, o.st.energy, d, swing ? "the swing's hit found nobody" : "no swing", ok ? "sent" : why, n > 0 ? "" : " (level guessed)");
+        LOG("[PHYSDMG] CONTACT %s hand: %s on %s: %.1f m/s into it, %.2f kg behind it, %.0f J -> %.1f damage by the collision hit (%s): %s%s%s", hand ? "LEFT" : "RIGHT",
+            o.kind, o.bone, o.st.speed, o.st.mEff, o.st.energy, d, swing ? "the swing's hit found nobody" : "no swing", ok ? "sent" : why, n > 0 ? "" : " (level guessed)", o.bucket ? " | ON THE BUCKET: a share" : "");
     }
     if (punch) { WeaponBodyPunched(hand, o.ai, ok && known ? TookOf(was) : ok ? -1.0f : 0.0f, "the collision hit"); }
 }
@@ -754,8 +922,10 @@ float PhysDmgBeginHit(int hand, uintptr_t item, float baseMul)
     Track& t = g_tr[hand];
     g_askedAt[hand] = GetTickCount64();
     g_baseMul[hand] = baseMul;
+    g_lineHit[hand] = false;
     // W2: the weapon's contacts decide. No contact waiting = no hit call (the game's line reaches 0.3 m past the blade and 0.2 m beside it)
     Order* order = g_order[hand].on ? &g_order[hand] : nullptr;
+    HeadShieldSwing(order ? order->ai : nullptr, order && order->bucket, order && IsPunch(*order) ? "weapon_fists" : t.mesh);
     // L3: the track of a weapon that has left this hand. Test 45: a left fist hit three times as the hammer that hand had let go of.
     if (t.ok) {
         LARGE_INTEGER q;
@@ -770,7 +940,13 @@ float PhysDmgBeginHit(int hand, uintptr_t item, float baseMul)
         const int na = BodyGrabAisNear(at, 2.5f, ais, 12);
         int live = 0;
         for (int i = 0; i < na; ++i) { if (BodyGrabAiDead(ais[i]) == 0) { ais[live++] = ais[i]; } }
-        if (live && WeaponBodyDecides(hand, ais, live, !t.ok || !t.prof || !std::strcmp(t.prof->mesh, "weapon_fists"))) {
+        const bool bare = !t.ok || !t.prof || !std::strcmp(t.prof->mesh, "weapon_fists");
+        bool never = false;
+        const bool decides = live && WeaponBodyDecides(hand, ais, live, bare, &never);
+        if (decides && !bare && physdmg::SwingMayHit(MeleeSureHit, never, g_contactOut[hand], g_askedAt[hand])) {
+            g_lineHit[hand] = true;
+            ++g_lineCalls;
+        } else if (decides) {
             if (++g_held % 500 == 1) { LOG("[PHYSDMG] the swing's line touched nobody the weapon touches: no hit call (%u so far)", g_held); }
             return -1.0f;
         }
@@ -881,6 +1057,7 @@ float PhysDmgBeginHit(int hand, uintptr_t item, float baseMul)
 
 void PhysDmgEndHit(int hand)
 {
+    HeadShieldSwingEnd();
     if (!g_hit.active || g_hit.hand != hand) { return; }
     g_hit.active = false;
     Prof* pf = g_hit.prof;
@@ -902,10 +1079,16 @@ void PhysDmgEndHit(int hand)
         if (!(drop > 0.01f)) { continue; }
         if (g_order[hand].on && g_order[hand].ai == s.ai) { g_order[hand].on = false; }   // W2: delivered, once
         WeaponBodyHit(hand, s.ai, pf && !std::strcmp(pf->mesh, "weapon_fists"));
+        if (!g_hit.punch) {
+            NoteSwingHurt(hand, s.ai);
+            if (g_lineHit[hand] && (++g_lineHits <= 60 || g_lineHits % 20 == 0)) {
+                LOG("[PHYSDMG] SURE-HIT %s hand: the swing's own line hit an enemy the weapon had not touched, %.0f health (%u so far, of %u calls)", hand ? "LEFT" : "RIGHT", drop, g_lineHits, g_lineCalls);
+            }
+        }
         if (g_hit.punch) { WeaponBodyPunched(hand, s.ai, drop, "the game's fist hit"); }
         const bool killed = BodyGrabAiDead(s.ai) == 1;
         const float before = pf ? physdmg::CalibBase(CalOf(*pf), g_hit.worn) : 0.0f;
-        if (pf) { physdmg::CalibNote(CalOf(*pf), drop, g_hit.totalMul, killed, g_hit.worn); }
+        if (pf && !HeadShieldSoftened(s.ai)) { physdmg::CalibNote(CalOf(*pf), drop, g_hit.totalMul, killed, g_hit.worn); }
         if (g_hitLines < 400) {
             ++g_hitLines;
             const physdmg::Strike& st = g_hit.st;
@@ -928,11 +1111,33 @@ void PhysDmgEndHit(int hand)
     }
 }
 
+int PhysDmgStrikeSurface(const char* mesh)
+{
+    char nm[96] = {};
+    if (!mesh || !twohand::NormMesh(mesh, nm, sizeof(nm))) { return -1; }
+    dlvr::weaponphys::Body b;
+    if (!physbody::WeaponBody(kWt, nm, b)) { return -1; }
+    int best = -1;
+    for (int i = 0; i < b.n; ++i) {
+        if (b.p[i].role != dlvr::weaponphys::kGrip && b.p[i].role != dlvr::weaponphys::kPommel && (best < 0 || b.p[i].mass > b.p[best].mass)) { best = i; }
+    }
+    return best >= 0 && b.p[best].mat >= 0 && b.p[best].mat < static_cast<int>(kWt.nMat) ? kWt.mat[b.p[best].mat].surface : -1;
+}
+
 int WeaponBats(int hand)
 {
     if (hand < 0 || hand > 1 || !g_tr[hand].prof) { return 0; }
     const int b = dlvr::weaponphys::FindBody(g_tr[hand].prof->mesh, kWt.body, kWt.nBody);
-    return b >= 0 && batmag::Bats(kWt.body[b].family) ? 1 : 0;
+    const bool bats = b >= 0 && batmag::Bats(kWt.body[b].family);
+    static int s_said[12];                   // BT2: once for each of the first weapons asked about
+    static int s_n = 0;
+    bool had = s_n >= 12;
+    for (int i = 0; i < s_n && !had; ++i) { had = s_said[i] == b; }
+    if (!had) {
+        s_said[s_n++] = b;
+        LOG("[BAT] '%s', family %s: batting %s", g_tr[hand].prof->mesh, b >= 0 ? kWt.body[b].family : "not known", bats ? "ALLOWED" : "not allowed");
+    }
+    return bats ? 1 : 0;
 }
 int PhysDmgHeldSharp(int hand)
 {

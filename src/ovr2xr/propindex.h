@@ -54,6 +54,8 @@ void PropIndexUnanchor(void* obj);
 void PropIndexExplain(void* obj, char* out, int n);
 // The real-life mass of an indexed prop (kg), 0 = not indexed / not catalogued. For impact.cpp, physworld.cpp: damage and throws.
 float PropIndexRealKg(void* obj);
+// KL2: would it only bounce off a skull (propbounce_logic.h)? 1 = yes, 0 = no, -1 = not indexed / nobody knows what it is made of. *family = its key.
+int PropIndexBounces(void* obj, const char** family);
 // The fastest a person throws this mass (m/s) - propcat::ThrowSpeedCap. physworld's light-prop throw must cap the release speed with it
 // (a full propane tank is a lob, not a missile).
 float PropThrowSpeedCap(float kg, bool twoHands);
@@ -136,9 +138,14 @@ struct PropLevelHit {
     const char* why = "";        // why simple is false
     float gap = 0.0f;            // P3: how far from p the level surface is (m, the nearest of 14 rays, refined to ~1 cm)
     float point[3] = {};         // ... and where
+    bool leaves = false;         // PropIndexBoxAt: a plant, met by its leaves (plant_logic.h)
 };
 // P3: 14 rays (the axes and the diagonals) out to maxM (<= 0.5 m); the NEAREST level surface wins.
-bool PropIndexLevelAt(uintptr_t player, const float p[3], PropLevelHit* out, float maxM = 0.30f);
+bool PropIndexLevelAt(uintptr_t player, const float p[3], PropLevelHit* out, float maxM = 0.30f, bool wantDeclared = false);   // wantDeclared: a mesh that can become a prop before a nearer one that cannot
+// Round 24: the declared small static thing under p that has NO collision shape (a plate, a glass, a can: no ray meets it), by its placed box: the engine's own
+// range query over the simple objects. Of a pile the top one. Also a plant by its leaves: roof_bush_a and plant_b have a shape only at the pot. *why = why not, "" = nothing there. For a closing hand only (at most 10 a second).
+bool PropIndexBoxAt(uintptr_t player, const float p[3], PropLevelHit* out, const char** why);
+bool PropIndexBoxOnly(const char* mesh);   // PropIndexBoxAt met this mesh and it has no shape: frozen, only its box says where it is
 // one line about it: "static mesh 'bucket_a' skin 'default' (simple object #812) - the game's swap list: ..."
 void PropIndexLevelExplain(uintptr_t player, const PropLevelHit& h, char* out, int n);
 
@@ -154,9 +161,18 @@ float PropIndexStackedKg(void* obj, int* count, float* ownKg);
 // The index sweeps the spot for the new object over the next 0.3 s. Game thread. *why = a short reason when false; "" = nothing new to tell (it is
 // swapped already, or was refused less than 3 s ago - BK2: a refusal is asked again, a swap is not).
 bool PropIndexSwapStatic(uintptr_t player, const PropLevelHit& h, const char** why);
+// KK1: may a kick take this static? As a hand's squeeze would, up to maxKg, and nothing lies on it. *why = why not. Reads only.
+bool PropIndexLevelKickable(uintptr_t player, const float from[3], const PropLevelHit& h, float maxKg, const char** why);
 // BK1: a hand's swap worked: what stood on that static and has lost its support comes loose too (prop_stack_loose; off = only told). [PROPS] STACK
 extern bool PropStackLoose;
 void PropIndexStackTaken(const PropLevelHit& h);
+// ROUND 22, item 6: A BLOCK OFF A PALLET. pallet_bricks_a is one mesh, its six loose top blocks cannot come off; a squeeze on one makes a separate brick_a
+// right above it, six from a pallet for as long as the level stays loaded (blockpile_logic.h). At: is the palm on a loose one of the pallet h names?
+// Take: make the block; the index sweeps for it as after a swap. Game thread. *why = why not.
+extern bool PalletBlocks;   // pallet_blocks - DEFAULT OFF until proven in the headset
+struct PropPalletHit { int id = -1, block = -1, left = 0; float gap = 0.0f; float m[12] = {}; };
+bool PropPalletAt(uintptr_t player, const float palm[3], const PropLevelHit& h, PropPalletHit* out);
+bool PropPalletTake(uintptr_t player, const PropPalletHit& h, const char** why);
 // whose declaration the hit's mesh + skin has: 0 / 1 the game's, 2 OURS (the clutter list), -1 none
 int PropIndexDynScope(const PropLevelHit& h);
 // P16 (round 17b): "OUR clutter list" / "the game's swap list, map 'x'" / "NOT this map's swap list - only other maps' lists have it, map 'x'" for a row's scope. Game thread.

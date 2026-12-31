@@ -45,6 +45,9 @@
 #include "clip.h"                // ClipHud - the capture pop-up (Jay 2026-12-18)
 #include "shot.h"                // ShotHud
 #include "gravglove.h"           // GravGloveArcRead - the gravity gloves' arc (Jay 2026-12-18)
+#include "proparc_logic.h"
+#include "signkill.h"            // MZ1: SignKillZoneRead
+#include "proparc.h"             // PropArcRead - a held prop's throwing arc (Jay 2026-12-29)
 // The bootstrap's own aa_method.txt parser, header-only - so the dropdown reads
 // the file exactly the way PAKGEN and dlssflat do and can never disagree with them.
 #include "../bootstrap/aamethod.h"
@@ -160,12 +163,23 @@ struct Overlay {
     std::vector<ID3D11RenderTargetView*> rtvsArc;   // stays empty
     bool arcTried = false;
     ID3D11Texture2D* arcTex = nullptr;
+    // AR1: a held prop's throwing arc has an image of its own, fainter, with every bow from none to full (MakePropArcTex).
+    XrSwapchain swapchainPropArc = XR_NULL_HANDLE;
+    std::vector<XrSwapchainImageD3D11KHR> imagesPropArc;
+    std::vector<ID3D11RenderTargetView*> rtvsPropArc;   // stays empty
+    bool propArcTried = false;
+    ID3D11Texture2D* propArcTex = nullptr;
     // The gloves' halo (Jay 2026-12-18 (2)): a light ring around the thing pointed at, instead of its skin's flash.
     XrSwapchain swapchainHalo = XR_NULL_HANDLE;
     std::vector<XrSwapchainImageD3D11KHR> imagesHalo;
     std::vector<ID3D11RenderTargetView*> rtvsHalo;   // stays empty
     bool haloTried = false;
     ID3D11Texture2D* haloTex = nullptr;
+    XrSwapchain swapchainKill = XR_NULL_HANDLE;      // MZ1: the red haze on a head that can be taken
+    std::vector<XrSwapchainImageD3D11KHR> imagesKill;
+    std::vector<ID3D11RenderTargetView*> rtvsKill;   // stays empty
+    bool killTried = false;
+    ID3D11Texture2D* killTex = nullptr;
     // The capture pop-up (Jay 2026-12-18, OverlayRenderCaptureHud): a screenshot taken / a video's countdown. Created on first use.
     XrSwapchain swapchainHud = XR_NULL_HANDLE;
     std::vector<XrSwapchainImageD3D11KHR> imagesHud;
@@ -2842,7 +2856,7 @@ void DrawButtonRow()
         const bool running = ::dlvr::ArmFitStatus(l1, sizeof(l1), l2, sizeof(l2));
         if (MenuButton(running ? "Cancel calibration###armcal" : "Calibrate my arms###armcal", sz,
                        running ? "Stops the calibration that is running."
-                               : "Measures your arm length and shoulder position. Opens the calibration screen: stand up "
+                               : "Measures your arms, then your body, and puts the holsters where your hands rest. Stand up "
                                  "straight with both controllers in hand and follow the poses.")) {
             if (running) {
                 ::dlvr::ArmFitCancel();
@@ -5537,7 +5551,7 @@ XrQuaternionf FromAxes(const float x[3], const float y[3], const float z[3])
 // The halo (Jay 2026-12-18: "a very light halo like aura around the weapon we are highlighting"): a soft ring, faint inside, pale blue-white.
 constexpr int kHaloPx = 256;
 constexpr float kHaloM = 0.55f;          // the quad's side: a weapon's length fits in the ring
-ID3D11Texture2D* MakeHaloTex()
+ID3D11Texture2D* MakeHaloTex(bool kill = false)
 {
     std::vector<unsigned char> px(static_cast<size_t>(kHaloPx) * kHaloPx * 4, 0);
     for (int y = 0; y < kHaloPx; ++y) {
@@ -5546,8 +5560,19 @@ ID3D11Texture2D* MakeHaloTex()
             const float ring = expf(-((r - 0.70f) / 0.10f) * ((r - 0.70f) / 0.10f)) * 0.42f;
             const float fill = expf(-(r / 0.55f) * (r / 0.55f)) * 0.10f;
             float a = fminf(1.0f, ring + fill) * (r < 0.98f ? 1.0f : 0.0f);
+            if (kill) {   // MZ1 (Jay 2026-12-30: "a glowing neon like red ... Not an intrusive overly bright red though, just the halo like haze"): a broad soft ring that fades out
+                const float edge = r < 0.98f ? fminf(1.0f, (0.98f - r) / 0.25f) : 0.0f;
+                a = edge * (expf(-((r - 0.52f) / 0.17f) * ((r - 0.52f) / 0.17f)) * 0.40f + expf(-(r / 0.60f) * (r / 0.60f)) * 0.16f);
+            }
             if (a < 0.004f) { continue; }
             unsigned char* p = &px[(static_cast<size_t>(y) * kHaloPx + x) * 4];   // premultiplied
+            if (kill) {   // more light than cover: it glows
+                p[0] = static_cast<unsigned char>(255.0f * a);
+                p[1] = static_cast<unsigned char>(38.0f * a);
+                p[2] = static_cast<unsigned char>(52.0f * a);
+                p[3] = static_cast<unsigned char>(150.0f * a);
+                continue;
+            }
             p[0] = static_cast<unsigned char>(200.0f * a);
             p[1] = static_cast<unsigned char>(230.0f * a);
             p[2] = static_cast<unsigned char>(255.0f * a);
@@ -5567,8 +5592,48 @@ ID3D11Texture2D* MakeHaloTex()
     if (FAILED(g.device->CreateTexture2D(&td, &sd, &t))) { return nullptr; }
     return t;
 }
-// The arc's quad pose and size in appSpace for one hand. False = too short, or looking straight along it.
-bool ArcPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size)
+// AR1 (Jay 2026-12-29: "it was flipping left/right as I moved ... We can make it less intrusive, aka, less bright as well"): a prop's arc. One image,
+// kPropRows bows below each other, from a straight line to the full one; a quad shows the row that fits. Thin, pale, the same from both ends.
+constexpr int kPropRows = 13;
+constexpr float kPropAlpha = 0.34f;      // the brightest it gets (the gloves' arc: 1)
+constexpr float kRowBowPx = static_cast<float>(kArcH - 2 * kArcPadY) / (kPropRows - 1);
+ID3D11Texture2D* MakePropArcTex()
+{
+    std::vector<unsigned char> px(static_cast<size_t>(kArcW) * kArcH * kPropRows * 4, 0);
+    const float x0 = kArcPadX, span = kArcW - 2.0f * kArcPadX, yb = kArcH - kArcPadY;
+    for (int row = 0; row < kPropRows; ++row) {
+        for (int x = 0; x < kArcW; ++x) {
+            const float t = (x + 0.5f - x0) / span;
+            if (t <= 0.0f || t >= 1.0f) { continue; }
+            const float bow = kRowBowPx * row, line = yb - bow * 4.0f * t * (1.0f - t), slope = bow * 4.0f * (1.0f - 2.0f * t) / span;
+            const float ends = fminf(1.0f, fminf(t, 1.0f - t) / 0.12f);
+            for (int y = 0; y < kArcH; ++y) {
+                const float d = fabsf(y + 0.5f - line) / sqrtf(1.0f + slope * slope);
+                const float a = kPropAlpha * ends * fminf(1.0f, fmaxf(d < 0.8f ? 1.0f : d < 2.0f ? (2.0f - d) / 1.2f : 0.0f, expf(-d / 2.5f) * 0.45f));
+                if (a < 0.004f) { continue; }
+                unsigned char* p = &px[((static_cast<size_t>(row) * kArcH + y) * kArcW + x) * 4];   // premultiplied
+                p[0] = static_cast<unsigned char>(190.0f * a);
+                p[1] = static_cast<unsigned char>(215.0f * a);
+                p[2] = static_cast<unsigned char>(235.0f * a);
+                p[3] = static_cast<unsigned char>(255.0f * a);
+            }
+        }
+    }
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = kArcW;
+    td.Height = kArcH * kPropRows;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT;
+    D3D11_SUBRESOURCE_DATA sd{ px.data(), kArcW * 4, 0 };
+    ID3D11Texture2D* t = nullptr;
+    if (FAILED(g.device->CreateTexture2D(&td, &sd, &t))) { return nullptr; }
+    return t;
+}
+// The arc's quad pose and size in appSpace for one hand. bowM < 0 = the gloves' full bow; else a prop's true one, and *row says which. False = too short, or looking straight along it.
+bool ArcPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size, float mostM = 12.0f, float bowM = -1.0f, int* row = nullptr)
 {
     if (!g_declValid) { return false; }
     const XrQuaternionf& q = g_declL.orientation;
@@ -5580,7 +5645,7 @@ bool ArcPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size)
     for (int k = 0; k < 3; ++k) { P[k] += c[k]; T[k] += c[k]; }
     float u[3] = { T[0] - P[0], T[1] - P[1], T[2] - P[2] };
     const float L = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
-    if (!std::isfinite(L) || L < 0.25f || L > 12.0f) { return false; }
+    if (!std::isfinite(L) || L < 0.25f || L > mostM) { return false; }
     for (float& v : u) { v /= L; }
     const float M[3] = { (P[0] + T[0]) * 0.5f, (P[1] + T[1]) * 0.5f, (P[2] + T[2]) * 0.5f };
     float n[3] = { c[0] - M[0], c[1] - M[1], c[2] - M[2] };
@@ -5594,7 +5659,14 @@ bool ArcPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size)
     const float s = b[1] < 0.0f ? -1.0f : 1.0f;   // bowed upward
     float x[3], y[3];
     for (int k = 0; k < 3; ++k) { x[k] = s * u[k]; y[k] = s * b[k]; }   // x * y = n: the image faces the eyes
-    const float wq = L * kArcW / static_cast<float>(kArcW - 2 * kArcPadX), hq = wq * kArcH / static_cast<float>(kArcW);
+    const float wq = L * kArcW / static_cast<float>(kArcW - 2 * kArcPadX), full = wq * kArcH / static_cast<float>(kArcW);
+    float hq = full;
+    if (bowM >= 0.0f && row) {   // AR1: the bow fades to a straight line where it would change sides; between two rows the quad's height makes up the rest
+        const float want = proparc::SeenBow(bowM, L, b[1]) * (kArcW - 2 * kArcPadX) / kRowBowPx;   // in rows
+        *row = static_cast<int>(want + 0.5f);
+        if (*row >= kPropRows) { *row = kPropRows - 1; }
+        if (*row > 0) { hq = full * fminf(want / *row, 3.0f); }
+    }
     const float up = hq * 0.5f - hq * kArcPadY / static_cast<float>(kArcH);   // the ends sit kArcPadY above the image's bottom
     pose.position = { M[0] + y[0] * up, M[1] + y[1] * up, M[2] + y[2] * up };
     pose.orientation = FromAxes(x, y, n);
@@ -5602,7 +5674,7 @@ bool ArcPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size)
     return true;
 }
 // The halo's quad at the thing, facing the eyes, upright. False = no head pose, or the eyes are at the thing.
-bool HaloPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size)
+bool HaloPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size, float mostM = 12.0f)
 {
     if (!g_declValid) { return false; }
     const XrQuaternionf& q = g_declL.orientation;
@@ -5613,7 +5685,7 @@ bool HaloPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size)
     for (int k = 0; k < 3; ++k) { T[k] += c[k]; }
     float n[3] = { c[0] - T[0], c[1] - T[1], c[2] - T[2] };
     const float L = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (!std::isfinite(L) || L < 0.2f || L > 12.0f) { return false; }
+    if (!std::isfinite(L) || L < 0.2f || L > mostM) { return false; }
     for (float& v : n) { v /= L; }
     const float up[3] = { 0.0f, 1.0f, 0.0f };
     float x[3], y[3];
@@ -5631,20 +5703,52 @@ bool HaloPose(const GloveArc& a, XrPosef& pose, XrExtent2Df& size)
 
 int OverlayRenderGloveArcs(XrSpace appSpace, int room, XrCompositionLayerQuad* out)
 {
-    if (!(GravityGloveArc || GravityGloveHalo) || !GravityGloves || !g.initialised || g.visible || !out || room <= 0 || appSpace == XR_NULL_HANDLE) { return 0; }
+    const bool gloves = GravityGloves && (GravityGloveArc || GravityGloveHalo);
+    if (!(gloves || PropThrowArc || TakedownSigns) || !g.initialised || g.visible || !out || room <= 0 || appSpace == XR_NULL_HANDLE) { return 0; }
     GloveArc arcs[2];
     bool have[2] = {};
-    for (int h = 0; h < 2; ++h) { have[h] = GravGloveArcRead(h, arcs[h]); }
+    float bowM[2] = {};
+    int nk = 0;   // MZ1: the red haze where a hand takes a head, before anything else
+    if (TakedownSigns) {
+        XrPosef kp[kKillHazes];
+        XrExtent2Df ks[kKillHazes];
+        for (int h = 0; h < kKillHazes && nk < room; ++h) {   // MZ2: the two places first, then those farther off
+            GloveArc z{};
+            float m = 0.0f;
+            if (SignKillZoneRead(h, z.thing, &m) && HaloPose(z, kp[nk], ks[nk], 40.0f)) { ks[nk] = { m, m }; ++nk; }
+        }
+        if (nk > 0 && !g.killTex && !g.killTried) {
+            g.killTex = MakeHaloTex(true);
+            if (!g.killTex) { g.killTried = true; LOG("overlay: [KILLHALO] *** the red haze's image could not be made - none this session ***"); }
+        }
+        if (nk > 0 && g.killTex && RenderCalibImageInto(g.swapchainKill, g.imagesKill, g.rtvsKill, g.killTried, "kill halo", "no red haze", appSpace, kp, nk, 1.0f, g.killTex, out)) {
+            for (int k = 0; k < nk; ++k) { out[k].size = ks[k]; }
+            static bool s_killSaid = false;
+            if (!s_killSaid) { s_killSaid = true; LOG("overlay: [KILLHALO] FIRST RED HAZE (logged unconditionally) - %d place(s), %.2f m across", nk, static_cast<double>(ks[0].width)); }
+        } else {
+            nk = 0;
+        }
+        out += nk;
+        room -= nk;
+        if (room <= 0) { return nk; }
+    }
+    bool prop[2] = {}, lit[2] = {};   // C: a prop held over the head: its own arc, a ring only where an enemy is
+    constexpr float kPropArcM = 40.0f;
+    for (int h = 0; h < 2; ++h) {
+        have[h] = gloves && GravGloveArcRead(h, arcs[h]);
+        float on = 0.0f;
+        if (!have[h] && PropThrowArc && PropArcRead(h, arcs[h].palm, arcs[h].thing, &on, &bowM[h])) { have[h] = prop[h] = true; lit[h] = on > 0.5f; }
+    }
     // the halos first (under the arcs): one a hand, the same thing held by both is ringed once
     int nh = 0;
-    if (GravityGloveHalo) {
+    if (GravityGloveHalo || lit[0] || lit[1]) {
         XrPosef hp[2];
         XrExtent2Df hs[2];
         for (int h = 0; h < 2 && nh < room; ++h) {
-            if (!have[h]) { continue; }
+            if (!have[h] || (prop[h] ? !lit[h] : !GravityGloveHalo)) { continue; }
             if (h == 1 && have[0] && fabsf(arcs[0].thing[0] - arcs[1].thing[0]) + fabsf(arcs[0].thing[1] - arcs[1].thing[1]) +
                 fabsf(arcs[0].thing[2] - arcs[1].thing[2]) < 0.02f) { continue; }
-            if (HaloPose(arcs[h], hp[nh], hs[nh])) { ++nh; }
+            if (HaloPose(arcs[h], hp[nh], hs[nh], prop[h] ? kPropArcM : 12.0f)) { ++nh; }
         }
         if (nh > 0 && !g.haloTex && !g.haloTried) {
             g.haloTex = MakeHaloTex();
@@ -5665,33 +5769,61 @@ int OverlayRenderGloveArcs(XrSpace appSpace, int room, XrCompositionLayerQuad* o
     }
     out += nh;
     room -= nh;
-    if (!GravityGloveArc || room <= 0) { return nh; }
+    if (room <= 0) { return nk + nh; }
     XrPosef poses[2];
     XrExtent2Df sizes[2];
+    int rows[2] = {};
+    int np = 0;   // AR1: the props' arcs first, from their own image
+    for (int h = 0; h < 2 && np < room; ++h) {
+        if (have[h] && prop[h] && ArcPose(arcs[h], poses[np], sizes[np], kPropArcM, bowM[h], &rows[np])) { ++np; }
+    }
+    if (np > 0 && !g.propArcTex && !g.propArcTried) {
+        g.propArcTex = MakePropArcTex();
+        if (!g.propArcTex) { g.propArcTried = true; LOG("overlay: [PROPARC] *** the arc's image could not be made - no throwing arc this session ***"); }
+    }
+    if (np > 0 && g.propArcTex && RenderCalibImageInto(g.swapchainPropArc, g.imagesPropArc, g.rtvsPropArc, g.propArcTried, "prop arc", "no throwing arc",
+                                                       appSpace, poses, np, 1.0f, g.propArcTex, out)) {
+        for (int k = 0; k < np; ++k) {
+            out[k].size = sizes[k];
+            out[k].subImage.imageRect.offset = { 0, rows[k] * kArcH };
+            out[k].subImage.imageRect.extent = { kArcW, kArcH };
+        }
+        static bool s_propSaid = false;
+        if (!s_propSaid) {
+            s_propSaid = true;
+            LOG("overlay: [PROPARC] FIRST ARC (logged unconditionally) - %.2f m long, bow %.2f m, row %d of %d", sizes[0].width, bowM[prop[0] ? 0 : 1], rows[0], kPropRows - 1);
+        }
+    } else {
+        np = 0;
+    }
+    nh += np;
+    out += np;
+    room -= np;
+    if (room <= 0) { return nk + nh; }
     int n = 0;
     for (int h = 0; h < 2 && n < room; ++h) {
-        if (have[h] && ArcPose(arcs[h], poses[n], sizes[n])) { ++n; }
+        if (have[h] && !prop[h] && GravityGloveArc && ArcPose(arcs[h], poses[n], sizes[n])) { ++n; }
     }
-    if (n == 0) { return nh; }
+    if (n == 0) { return nk + nh; }
     if (!g.arcTex && !g.arcTried) {
         g.arcTex = MakeArcTex();
         if (!g.arcTex) {
             g.arcTried = true;
             LOG("overlay: [GLOVEARC] *** the arc's image could not be made - no arc this session ***");
-            return nh;
+            return nk + nh;
         }
     }
-    if (!g.arcTex) { return nh; }
+    if (!g.arcTex) { return nk + nh; }
     static bool s_said = false;
     if (!RenderCalibImageInto(g.swapchainArc, g.imagesArc, g.rtvsArc, g.arcTried, "glove arc", "no arc", appSpace, poses, n, 1.0f, g.arcTex, out)) {
-        return nh;
+        return nk + nh;
     }
     for (int k = 0; k < n; ++k) { out[k].size = sizes[k]; }
     if (!s_said) {
         s_said = true;
         LOG("overlay: [GLOVEARC] FIRST ARC (logged unconditionally) - %d hand(s), %.2f x %.2f m", n, sizes[0].width, sizes[0].height);
     }
-    return nh + n;
+    return nk + nh + n;
 }
 
 // The capture pop-up (Jay 2026-12-18: "an ingame notification of the screenshot when the button is pressed, and the video with a countdown timer,
@@ -5913,6 +6045,16 @@ void OverlayShutdown()
         g.swapchainArc = XR_NULL_HANDLE;
     }
     g.imagesArc.clear();
+    if (g.swapchainPropArc != XR_NULL_HANDLE && xrDestroySwapchain_) {
+        xrDestroySwapchain_(g.swapchainPropArc);
+        g.swapchainPropArc = XR_NULL_HANDLE;
+    }
+    g.imagesPropArc.clear();
+    g.propArcTried = false;
+    if (g.propArcTex) {
+        g.propArcTex->Release();
+        g.propArcTex = nullptr;
+    }
     if (g.swapchainHalo != XR_NULL_HANDLE && xrDestroySwapchain_) {
         xrDestroySwapchain_(g.swapchainHalo);
         g.swapchainHalo = XR_NULL_HANDLE;
@@ -5922,6 +6064,16 @@ void OverlayShutdown()
     if (g.haloTex) {
         g.haloTex->Release();
         g.haloTex = nullptr;
+    }
+    if (g.swapchainKill != XR_NULL_HANDLE && xrDestroySwapchain_) {
+        xrDestroySwapchain_(g.swapchainKill);
+        g.swapchainKill = XR_NULL_HANDLE;
+    }
+    g.imagesKill.clear();
+    g.killTried = false;
+    if (g.killTex) {
+        g.killTex->Release();
+        g.killTex = nullptr;
     }
     for (auto* r : g.rtvsHud) { if (r) { r->Release(); } }
     g.rtvsHud.clear();

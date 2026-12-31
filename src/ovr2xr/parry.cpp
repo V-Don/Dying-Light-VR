@@ -4,6 +4,7 @@
 // shapes are this update's. The damage detour may run on any thread: it reads the contact table under a shared SRW lock, scales or
 // cancels the hit, and hands the stagger and the haptics back to the tick (Interlocked requests) - no game call from the detour.
 #include "parry.h"
+#include "parry_logic.h"
 
 #include <windows.h>
 
@@ -17,6 +18,7 @@
 #include "fistswap.h"      // FistSwapHeldItem
 #include "handcoll.h"      // HandCollisionHumanArms, HandCollisionPlayer
 #include "pushgrab.h"      // PushGrabStagger
+#include "takedown.h"      // TakedownParried
 #include "rtticam.h"       // RttiClassNameAndOffsetOf
 #include "../common/log.h"
 
@@ -30,6 +32,7 @@ float ParryBlockWindow = 0.40f;
 float ParryPerfectWindow = 0.20f;
 float ParryStaminaCost = 0.12f;
 float ParryReachM = 0.05f;
+float ParryEasy = parry::kEasyDefault;
 
 namespace {
 
@@ -48,7 +51,15 @@ constexpr size_t kStaminaOff = 4936, kStaminaValOff = 16, kStaminaExhaustOff = 3
 // along Y is not known yet - every block logs where along the capsule the contact was (+ = ahead of the grip), to settle it.
 constexpr float kBackM = 0.30f, kOneHandLenM = 0.60f, kTwoHandLenM = 0.85f, kWeaponR = 0.04f, kBareR = 0.06f;
 constexpr float kEnemyWeaponLenM = 0.55f, kEnemyWeaponR = 0.05f;   // the guess of the enemy's weapon beyond its hand
-constexpr float kParrySpeedMps = 1.0f;                              // the tip must be moving for a timed parry
+// PE2: the slider's numbers. The older settings still act on top of it: at their defaults they change nothing.
+parry::Ease EaseNow()
+{
+    parry::Ease e = parry::Of(ParryEasy);
+    e.reachM = std::fmax(0.0f, e.reachM + ParryReachM - 0.05f);
+    e.parryS *= ParryPerfectWindow / 0.20f;
+    e.blockS *= ParryBlockWindow / 0.40f;
+    return e;
+}
 constexpr int kMaxEnemies = 8;
 constexpr long kMaxLines = 400;
 
@@ -200,8 +211,9 @@ int Decide(void* self, void* record)
     const double now = NowS();
     const double sinceContact = found && e.lastS > 0.0 ? now - e.lastS : 1e9;
     const double sinceOnset = found && e.onsetS > 0.0 ? now - e.onsetS : 1e9;
-    bool block = sinceContact <= ParryBlockWindow;
-    bool parry = block && sinceOnset <= ParryPerfectWindow && e.onsetSpeed >= kParrySpeedMps;
+    const parry::Ease ease = EaseNow();
+    bool block = sinceContact <= ease.blockS;
+    bool parry = block && sinceOnset <= ease.parryS && e.onsetSpeed >= ease.tipMps;
     uintptr_t st = 0;
     float sta = -1.0f, staAfter = -1.0f;
     bool exhausted = false;
@@ -246,7 +258,7 @@ int Decide(void* self, void* record)
                 static_cast<double>(sta), "");
             if (found && !broke && Line()) {
                 LOG("[PARRY]   ... nearest our weapon / hand came to its arms / weapon: %.3f m at the last tick (contact = within %.2f m), "
-                    "last contact %.0f ms before the hit", static_cast<double>(e.gap), static_cast<double>(ParryReachM),
+                    "last contact %.0f ms before the hit", static_cast<double>(e.gap), static_cast<double>(ease.reachM),
                     e.lastS > 0.0 ? sinceContact * 1000.0 : -1.0);
             }
         }
@@ -354,10 +366,10 @@ void ParryInstall()
                                             "parry damage +BA56D0", &tries);
     InterlockedExchange(&g_installed, ok ? 1 : -1);
     LOG("[PARRY] damage entry +BA56D0 %s (%d commit attempt(s)) - parry_enable %d, block takes %.0f%% of the damage, block window %.0f ms, "
-        "parry window %.0f ms, stamina %.0f%% of full per block (half per parry), reach margin %.2f m",
+        "parry window %.0f ms, stamina %.0f%% of full per block (half per parry), reach margin %.2f m, parry_easy %.0f (1 hard .. 10 easy)",
         ok ? "HOOKED" : "*** NOT HOOKED (bytes differ - another gamedll build, or another mod hooked it first) - no blocks or parries ***",
-        tries, ParryEnable ? 1 : 0, static_cast<double>(ParryBlockDamage * 100.0f), static_cast<double>(ParryBlockWindow * 1000.0f),
-        static_cast<double>(ParryPerfectWindow * 1000.0f), static_cast<double>(ParryStaminaCost * 100.0f), static_cast<double>(ParryReachM));
+        tries, ParryEnable ? 1 : 0, static_cast<double>(ParryBlockDamage * 100.0f), static_cast<double>(EaseNow().blockS * 1000.0f),
+        static_cast<double>(EaseNow().parryS * 1000.0f), static_cast<double>(ParryStaminaCost * 100.0f), static_cast<double>(EaseNow().reachM), static_cast<double>(ParryEasy));
 }
 
 void ParryTick()
@@ -376,6 +388,7 @@ void ParryTick()
         if (ai) {
             const char* why = nullptr;
             const bool ok = PushGrabStagger(ai, reinterpret_cast<void*>(player), g_stagOrigin, &why);
+            TakedownParried(ai);   // PE1
             if (Line()) { LOG("[PARRY] stagger HumanAI %p: %s", ai, ok ? "the game's body bump sent" : why); }
         }
     }
@@ -395,8 +408,10 @@ void ParryTick()
     // our hands
     static float s_prevTip[2][3] = {};
     static double s_prevS[2] = {};
+    static float s_speed[2] = {};
     HandGeo g[2];
-    float speed[2] = {};
+    float speed[2] = {}, was[2] = { s_speed[0], s_speed[1] };
+    const parry::Ease ease = EaseNow();
     for (int h = 0; h < 2; ++h) {
         if (!BuildHand(player, h, &g[h])) { s_prevS[h] = 0.0; continue; }
         const double dt = now - s_prevS[h];
@@ -406,6 +421,7 @@ void ParryTick()
         }
         for (int i = 0; i < 3; ++i) { s_prevTip[h][i] = g[h].tip[i]; }
         s_prevS[h] = now;
+        s_speed[h] = speed[h];
     }
 
     // the human enemies' arms (hand collision's shapes, this update)
@@ -456,13 +472,16 @@ void ParryTick()
             }
         }
         E.gap = best;
-        const bool contact = bestH >= 0 && best <= ParryReachM;
+        const bool contact = bestH >= 0 && best <= ease.reachM;
         if (contact) {
-            if (!E.touching) {
+            const bool first = !E.touching;
+            if (parry::Fresh(E.touching && E.hand == bestH, was[bestH], speed[bestH], ease.tipMps)) {
                 E.onsetS = now;
                 E.onsetSpeed = speed[bestH];
-                PulseController(bestH ? kLeftHand : kRightHand, 0.3f, 15);   // the clash is felt
+            } else if (now - E.onsetS < 0.1 && speed[bestH] > E.onsetSpeed) {
+                E.onsetSpeed = speed[bestH];   // a wide reach is entered before the move is at its fastest
             }
+            if (first && best <= 0.05f) { PulseController(bestH ? kLeftHand : kRightHand, 0.3f, 15); }   // the clash is felt, a near miss is not
             E.touching = true;
             E.lastS = now;
             E.hand = bestH;

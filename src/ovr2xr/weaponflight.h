@@ -8,7 +8,7 @@ namespace dlvr {
 
 extern bool WeaponFlight;   // weapon_flight (physsettings.inc) - DEFAULT ON; off = the old rule, a thrown blade sticks and nothing else
 
-// obj flies from now on. by = xray::By (kThrown, kKicked); gameHits = the game's own throw; aimed: 1 / 0, -1 = not told here. False = not followed.
+// obj flies from now on. by = xray::By (kThrown, kKicked); gameHits = the game's own throw; aimed: 1 / 0, -1 = not told here, 2 = batted (it is turned in the air). False = not followed.
 bool WeaponFlightNote(void* obj, int by, bool gameHits, int aimed);
 void WeaponFlightTick(uintptr_t player);
 

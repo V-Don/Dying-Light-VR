@@ -2775,7 +2775,24 @@ void ClimbGameTick(void* vis)
             frame.openDirValid=g_open[h].valid; frame.openDir=g_open[h].dir;
         }
     }
+    frame.nativeAskOrder=!g_cu.active ? climbup::KeepOrder(g_cuNative,now) : 0;   // round 22, 6a
     const Out out=Step(g_logic,frame);
+    if (out.stretchKeptMask) {
+        static unsigned s_kept=0;
+        // [PROBE: CLIMBUP] gate=climbing_enable  site=HEADSET  log-only=no
+        if (!g_cuNative.keptMs && s_kept++<100)
+            LOG("[CLIMBUP] NATIVE ask KEEPS the %s hold: the arm is stretched, the game has not climbed yet (%d tries) - kept %llu ms at most, an open hand lets go",
+                (out.stretchKeptMask&1u)?"LEFT":"RIGHT",g_cuNative.tries,static_cast<unsigned long long>(climbup::kNativeKeepMs));
+        climbup::NoteKept(g_cuNative,now);
+    }
+    for (int i=0;i<2;++i) if (out.releaseReason[i]==ReleaseReason::Stretch) {   // round 22: what a stretched hold saw (test 20's window: only its reason was known)
+        static unsigned s_stretch=0;
+        // [PROBE: CLIMB] gate=climbing_enable  site=HEADSET  log-only=yes
+        if (s_stretch++<150)
+            LOG("[CLIMB] STRETCH ended the %s hold: %.2f m sideways, %.2f m up/down (scaled), limit %.2f | the other hand %s | the body refused: up %d, sideways %d | thrown off: %s",
+                i==0?"LEFT":"RIGHT",out.stretch[i].horizontal,out.stretch[i].vertical,out.stretch[i].limit,(out.heldMask&(1u<<(1-i)))?"holds":"holds nothing",
+                frame.bodyBlockedUp?1:0,frame.bodyBlockedSide?1:0,out.launchValid?"yes":"no");
+    }
     {   // trace 20261128_1430 B3: how far the head is turned from the held wall, for the body's turn during the hold (boneblend Before).
         float dot=NAN;
         if (out.heldMask && frame.headForwardValid) {
@@ -3145,7 +3162,7 @@ void ClimbGameTick(void* vis)
             if (ask==climbup::Ask::GiveUp) {
                 const climbup::Native n=g_cuNative;
                 g_cuNative={};
-                const bool lift=n.crouchRoom && bodyPositionValid;
+                const bool lift=climbup::LiftAfterGiveUp(n) && bodyPositionValid;
                 if (g_cuLines++<200)
                     LOG("[CLIMBUP] NATIVE climb not given (%d tries) -> %s",n.tries,lift?"our crouched lift":"keep hanging; let go and grab again to retry");
                 if (lift) {
@@ -3181,7 +3198,7 @@ void ClimbGameTick(void* vis)
             ((out.acquiredMask&2u) && g_heldGeometry[1].narrowBar)) {
             LOG("[CLIMB] narrow bar grip confirmed");
         }
-        LOG("[CLIMB] grips acquired=%u released=%u held=%u owner=%d reason L/R=%d/%d; native motor command %.3f %.3f %.3f m/s",
+        LOG("[CLIMB] grips acquired=%u released=%u held=%u owner=%d reason L/R=%d/%d; native motor command %.3f %.3f %.3f m/s | masks: 1 = LEFT, 2 = RIGHT, 3 = both",
             out.acquiredMask,out.releasedMask,out.heldMask,out.activeHand,static_cast<int>(out.releaseReason[0]),static_cast<int>(out.releaseReason[1]),
             out.desiredVelocity.x,out.desiredVelocity.y,out.desiredVelocity.z);
     }

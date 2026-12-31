@@ -282,6 +282,9 @@ void PhysCrouchForceUntil(unsigned long long untilMs)
     InterlockedExchange64(&g_forceUntilMs, static_cast<LONG64>(untilMs));
 }
 
+namespace { volatile LONG g_shiftMm10 = 0; }   // tenths of a millimetre, not taken yet
+void PhysCrouchNoteShift(float dy) { InterlockedExchangeAdd(&g_shiftMm10, static_cast<LONG>(std::lround(dy * 10000.0f))); }
+
 void PhysCrouchPoll(bool gameMenu)
 {
     // trace 20261129_1115 D7: a climb-up into crouch room only holds the game's crouch (with physical crouch on or off)
@@ -373,6 +376,11 @@ void PhysCrouchPoll(bool gameMenu)
         ++w_noHead;
         if (nowMs - g_winMs >= 5000) { FlushWindow(nowMs, 0.0f); }
         return;
+    }
+    if (const LONG sh = InterlockedExchange(&g_shiftMm10, 0)) {
+        const float dy = static_cast<float>(sh) / 10000.0f;
+        g_learn.standM += dy;
+        g_lastH += dy;
     }
     if (h < w_hMin) { w_hMin = h; }
     if (h > w_hMax) { w_hMax = h; }

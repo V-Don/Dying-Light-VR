@@ -22,7 +22,7 @@ import shape_spec as SP              # noqa: E402
 OFF = 4.0
 # out of line and looked at: {mesh: why it is right, or what MAIN has to decide}
 KNOWN = {
-    "files_a": "right: a thin folder", "files_b": "right: a thin folder", "book_anm": "a booklet, 0.5 kg is at most 0.4 too much",
+    "files_a": "right: a thin folder", "files_b": "right: a thin folder", "book_anm": "a booklet, 0.5 kg is at most 0.4 too much", "photo_frame_a": "right: a flat frame; photo_frame_c's box has the air behind its prop in it", "book_b": "right: a book of 22 x 14 x 2 cm", "book_c": "right: a book of 22 x 17 x 2 cm",
     "dlc_fence_old_c": "right: 4.2 m of slats, the 6 m one has 36 kg", "dlc_fence_old_c_cracked": "right: the same",
     "slums_glass_a": "right: a pane 1 cm thick", "slums_glass_b": "right: a pane 1 cm thick", "wall_str_06_l0_dd_a_glass": "right: a pane 1 cm thick",
     "ot_office_glass_panel": "ASK: 1.65 x 3.0 m of glass has 15 kg; 10 mm thick it is 120",

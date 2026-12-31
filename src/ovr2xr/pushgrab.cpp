@@ -18,6 +18,17 @@
 #include "headwear.h"   // HeadWearAtHand
 #include "xpwatch.h"
 #include "pushgrab.h"
+#include "takedown_logic.h"
+#include "buggywheel.h"      // BuggyPinMode
+#include "twohand_logic.h"   // Ortho3
+#include "camhook.h"         // CamHookGetRenderedViewMatrix: the player's right
+#include "headhold_logic.h"  // EX1: the head a hand takes, the twist that breaks the neck
+#include "knee_logic.h"      // KN1: the knee to the head
+#include "xray.h"            // XraySlowMotion
+#include "propsound.h"       // PropSoundAt
+#include "signkill.h"       // SG1
+#include "signkill_logic.h" // kMagOutM
+#include "takedown.h"       // TakedownNoteStagger / TakedownTick (round 23, log only)
 #include "physdmg.h"       // PhysicalArmKg
 #include "pushgrab_logic.h"
 #include "handcoll.h"
@@ -54,6 +65,7 @@ namespace dlvr {
 //      Was compiled default 0 - Tier C until Jay verifies it in the headset.
 //      SHIPS ON since 2026-11-03 (Jay picked "Enemy push + grab" for the tester package; parked 10-31).
 bool  EnemyPushGrab = true;
+bool  TakedownByHand = true;   // H
 // [DEP: push_min_mps] required-for=the ARM speed below which a contact does not push (PushMinMps) - since 2026-10-31 (6) the hand minus
 //      the head, 3D, over 50-150 ms (ArmSpeedMeter; was the controller's horizontal per-update speed). Start value 1.2 m/s -
 //      Claude's call, Tier D. tree=INERT at enemy_push_grab=0.
@@ -216,13 +228,25 @@ struct GrabState {                        // game thread only
     double lastAct = 0.0, lastArm = 0.0, lastBoneOk = 0.0;
     bool  throwDown = false;
     float throwVel[3] = {};
+    bool  quiet = false;          // H: held from behind, it does not know; or (EX1) held while stunned
+    int   can = 0;                // EX1: takedown::Can at the press; stands while quiet
+    headhold::Twist twist;
+    headhold::Sweep sweep;        // MZ1
+    bool  lay = false;            // MZ2: the hand lies on the head: its palm and basis in the head bone's frame, and how far it was there at the press
+    float layP[3] = {}, layD[9] = {}, layW = 0.0f;
+    double kneeS = 0.0;           // KN1: held limp by the head, pulled down at this time; 0 = not
+    double pull0S = -1.0;         // KN3: this hold's first look: how far the hand was from the place it was drawn to. That way is no pull
+    dlvr::impact::V3 pull0 = {};
 };
 // Round B: the live grip's hand pin (game thread writes, the arm solve reads - kPinGrip: pos = the grip point, rot = the grip basis)
 SRWLOCK g_gpLock = SRWLOCK_INIT;
 bool g_gpOn[2] = {};
 float g_gpPos[2][3] = {}, g_gpRot[2][9] = {};
 ULONGLONG g_gpMs[2] = {};
-void GripPin(int a, const float pos[3], const float rot[9])
+int g_gpMode[2] = { kPinGrip, kPinGrip };
+float g_gpW[2] = { 1.0f, 1.0f };
+// mode kPinHead (MZ2): pos = the palm's place, rot = the DRAWN hand's basis, w = how far it is there from where the controller has it
+void GripPin(int a, const float pos[3], const float rot[9], int mode = kPinGrip, float w = 1.0f)
 {
     AcquireSRWLockExclusive(&g_gpLock);
     g_gpOn[a] = pos != nullptr;
@@ -230,11 +254,57 @@ void GripPin(int a, const float pos[3], const float rot[9])
         for (int i = 0; i < 3; ++i) { g_gpPos[a][i] = pos[i]; }
         for (int i = 0; i < 9; ++i) { g_gpRot[a][i] = rot[i]; }
         g_gpMs[a] = GetTickCount64();
+        g_gpMode[a] = mode;
+        g_gpW[a] = w;
     }
     ReleaseSRWLockExclusive(&g_gpLock);
 }
+// MZ1: the REAL hand. While a hand is pinned HandCollisionArmTip is the drawn one: a hand that held a head hardly moved for the mod, only its wrist turned. The
+// fingertip sits still in the controller's frame: learnt while nothing pins the hand, put on the controller's grip after that. Game thread.
+struct Real { bool have = false, haveOff = false; float off[3] = {}, tip[3] = {}, vel[3] = {}; long long q = 0; double at = 0.0; };
+Real g_real[2];
+struct Mag { float w = 0.0f, palm[3] = {}, rot[9] = {}; bool on = false; } g_mag[2];   // the last place it was drawn to
+void RealTick(int a, double now, bool free)
+{
+    Real& r = g_real[a];
+    float gp[3], gc[9], t[3];
+    long long q = 0;
+    if (!RigGripWorldRead(a, gp, gc, &q)) { r.have = false; return; }
+    if (free && HandCollisionArmTip(a, t)) {
+        float d[3], l = 0.0f;
+        for (int j = 0; j < 3; ++j) { d[j] = gc[j] * (t[0] - gp[0]) + gc[3 + j] * (t[1] - gp[1]) + gc[6 + j] * (t[2] - gp[2]); l += d[j] * d[j]; }
+        if (l < 0.15f * 0.15f) {   // false for a NaN
+            for (int j = 0; j < 3; ++j) { r.off[j] = r.haveOff ? r.off[j] + 0.05f * (d[j] - r.off[j]) : d[j]; }
+            r.haveOff = true;
+        }
+    }
+    if (!r.haveOff) { r.have = false; return; }
+    if (r.have && q == r.q && now - r.at < 0.05) { return; }   // the same pose still
+    const double dt = now - r.at;
+    for (int i = 0; i < 3; ++i) {
+        const float v = gp[i] + gc[3 * i] * r.off[0] + gc[3 * i + 1] * r.off[1] + gc[3 * i + 2] * r.off[2];
+        r.vel[i] = r.have && dt > 1.0e-4 && dt <= 0.1 ? static_cast<float>((v - r.tip[i]) / dt) : 0.0f;
+        r.tip[i] = v;
+    }
+    r.q = q;
+    r.at = now;
+    r.have = true;
+}
+bool RealTip(int a, float out[3])
+{
+    if (!g_real[a].have) { return HandCollisionArmTip(a, out); }
+    for (int i = 0; i < 3; ++i) { out[i] = g_real[a].tip[i]; }
+    return true;
+}
+bool RealVel(int a, float out[3])
+{
+    if (!g_real[a].have) { return HandCollisionArmVelocity(a, out); }
+    for (int i = 0; i < 3; ++i) { out[i] = g_real[a].vel[i]; }
+    return true;
+}
 bodycombat::EscapeGrip g_esc[2];   // game thread
 GrabState g_gs[2];
+volatile LONG g_quietGrip[2] = {};         // H: game -> pad: this grip is a quiet one, it lasts longer
 volatile LONG g_gameActive[2] = {};       // game: phase != Idle
 int BgHand(int arm) { return 1 - arm; }
 
@@ -685,6 +755,7 @@ void GrabIdle(int a)
     GripPin(a, nullptr, nullptr);
     g_gs[a] = GrabState{};
     InterlockedExchange(&g_gameActive[a], 0);
+    InterlockedExchange(&g_quietGrip[a], 0);
 }
 
 // ---- Round B: the live grip ----
@@ -718,6 +789,35 @@ bool HitWith(void* ai, void* player, void* item, const float origin[3])
     return CallHit(reinterpret_cast<void*>(meleeCtl), ai, item, origin);
 }
 
+// ---- H: may this enemy be taken from behind now? The game's own answer: PlayerDI's test before it offers the takedown (the skill, the kind of enemy, its side, the
+// player behind it). Pure reads in there; called on the game thread, as its only caller does. ----
+constexpr uintptr_t kTakedownRva = 0xBE37E0;
+constexpr unsigned char kTakedownHead[16] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xDA, 0x48, 0x8B, 0xF9 };
+using TakedownFn = bool(__fastcall*)(void* player, void* enemy);
+int CallTakedown(TakedownFn fn, void* player, void* ai)
+{
+    __try { return fn(player, ai) ? 1 : 0; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+bool CanTake(void* ai, void* player, bool* gameTest = nullptr)
+{
+    static int s_state = 0;   // 0 not tried, 1 ready, -1 refused for this launch
+    static TakedownFn s_fn = nullptr;
+    if (!TakedownByHand || !ai || !player || s_state < 0 || !g_gdBase) { return false; }
+    if (s_state == 0) {
+        const uintptr_t at = g_gdBase + DLVR_PG_GD_RVA(kTakedownRva);
+        s_state = HeadMatches(at, kTakedownHead) ? 1 : -1;
+        s_fn = reinterpret_cast<TakedownFn>(at);
+        LOG("pushgrab: [TAKEDOWN] %s (logged once) - the game's own takedown test at gamedll+%llX", s_state > 0 ? "READY" : "REFUSED: other bytes there, no takedown by hand this launch",
+            static_cast<unsigned long long>(at - g_gdBase));
+        if (s_state < 0) { return false; }
+    }
+    const int r = CallTakedown(s_fn, player, ai);
+    if (r < 0) { s_state = -1; LOG("pushgrab: [TAKEDOWN] *** the game's test FAULTED - no takedown by hand this launch ***"); }
+    if (gameTest) { *gameTest = r == 1; }
+    return r == 1 && !TakedownAware(ai);   // TK1: the game's test does not ask that
+}
+
 void LiveGripStart(int a, const PubContact& c, double now)
 {
     GrabState& s = g_gs[a];
@@ -728,7 +828,7 @@ void LiveGripStart(int a, const PubContact& c, double now)
         return;
     }
     float tip[3] = { c.point[0], c.point[1], c.point[2] }, gp[3], gc[9];
-    HandCollisionArmTip(a, tip);
+    RealTip(a, tip);
     if (RigGripWorldRead(a, gp, gc, nullptr)) { for (int i = 0; i < 3; ++i) { s.gripOff[i] = gp[i] - tip[i]; } }
     s.heavy = HandCollisionHeavyOf(c.ai) == 1;
     s.phase = Phase::LiveGrip;
@@ -736,12 +836,232 @@ void LiveGripStart(int a, const PubContact& c, double now)
     s.startS = s.lastBoneOk = now;
     s.lastAct = s.lastArm = now;
     InterlockedExchange(&g_gameActive[a], 1);
+    int can = 0;
+    if (takedown::ArmAround(c.bone)) {
+        can = PushGrabHeldCan(1 - a, c.ai);   // the other hand has it already: the same
+        if (!can) { can = TakedownCheck(c.ai, c.player); }   // its answer stands a moment (MZ1)
+    }
+    if (can) {
+        s.quiet = true;
+        s.can = can;
+        s.twist.Start(now);
+        s.sweep.Start(now);
+        float palm[3], D[9];
+        if (c.bone == headhold::kHeadBone && SignKillLay(c.ai, a, can, palm, D)) {   // MZ2
+            const float m3[9] = { M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10] };
+            float B[9];
+            if (Inv34(M, palm, s.layP) && twohand::Ortho3(m3, B)) {
+                for (int i = 0; i < 3; ++i) { for (int j = 0; j < 3; ++j) { s.layD[3 * i + j] = B[i] * D[j] + B[3 + i] * D[3 + j] + B[6 + i] * D[6 + j]; } }
+                s.layW = g_mag[a].w;
+                s.lay = true;
+            }
+        }
+        InterlockedExchange(&g_quietGrip[a], 1);   // stays so to the end of the grip: the clock runs from the press
+        PulseController(kRightHand, 0.4f, 60);   // both hands: now the other one can strike, or either can twist
+        PulseController(kLeftHand, 0.4f, 60);
+        if (EventLine()) {
+            char sw[160];
+            TakedownStunWords(c.ai, c.player, sw, static_cast<int>(sizeof(sw)));
+            LOG("pushgrab: [TAKEDOWN] ARM ROUND %s hand - enemy %p id %d by its %s, %.0f mm from the skin: %s; the other hand's weapon kills it%s (%.0f s) | %s", ArmName(a), c.ai, c.id,
+                HandCollisionBoneName(c.bone), static_cast<double>(c.gapM * 1000.0f), takedown::CanName(static_cast<takedown::Can>(can)), c.bone == headhold::kHeadBone ? ", a quick twist breaks its neck" : "",
+                can == static_cast<int>(takedown::Can::Execute) ? headhold::kExecuteS : takedown::kHoldS, sw);
+        }
+        return;
+    }
+    if (takedown::ArmAround(c.bone)) {   // AS1: bare hands - why this is an ordinary grip
+        static unsigned s_no = 0;
+        char tw[400];
+        if (!TakedownWhy(c.ai, c.player, tw, static_cast<int>(sizeof(tw))) && s_no++ < 60) {
+            LOG("pushgrab: [TAKEDOWN] NO ARM ROUND %s hand - enemy %p id %d by its %s: an ordinary grip - %s", ArmName(a), c.ai, c.id, HandCollisionBoneName(c.bone), tw);
+        }
+    }
     ImpactNoteTouch(c.ai);
     char detail[200];
     std::snprintf(detail, sizeof(detail), "LIVE GRIP on its %s (%s)%s - it stays on its feet; pull to drag it, pull down hard to throw it "
                   "down, let go fast to shove it off", HandCollisionBoneName(c.bone),
                   bodycombat::RegionName(bodycombat::RegionOfBone(c.bone)), s.heavy ? " | HEAVY: staggers only" : "");
     GrabLine(a, "START", c, detail);
+}
+
+// A small flinch away from the hand: it does not get to bite or swing
+void Flinch(const GrabState& s, const float grip[3], const float tip[3])
+{
+    float to[3] = { grip[0] - tip[0], 0.0f, grip[2] - tip[2] };
+    const float tl = std::sqrt(to[0] * to[0] + to[2] * to[2]);
+    if (!(tl > 1e-3f)) { return; }
+    to[0] /= tl;
+    to[2] /= tl;
+    float origin[3];
+    pg::OriginForDirection(grip, to, kOriginBackM, origin);
+    void* light = LightShoveItem();
+    HitWith(s.c.ai, s.c.player, light ? light : g_crowdBump, origin);
+}
+
+// EX1: the head is in the hand and the hand twists. True = the neck is broken, the grip is over.
+// tip = the grip's place and what the real hand moved since it closed; pull = that move alone
+bool SnapTick(int a, double now, const float centre[3], const float tip[3], const dlvr::impact::V3& pull)
+{
+    GrabState& s = g_gs[a];
+    XrPosef pose{};
+    if (s.c.bone != headhold::kHeadBone || !GetControllerPose(a == 0 ? kRightHand : kLeftHand, pose)) { return false; }
+    const float q[4] = { pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w };
+    s.twist.Feed(now, tip, centre, q, g_trk[a].have ? g_trk[a].speed : 0.0f);
+    const GrabState& o = g_gs[1 - a];
+    const bool two = o.phase == Phase::LiveGrip && o.quiet && o.c.ai == s.c.ai && o.c.bone == headhold::kHeadBone;
+    const float deg = s.twist.Deg(now), other = two ? o.twist.Deg(now) : 0.0f;
+    float cam[12], side = 0.0f, rx = 0.0f, rz = 0.0f;
+    unsigned age = 0;
+    if (CamHookGetRenderedViewMatrix(cam, &age) && age < 200) {
+        const float fx = centre[0] - cam[3], fz = centre[2] - cam[11], fl = std::sqrt(fx * fx + fz * fz);
+        if (fl > 0.05f) {
+            rx = -fz / fl; rz = fx / fl;   // the player's right (y up)
+            s.sweep.Feed(now, pull.x * rx + pull.z * rz, pull.x * rz - pull.z * rx, pull.y, g_trk[a].have ? g_trk[a].speed : 0.0f);
+            side = s.sweep.Side(now);
+        }
+    }
+    const bool swept = headhold::SideSnaps(side), turned = headhold::Snaps(deg, two, other);
+    if (!swept && !turned) { return false; }
+    const float x = tip[0] - centre[0], z = tip[2] - centre[2], way = deg > 0.0f ? 1.0f : -1.0f, to = side > 0.0f ? 1.0f : -1.0f;
+    float blow[3] = { way * z, 0.0f, -way * x };   // the way the face goes
+    if (swept) { blow[0] = to * rx; blow[2] = to * rz; }
+    const char* why = "?";
+    const int r = TakedownKill(s.can, a, s.c.ai, s.c.player, "bare hands, a neck snap", "neck", centre, blow, &why);
+    LOG("pushgrab: [TAKEDOWN] NECK SNAP %s hand%s - enemy %p id %d, %s: to the %s %.2f m, turned %.0f deg%s, held %.1f s -> %s (%s)", ArmName(a), two ? " and the other" : "", s.c.ai, s.c.id,
+        swept ? "SIDEWAYS" : "a TWIST", side > 0.0f ? "right" : "left", static_cast<double>(std::fabs(side)), static_cast<double>(deg), two ? " + the other's" : "", now - s.startS, r == 2 ? "DEAD" : r == 1 ? "SENT, not dead yet" : "*** NO KILL ***", why);
+    if (!r) { s.twist.Start(now); s.sweep.Start(now); return false; }
+    const char* sw = "?";
+    PropSoundAt(s.c.player, "player_grab_finish_neck_under_hit", centre, 1.0f, 1.0f, -1.0f, &sw);
+    PulseController(kRightHand, 1.0f, 90);
+    PulseController(kLeftHand, 1.0f, 90);
+    if (two) { GrabIdle(1 - a); }
+    GrabLine(a, "END", s.c, "its neck is broken");
+    GrabIdle(a);
+    return true;
+}
+
+// ---- KN1: the knee to the head (knee_logic.h). A stunned enemy's head is pulled down, the kick button brings the knee up into it ----
+volatile LONG64 g_kneeReadyMs = 0;   // game -> pad: the knee was ready then; the next kick press is its
+volatile LONG g_kneePress = 0;       // pad -> game
+struct Knee {
+    bool on = false, struck = false, slowed = false, drew = false;
+    int leg = 0, hand = 0, id = 0;
+    void* ai = nullptr;
+    void* player = nullptr;
+    double at = 0.0;
+    float head[3] = {}, fwd[3] = {};
+};
+Knee g_knee;   // game thread
+
+bool Down(const GrabState& s) { return s.kneeS > 0.0 && (s.phase == Phase::Waiting || s.phase == Phase::Holding); }
+
+bool Taken(const GrabState& s) { return (s.phase == Phase::LiveGrip && s.quiet) || (s.phase == Phase::Holding && s.kneeS > 0.0); }   // held, and it can be killed so
+
+void KneeStrike(double now)
+{
+    Knee& k = g_knee;
+    k.struck = true;
+    const GrabState& s = g_gs[k.hand];
+    const float blow[3] = { k.fwd[0] * 0.6f, 1.0f, k.fwd[2] * 0.6f };
+    const char *why = "it is not in the hand any more", *sw = "?";
+    int r = 0;
+    if (s.c.ai == k.ai && s.c.id == k.id && Down(s)) { r = TakedownKill(s.can, k.hand, k.ai, k.player, "a knee", "head", k.head, blow, &why); }
+    LOG("pushgrab: [KNEE] STRIKE %s knee, held by the %s hand - enemy %p id %d -> %s (%s) | the leg %s", k.leg ? "LEFT" : "RIGHT", ArmName(k.hand), k.ai, k.id,
+        r == 2 ? "DEAD" : r == 1 ? "SENT, not dead yet" : "*** NO KILL ***", why, k.drew ? "drawn" : "*** NOT DRAWN ***");
+    if (!r) { return; }
+    PropSoundAt(k.player, GetTickCount64() & 16 ? "player_grab_finish_knee_00" : "player_grab_finish_knee_01", k.head, 1.0f, 1.0f, -1.0f, &sw);
+    PulseController(kRightHand, 1.0f, 120);
+    PulseController(kLeftHand, 1.0f, 120);
+    for (int a = 0; a < 2; ++a) {   // the hands let go and the body is thrown back, once, however many hands hold it
+        GrabState& g = g_gs[a];
+        if (g.phase != Phase::Holding || g.c.ai != k.ai) { continue; }
+        BodyGrabEnd(BgHand(a), "a knee to the head");
+        g.phase = Phase::ThrowPending;
+        g.throwIt = a == k.hand;
+        g.vel[0] = k.fwd[0] * 2.2f; g.vel[1] = 2.2f; g.vel[2] = k.fwd[2] * 2.2f;
+        g.endWhy = "a knee to its head";
+        g.holdS = now;
+    }
+}
+
+// Each update, after both hands' own steps: is the knee ready, was the button pressed, and the move itself
+void KneeTick(double now)
+{
+    const bool press = InterlockedExchange(&g_kneePress, 0) != 0;
+    static bool s_ready = false;
+    Knee& k = g_knee;
+    float m[12] = {};
+    if (!k.on) {
+        int hand = -1;
+        for (int a = 0; a < 2; ++a) {
+            GrabState& s = g_gs[a];
+            if (!Down(s)) { continue; }   // one thrown just now keeps it for its last step
+            if (now - s.kneeS > knee::kDownS) {
+                if (EventLine()) { LOG("pushgrab: [KNEE] TOO LONG %s hand - enemy %p down for %.0f s without a knee", ArmName(a), s.c.ai, knee::kDownS); }
+                s.kneeS = 0.0;
+                continue;
+            }
+            TakedownKeep(s.c.ai, s.can);
+            if (s.phase == Phase::Holding && hand < 0) { hand = a; }
+        }
+        float hr[3] = {}, hl[3] = {};
+        const bool there = hand >= 0 && HandCollisionAiState(g_gs[hand].c.ai, g_gs[hand].c.id, g_gs[hand].c.player) == 1 && HandCollisionHeadWorld(g_gs[hand].c.ai, m) && RigHipsRead(hr, hl);
+        const knee::V head = knee::Pos(m), R = { hr[0], hr[1], hr[2] }, L = { hl[0], hl[1], hl[2] }, hips = knee::Mul(knee::Add(R, L), 0.5f), off = knee::Sub(head, hips);
+        const bool ready = there && knee::InReach(hips, head);
+        if (there && !ready) {
+            static double s_said = 0.0;
+            if (now - s_said > 1.0 && EventLine()) {
+                s_said = now;
+                LOG("pushgrab: [KNEE] NOT YET - its head is %.2f m from the hips, %.2f m %s them", knee::Len(off), std::fabs(off.y), off.y > 0.0f ? "above" : "below");
+            }
+        }
+        if (ready && !s_ready) {
+            PulseController(kRightHand, 0.6f, 50);
+            PulseController(kLeftHand, 0.6f, 50);
+            if (EventLine()) { LOG("pushgrab: [KNEE] READY - enemy %p, its head %.2f m from the hips, %.2f m above them, %.2f s after the pull", g_gs[hand].c.ai, knee::Len(off), off.y, now - g_gs[hand].kneeS); }
+        }
+        s_ready = ready;
+        InterlockedExchange64(&g_kneeReadyMs, ready ? static_cast<LONG64>(GetTickCount64()) : 0);
+        if (!press) { return; }
+        if (!ready) { LOG("pushgrab: [KNEE] PRESSED, but the head is out of reach now"); return; }
+        const knee::V right = knee::Norm({ R.x - L.x, 0.0f, R.z - L.z }), fwd = { right.z, 0.0f, -right.x };   // the hips' own: level, up x right
+        k = Knee{};
+        k.on = true;
+        k.hand = hand;
+        k.ai = g_gs[hand].c.ai;
+        k.id = g_gs[hand].c.id;
+        k.player = g_gs[hand].c.player;
+        k.at = now;
+        k.leg = knee::Leg(hips, head, right);
+        k.fwd[0] = fwd.x; k.fwd[2] = fwd.z;
+        k.head[0] = head.x; k.head[1] = head.y; k.head[2] = head.z;
+        InterlockedExchange64(&g_kneeReadyMs, 0);
+        // the magnet: the head comes to where the knee will be
+        const knee::V hip = k.leg ? L : R;
+        knee::V thigh, shin;
+        knee::Pose(hip, head, fwd, &thigh, &shin);
+        const knee::V d = knee::Sub(knee::Add(hip, knee::Mul(thigh, knee::kMeetM)), head);
+        const float gap = knee::Len(d), mps = gap / 0.2f > 3.0f ? 3.0f : gap / 0.2f;
+        bool drawn = false;
+        if (gap > 0.05f) {
+            const knee::V v = knee::Mul(knee::Norm(d), mps);
+            const float vel[3] = { v.x, v.y, v.z };
+            drawn = CallAddLinVel(k.ai, vel);
+        }
+        LOG("pushgrab: [KNEE] UP - %s knee at the head of enemy %p, %.2f m from where they meet%s", k.leg ? "LEFT" : "RIGHT", k.ai, gap, drawn ? ", it is drawn there" : "");
+    }
+    const double t = now - k.at;
+    const float w = knee::Weight(t);
+    if (w < 0.0f) { k.on = false; return; }
+    if (!k.struck) {
+        for (int a = 0; a < 2; ++a) { if (Down(g_gs[a]) && g_gs[a].c.ai == k.ai) { TakedownKeep(k.ai, g_gs[a].can); } }
+        if (HandCollisionAiState(k.ai, k.id, k.player) == 1 && HandCollisionHeadWorld(k.ai, m)) { k.head[0] = m[3]; k.head[1] = m[7]; k.head[2] = m[11]; }
+        if (!k.slowed && t >= knee::kSlowS) { k.slowed = true; XraySlowMotion(k.player); }
+    }
+    const char* why = "?";
+    const bool ok = RigKneeDraw(k.leg, k.head, k.fwd, w, &why);
+    if (!ok) { static unsigned s_no = 0; if (s_no++ < 20) { LOG("pushgrab: [KNEE] *** NO LEG: %s ***", why); } }
+    k.drew = k.drew || ok;
+    if (!k.struck && t >= knee::kRiseS) { KneeStrike(now); }
 }
 
 // Per update while gripping a standing enemy.
@@ -752,11 +1072,16 @@ void LiveGripTick(int a, double now)
     const int st = HandCollisionAiState(s.c.ai, s.c.id, s.c.player);
     if (st < 0 || st == 2) { GrabLine(a, "END", s.c, st < 0 ? "the enemy is gone" : "the enemy died in the grip"); GrabIdle(a); return; }
     float tip[3] = {}, vel[3] = {};
-    const bool haveTip = HandCollisionArmTip(a, tip);
-    HandCollisionArmVelocity(a, vel);
+    bool haveTip = RealTip(a, tip);
+    RealVel(a, vel);
     if (st == 1) {   // it went down (a sweep, a strike, the throw-down): hold its ragdoll now, as the old grab did
+        haveTip = HandCollisionArmTip(a, tip);   // where the hand is drawn: on the body
         GripPin(a, nullptr, nullptr);
-        if (haveTip && BodyGrabBeginLive(BgHand(a), s.c.ai, tip)) {
+        const bool both = s.quiet && s.c.bone == headhold::kHeadBone && Down(g_gs[1 - a]) && g_gs[1 - a].c.ai == s.c.ai;   // KN1: the other hand pulled it down
+        float hm[12];
+        if (both && HandCollisionHeadWorld(s.c.ai, hm)) { Xf34(hm, s.local, tip); }
+        if (haveTip && BodyGrabBeginLive(BgHand(a), s.c.ai, tip, both)) {
+            if (both) { s.kneeS = g_gs[1 - a].kneeS; }
             GrabLine(a, "HOLD", s.c, "it went down in the grip - body grab holds its ragdoll at the hand");
             s.phase = Phase::Holding;
             s.holdS = now;
@@ -775,16 +1100,62 @@ void LiveGripTick(int a, double now)
     s.lastBoneOk = now;
     float grip[3];
     Xf34(M, s.local, grip);
-    const dlvr::impact::V3 pull = { tip[0] - grip[0], tip[1] - grip[1], tip[2] - grip[2] };
+    const dlvr::impact::V3 raw = { tip[0] - grip[0], tip[1] - grip[1], tip[2] - grip[2] };
+    // KN3 (test 26, 12:47:48: a head taken from 283 mm away was 'pulled down' at once): the pull counts from where the hand closed
+    if (haveTip && s.quiet && s.pull0S != s.startS) { s.pull0S = s.startS; s.pull0 = raw; }
+    const bool from0 = s.pull0S == s.startS;
+    const dlvr::impact::V3 pull = { raw.x - (from0 ? s.pull0.x : 0.0f), raw.y - (from0 ? s.pull0.y : 0.0f), raw.z - (from0 ? s.pull0.z : 0.0f) };
     // the drawn hand rides the bone: the palm where it closed, given a little slack toward the real hand
     float gp[3], gc[9];
-    if (haveTip && RigGripWorldRead(a, gp, gc, nullptr)) {
-        const float pl = dlvr::impact::Len(pull), k = pl > 0.08f ? 0.08f / pl : 1.0f;
+    const float m3[9] = { M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10] };
+    float B[9];
+    if (s.quiet && s.lay && twohand::Ortho3(m3, B)) {   // MZ2: stuck to the head, however it moves; it slides a little round it with the real hand
+        float palm[3], D[9];
+        Xf34(M, s.layP, palm);
+        for (int i = 0; i < 3; ++i) { for (int j = 0; j < 3; ++j) { D[3 * i + j] = B[3 * i] * s.layD[j] + B[3 * i + 1] * s.layD[3 + j] + B[3 * i + 2] * s.layD[6 + j]; } }
+        const float c[3] = { M[3], M[7], M[11] }, by[3] = { pull.x, pull.y, pull.z };
+        if (haveTip) { headhold::Spin(headhold::Slide(by, c, palm), c, palm, D); }
+        const float in = s.layW + static_cast<float>((now - s.startS) / 0.08);
+        GripPin(a, palm, D, kPinHead, in < 1.0f ? (in > 0.05f ? in : 0.05f) : 1.0f);
+    } else if (haveTip && RigGripWorldRead(a, gp, gc, nullptr)) {
+        const float pl = dlvr::impact::Len(pull), slack = s.quiet ? 0.03f : 0.08f, k = pl > slack ? slack / pl : 1.0f;   // KN2: a head that is held is seen held
         const float pin[3] = { grip[0] + s.gripOff[0] + pull.x * k, grip[1] + s.gripOff[1] + pull.y * k, grip[2] + s.gripOff[2] + pull.z * k };
         GripPin(a, pin, gc);
     }
     if (!haveTip) { return; }
     const bodycombat::Region region = bodycombat::RegionOfBone(s.c.bone);
+    if (s.quiet) {   // H: held still; no pull, no flinch
+        const bool execute = s.can == static_cast<int>(takedown::Can::Execute);
+        const double most = execute ? headhold::kExecuteS : takedown::kHoldS;
+        if (now - s.startS < most) {
+            TakedownKeep(s.c.ai, s.can);
+            const float centre[3] = { M[3], M[7], M[11] };
+            const float held[3] = { grip[0] + pull.x, grip[1] + pull.y, grip[2] + pull.z };
+            const bool down = execute && s.c.bone == headhold::kHeadBone && headhold::GoesDown(pull.x, pull.y, pull.z);   // KN2: the pull down goes before the neck
+            if (down) { s.twist.Start(now); s.sweep.Start(now); }
+            else if (SnapTick(a, now, centre, held, pull)) { return; }
+            if (execute && s.c.bone == headhold::kHeadBone && knee::Pulled({ pull.x, pull.y, pull.z })) {   // KN1: down it goes, limp, its head stays in the hand
+                const bool ok = CallShouldFall(s.c.ai);
+                if (EventLine()) { LOG("pushgrab: [KNEE] PULLED DOWN %s hand - enemy %p, %.2f m under where it was held | SetShouldFall %s", ArmName(a), s.c.ai, static_cast<double>(-pull.y), ok ? "sent" : "*** FAULTED ***"); }
+                if (ok) {
+                    ImpactNoteTouch(s.c.ai);
+                    GripPin(a, nullptr, nullptr);
+                    s.phase = Phase::Waiting;
+                    s.startS = s.kneeS = now;
+                    return;
+                }
+            }
+            if (execute && now - s.lastArm >= headhold::kFlinchS && TakedownStunned(s.c.ai) == 0.0f) {   // the game's stun is over, the hold is not
+                s.lastArm = now;
+                g_gs[1 - a].lastArm = now;   // one flinch for both hands
+                Flinch(s, grip, tip);
+            }
+            return;
+        }
+        s.quiet = false;
+        s.lastAct = s.lastArm = now;
+        if (EventLine()) { LOG("pushgrab: [TAKEDOWN] TOO LONG %s hand - enemy %p: %.0f s without a kill, it is an ordinary grip now", ArmName(a), s.c.ai, most); }
+    }
     if (now - s.lastAct >= 0.6) {
         const bodycombat::GripOut o = bodycombat::GripLeverage(GripCfg(), pull, { vel[0], vel[1], vel[2] }, region, s.heavy);
         if (o.action == bodycombat::GripAction::Stumble) {
@@ -818,15 +1189,7 @@ void LiveGripTick(int a, double now)
     // holding its arm keeps it from swinging that arm: a small flinch now and then
     if (GripArmControl && region == bodycombat::Region::Arm && now - s.lastArm >= GripCfg().armControlS) {
         s.lastArm = now;
-        float to[3] = { grip[0] - tip[0], 0.0f, grip[2] - tip[2] };   // away from the hand
-        const float tl = std::sqrt(to[0] * to[0] + to[2] * to[2]);
-        if (tl > 1e-3f) {
-            to[0] /= tl; to[2] /= tl;
-            float origin[3];
-            pg::OriginForDirection(grip, to, kOriginBackM, origin);
-            void* light = LightShoveItem();
-            HitWith(s.c.ai, s.c.player, light ? light : g_crowdBump, origin);
-        }
+        Flinch(s, grip, tip);
     }
 }
 
@@ -834,11 +1197,11 @@ void LiveGripEnd(int a, bool release)
 {
     GrabState& s = g_gs[a];
     float v[3] = {};
-    const bool haveV = HandCollisionArmVelocity(a, v);
+    const bool haveV = RealVel(a, v);
     const float sp = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     const char* what = release ? "let go" : "it broke free of the grip (grab_break_free_s)";
     bool shoved = false;
-    if (release && haveV && sp >= 2.0f) {   // let go while moving fast: shoved off
+    if (!s.quiet && release && haveV && sp >= 2.0f) {   // let go while moving fast: shoved off
         float tip[3] = { s.c.point[0], s.c.point[1], s.c.point[2] };
         HandCollisionArmTip(a, tip);
         const float h = std::sqrt(v[0] * v[0] + v[2] * v[2]);
@@ -854,6 +1217,57 @@ void LiveGripEnd(int a, bool release)
     _snprintf_s(buf, sizeof(buf), _TRUNCATE, "%s after %.1f s%s", what, NowS() - s.startS, shoved ? " - SHOVED OFF (released at speed)" : "");
     GrabLine(a, "END", s.c, buf);
     GrabIdle(a);
+}
+
+// EX1, the magnet: the head of an enemy that can be taken, near this open hand. It stands in for the contact, so the grip machine takes it like any other.
+bool HeadMagnet(int a, double now, PubContact* out)
+{
+    float g0 = 0.0f, tip[3];
+    double at = 0.0;
+    void* const player = HandCollisionPlayer();
+    if (!TakedownByHand || !GrabLiveGrip || !player) { return false; }
+    KillZone z;
+    if (SignKillZone(a, &z) && z.reach && z.gap <= sign::kMagOutM) {   // MZ2: anywhere in the magnet's reach
+        *out = PubContact{ z.ai, z.id, player, { z.skin[0], z.skin[1], z.skin[2] }, now, 0.0f, headhold::kHeadBone };
+        return true;
+    }
+    if (!HandCollisionNearest(a, &g0, &at) || now - at > 0.15 || !RealTip(a, tip)) { return false; }   // Nearest: an EMPTY hand only
+    static EnemyBody s_e[20];
+    const int n = HandCollisionEnemyBodies(s_e, 20);
+    bool found = false;
+    float best = 99.0f;
+    for (int i = 0; i < n; ++i) {
+        for (int k = 0; k < s_e[i].n; ++k) {
+            float gap = 99.0f, p[3];
+            if (s_e[i].bone[k] != headhold::kHeadBone || !headhold::Spot(tip, s_e[i].a[k], s_e[i].b[k], s_e[i].r[k], &gap, p) || gap >= best) { continue; }
+            if (HeadBucketOn(s_e[i].ai, nullptr) || (!TakedownCheck(s_e[i].ai, player) && !PushGrabHeldCan(1 - a, s_e[i].ai))) { continue; }
+            best = gap;
+            found = true;
+            *out = PubContact{ s_e[i].ai, s_e[i].id, player, { p[0], p[1], p[2] }, now, gap > 0.0f ? gap : 0.0f, headhold::kHeadBone };
+        }
+    }
+    return found;
+}
+
+// MZ1: the drawn hand goes to its place on the head, and back to the real one when that is over. MZ2: turned as it lies there.
+void MagnetTick(int a, float ease)
+{
+    Mag& m = g_mag[a];
+    if (g_gs[a].phase != Phase::Idle) { m.on = false; m.w = 0.0f; return; }   // the grip draws the hand now
+    KillZone z;
+    if (SignKillZone(a, &z)) {
+        m.w = z.w;
+        for (int i = 0; i < 3; ++i) { m.palm[i] = z.palm[i]; }
+        for (int i = 0; i < 9; ++i) { m.rot[i] = z.rot[i]; }
+    } else {
+        m.w = m.w > ease ? m.w - ease : 0.0f;
+    }
+    if (!(m.w > 0.001f)) {
+        if (m.on) { GripPin(a, nullptr, nullptr); m.on = false; }
+        return;
+    }
+    GripPin(a, m.palm, m.rot, kPinHead, m.w);
+    m.on = true;
 }
 
 // A grip press on a contact: re-check, the co-op and enemy tests, then ask the game to knock the enemy down. COST (per press): the
@@ -933,7 +1347,9 @@ void GrabTick(int a, double now)
         if (st == 1) {
             float at[3] = { s.c.point[0], s.c.point[1], s.c.point[2] };
             HandCollisionArmTip(a, at);   // the hand NOW (the body has moved since the press); the press point if none
-            if (BodyGrabBeginLive(BgHand(a), s.c.ai, at)) {
+            float hm[12];
+            if (s.kneeS > 0.0 && HandCollisionHeadWorld(s.c.ai, hm)) { Xf34(hm, s.local, at); }   // KN1: the place on the head the hand closed on, wherever the hand is by now
+            if (BodyGrabBeginLive(BgHand(a), s.c.ai, at, s.kneeS > 0.0)) {
                 _snprintf_s(buf, sizeof(buf), _TRUNCATE, "the ragdoll came up %.0f ms after the press - body grab holds it at the hand",
                             (now - s.startS) * 1000.0);
                 GrabLine(a, "HOLD", s.c, buf);
@@ -967,7 +1383,8 @@ void GrabTick(int a, double now)
     if (s.phase == Phase::ThrowPending) {
         if (BodyGrabHandActive(BgHand(a)) && now - s.holdS < 0.1) { return; }
         bool sent = false;
-        if (s.throwIt && HandCollisionAiState(s.c.ai, s.c.id, s.c.player) == 1) { sent = CallAddLinVel(s.c.ai, s.vel); }
+        const int st = HandCollisionAiState(s.c.ai, s.c.id, s.c.player);
+        if (s.throwIt && (st == 1 || (st == 2 && s.kneeS > 0.0))) { sent = CallAddLinVel(s.c.ai, s.vel); }   // KN1: 2 = the knee has killed it
         const float sp = std::sqrt(s.vel[0] * s.vel[0] + s.vel[1] * s.vel[1] + s.vel[2] * s.vel[2]);
         _snprintf_s(buf, sizeof(buf), _TRUNCATE, "%s | hand %.2f m/s (%.2f %.2f %.2f) | ragdoll velocity %s", s.endWhy,
                     static_cast<double>(sp), static_cast<double>(s.vel[0]), static_cast<double>(s.vel[1]), static_cast<double>(s.vel[2]),
@@ -994,6 +1411,7 @@ int PushGrabSessionSolo()
 // more (the influence, SetShouldFall). Nothing resolved, no RTTI walk, no level query per update.
 void PushGrabTick()
 {
+    TakedownTick();
     if (!EnemyPushGrab || !SwitchesOn()) {
         for (int a = 0; a < 2; ++a) {
             g_a[a].wasContact = false;
@@ -1001,9 +1419,12 @@ void PushGrabTick()
             g_trk[a].meter.Reset();
             if (g_gs[a].phase == Phase::Holding) { BodyGrabEnd(BgHand(a), "enemy_push_grab or a needed switch went off"); }
             GripPin(a, nullptr, nullptr);
+            g_mag[a] = Mag{};
             if (g_gs[a].phase != Phase::Idle) { GrabIdle(a); }
             InterlockedExchange(&g_cmd[a], 0);
         }
+        g_knee = Knee{};
+        InterlockedExchange64(&g_kneeReadyMs, 0);
         return;
     }
     if (!Resolve()) { return; }
@@ -1030,6 +1451,7 @@ void PushGrabTick()
             tk.have = false;
             tk.speed = 0.0f;
         }
+        RealTick(a, now, g_gs[a].phase == Phase::Idle && !g_mag[a].on && FistState(reinterpret_cast<uintptr_t>(HandCollisionPlayer()), a) != 0);
         HandContact c{};
         const bool in = HandCollisionContact(a, &c);
         // Round B: while a zombie holds the player, a hand that closes on it and wrenches it away counts as a shove (the escape)
@@ -1047,7 +1469,13 @@ void PushGrabTick()
         } else {
             g_esc[a].Update(false, false, {}, 0.0f, 1.0f, 1.0f);
         }
-        if (in) {   // for the pad thread's grab machine
+        PubContact head{};
+        const bool reaching = !playerGrabbed && g_gs[a].phase == Phase::Idle && HeadMagnet(a, now, &head);
+        if (reaching) {
+            InterlockedIncrement(&g_pubSeq[a]);
+            g_pub[a] = head;
+            InterlockedIncrement(&g_pubSeq[a]);
+        } else if (in) {   // for the pad thread's grab machine
             InterlockedIncrement(&g_pubSeq[a]);
             g_pub[a] = PubContact{ c.ai, c.aiId, c.player, { c.point[0], c.point[1], c.point[2] }, c.tS, c.gapM, c.bodyIndex };
             InterlockedIncrement(&g_pubSeq[a]);
@@ -1058,7 +1486,7 @@ void PushGrabTick()
         else if (cmd == 2 || cmd == 3) { GrabEnd(a, cmd == 2, now); }
         GrabTick(a, now);
         // a hand that is grabbing (or whose grip the grab owns) does not push
-        const bool grabbing = g_gs[a].phase != Phase::Idle || g_padHolding[a] != 0 || playerGrabbed;
+        const bool grabbing = g_gs[a].phase != Phase::Idle || g_padHolding[a] != 0 || playerGrabbed || g_mag[a].on;   // MZ1: the magnet moves the drawn hand: no shove
         pg::PushResult r{ pg::PushTier::None, 0.0f, { 0.0f, 0.0f, 0.0f } };
         if (in) {
             r = pg::ClassifyPushTracked(c.realVel, tk.speed, c.outwardNormal, p);
@@ -1078,6 +1506,12 @@ void PushGrabTick()
                 Skip(a, c, why);
             } else if (FistState(reinterpret_cast<uintptr_t>(c.player), a) == 2) {
                 Skip(a, c, "a closed fist: the punch is its one hit (F1)");   // test 45: it was shoved to the ground on top of it
+            } else if (SignKillOwns(c.ai)) {
+                Skip(a, c, "both hands are at its head for a takedown (SG1)");
+            } else if (r.tier != pg::PushTier::KnockDown && TakedownCheck(c.ai, c.player) == static_cast<int>(takedown::Can::Assassinate)) {
+                Skip(a, c, "it can be taken from behind: a hand on it is no shove (H)");
+            } else if (r.tier != pg::PushTier::KnockDown && reaching && head.ai == c.ai) {
+                Skip(a, c, "an open hand at a head that can be taken is no shove (EX1)");
             } else if (r.speed >= kSlapMps && Across(c, r.dir)) {
                 Skip(a, c, "an open hand across it: a slap (F1), not a shove");
             } else {
@@ -1096,6 +1530,12 @@ void PushGrabTick()
             s.maxSpeed = 0.0f;
         }
     }
+    SignKillTick(now, playerGrabbed);   // SG1
+    static double s_magS = 0.0;
+    const float ease = static_cast<float>(std::fmin(0.05, now - s_magS) / 0.12);
+    s_magS = now;
+    for (int a = 0; a < 2; ++a) { MagnetTick(a, ease); }
+    KneeTick(now);   // KN1. COST: nothing held limp by the head = an exchange and two compares
     // The zombie range window (spec §2): what the detour saw in the last second, only when it saw anything.
     static double s_rngWinS = 0.0;
     if (g_rangeState == 1 && now - s_rngWinS >= 1.0) {
@@ -1210,7 +1650,7 @@ void PushGrabPoll(bool vrGrip, bool leftOwned, bool rightOwned, bool& withholdL1
         static bool s_prevDown[2] = {};
         if (gripDown && !s_prevDown[a] && !fresh && !g_m[a].Holding()) { MissLine(a, now); }
         s_prevDown[a] = gripDown;
-        const pushgrab::GrabEvent e = g_m[a].Update(gripDown, fresh, now, GrabBreakFreeS);
+        const pushgrab::GrabEvent e = g_m[a].Update(gripDown, fresh, now, InterlockedCompareExchange(&g_quietGrip[a], 0, 0) ? static_cast<float>(takedown::kHoldS) + GrabBreakFreeS : GrabBreakFreeS);
         if (e == pushgrab::GrabEvent::Start) {
             g_startC[a] = c;
             InterlockedExchange(&g_cmd[a], 1);
@@ -1234,6 +1674,17 @@ void PushGrabPoll(bool vrGrip, bool leftOwned, bool rightOwned, bool& withholdL1
     }
 }
 
+// KN1, pad thread: the kick button (as the game would get it) is down. True = this press is the knee's: the game does not get it.
+bool PushGrabKickPoll(bool down)
+{
+    static knee::Button s_b;
+    bool press = false;
+    const LONG64 at = InterlockedCompareExchange64(&g_kneeReadyMs, 0, 0);
+    const bool ours = s_b.Feed(down, at != 0 && static_cast<LONG64>(GetTickCount64()) - at < 150, &press);
+    if (press) { InterlockedExchange(&g_kneePress, 1); }
+    return ours;
+}
+
 bool PushGrabHandActive(int bodyGrabHand)
 {
     if (bodyGrabHand < 0 || bodyGrabHand > 1) { return false; }
@@ -1253,6 +1704,7 @@ bool PushGrabStagger(void* ai, void* player, const float origin[3], const char**
     uintptr_t meleeCtl = 0;
     if (!ReadPtr(reinterpret_cast<uintptr_t>(player) + kMeleeCtlOff, &meleeCtl) || !meleeCtl) { *why = "the melee controller is unreadable"; return false; }
     if (!CallHit(reinterpret_cast<void*>(meleeCtl), ai, g_crowdBump, origin)) { *why = "the body bump faulted"; return false; }
+    TakedownNoteStagger(ai, player);
     *why = "sent";
     return true;
 }
@@ -1297,6 +1749,39 @@ bool PushGrabImpactHit(void* ai, void* player, float damage, const float origin[
     return true;
 }
 
+bool PushGrabUnaware(void* ai, void* player, bool* gameTest) { return EnemyPushGrab && g_resolved == 1 && CanTake(ai, player, gameTest); }
+
+int PushGrabHeldCan(int hand, void* ai)
+{
+    if (hand < 0 || hand > 1 || !ai) { return 0; }
+    const GrabState& s = g_gs[hand];
+    return Taken(s) && s.c.ai == ai ? s.can : 0;
+}
+
+bool PushGrabTakedownStab(int hand, void* ai, const char* bone, const char* with, const float at[3], const float outW[3])
+{
+    if (!TakedownByHand || hand < 0 || hand > 1 || !ai) { return false; }
+    const auto quiet = [&](int a) { const GrabState& s = g_gs[a]; return Taken(s) && s.c.ai == ai; };
+    const bool other = quiet(1 - hand);
+    const takedown::Stab j = takedown::Judge(other || quiet(hand), !other, takedown::Vital(bone));
+    if (j == takedown::Stab::NotHeld) { return false; }
+    if (j != takedown::Stab::Kill) {
+        LOG("pushgrab: [TAKEDOWN] STAB %s hand into %s of the held enemy %p - no kill: %s", ArmName(hand), bone ? bone : "?", ai, j == takedown::Stab::NotVital ? "not its chest, neck or head" : "the hand that holds it");
+        return false;
+    }
+    GrabState& s = g_gs[1 - hand];
+    const char* why = "?";
+    const float was = PhysDmgHealth(ai), blow[3] = { -outW[0], -outW[1], -outW[2] };
+    TakedownKeep(ai, s.can);
+    const bool ok = TakedownKill(s.can, hand, ai, s.c.player, with, bone, at, blow, &why) > 0;   // EX1: with the x-ray and its slow motion, as every other one
+    const int st = HandCollisionAiState(ai, s.c.id, s.c.player);
+    LOG("pushgrab: [TAKEDOWN] %s %s hand's blade into %s, held by the other arm for %.1f s - enemy %p, health %.0f -> %.0f, %s | %s", ok && st == 2 ? "KILLED" : ok ? "HIT, NOT DEAD YET" : "*** NOT SENT ***",
+        ArmName(hand), bone, NowS() - s.startS, ai, static_cast<double>(was), static_cast<double>(PhysDmgHealth(ai)), st == 2 ? "dead" : st == 1 ? "down" : st == 0 ? "standing" : "gone", why);
+    s.quiet = false;
+    s.kneeS = 0.0;
+    return ok;
+}
+
 bool PushGrabKnockDown(void* ai, void* player, const char** why)
 {
     const char* dummy = nullptr;
@@ -1329,6 +1814,15 @@ bool PushGrabShove(void* ai, void* player, const float origin[3], bool hard, con
     return true;
 }
 bool PushGrabRagdollVel(void* ai, const float vel[3]) { return ai && vel && Resolve() && CallAddLinVel(ai, vel); }
+float PushGrabHeadPin(int side)
+{
+    if (side < 0 || side > 1 || !EnemyPushGrab) { return 0.0f; }
+    AcquireSRWLockShared(&g_gpLock);
+    const float w = g_gpOn[side] && g_gpMode[side] == kPinHead && GetTickCount64() - g_gpMs[side] < 150 ? g_gpW[side] : 0.0f;
+    ReleaseSRWLockShared(&g_gpLock);
+    return w;
+}
+bool PushGrabMagnet(int hand) { return hand >= 0 && hand <= 1 && g_mag[hand].on; }
 bool PushGrabHandPin(int side, float pos[3], float rot[9], int* mode)
 {
     if (side < 0 || side > 1 || !EnemyPushGrab) { return false; }
@@ -1339,7 +1833,7 @@ bool PushGrabHandPin(int side, float pos[3], float rot[9], int* mode)
         for (int i = 0; i < 9; ++i) { rot[i] = g_gpRot[side][i]; }
     }
     ReleaseSRWLockShared(&g_gpLock);
-    if (ok && mode) { *mode = 1; }   // kPinGrip
+    if (ok && mode) { *mode = g_gpMode[side]; }
     return ok;
 }
 

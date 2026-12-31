@@ -11,16 +11,43 @@
 #                                              The Following loads, also gets `use dlvr_clutter_no_following();`
 # HOW THE GAME LOADS IT (gamedll, DynamicObjectsManager): at a level load it builds "dynamic_objects_settings_" + ILevel::GetLevelName() +
 # ".scr", uses it when fs::does_file_exist says so, else "dynamic_objects_settings.scr". A later pak's copy of a path wins, so these files go
+# V1.3 D and BR3, the breakable things: under data/scripts/destroyableobjects/ also our presets (clutter/dlvr_*.chs) and the game's
+# chunk_objects_settings.scr with one ChunkRoot line per mesh (mesh -> the preset of its family, propphys_data.CHUNK_PRESETS), first in main().
 # into our own Data3.pak at the same paths. Reads the game read-only; refuses if the game's text is not what it expects.
-import argparse, glob, os, re, sys, zipfile
+import argparse, os, re, sys, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from propphys_data import CHUNK_PRESETS      # noqa: E402
+from gen_propphys import pak_list            # noqa: E402
 OURS = os.path.join(HERE, "clutter", "dlvr_clutter.scr")
 DIR = "data/scripts/dynamicobjects/"
+CHUNK_DIR = "data/scripts/destroyableobjects/"
+CHUNK_SCR = "chunk_objects_settings.scr"
+
+def chunk_meshes(ours):
+    """{mesh: preset} of what dlvr_clutter.scr declares as breakable, in its order; the family is in the line's comment"""
+    out = {}
+    for m, fam in re.findall(r'use DeclareChunk\(mesh = "([^"]+)"[^\n]*?// (\w+),', ours):
+        if out.setdefault(m, CHUNK_PRESETS[fam]) != CHUNK_PRESETS[fam]: raise SystemExit("%s has two presets" % m)
+    if len(re.findall(r'use DeclareChunk\(', ours)) != len(re.findall(r'use DeclareChunk\([^\n]*?// \w+,', ours)): raise SystemExit("a DeclareChunk line without its family")
+    return out
+
+def patch_chunks(text, meshes):
+    """the game's mesh -> preset list with a line for each of ours; refuses when the game names one itself"""
+    if "dlvr_" in text: raise SystemExit("already patched - read from a pak that holds our copy?")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    live = re.sub(r"//[^\n]*", "", text)
+    for m in meshes:
+        if re.search(r'ChunkRoot\(\s*"%s"' % re.escape(m), live, re.I): raise SystemExit("the game already has a ChunkRoot for %s" % m)
+    lines = text.splitlines(keepends=True)
+    main = next((k for k, l in enumerate(lines) if re.match(r"\s*sub\s+main\s*\(\s*\)", l)), None)
+    brace = None if main is None else next((k for k in range(main, len(lines)) if "{" in lines[k]), None)
+    if brace is None or lines[brace].strip() != "{": raise SystemExit("chunk_objects_settings.scr: main() is not laid out as expected")
+    return "".join(lines[:brace + 1] + ['    ChunkRoot("%s", "", "%s");%s' % (m, c, nl) for m, c in meshes.items()] + lines[brace + 1:])
 
 def game_files(game):
-    paks = [os.path.join(game, "DW", n) for n in ("Data0.pak", "Data1.pak", "Data2.pak", "Data3.pak")]
-    for d in sorted(glob.glob(os.path.join(game, "DW_DLC*"))): paks += sorted(glob.glob(os.path.join(d, "*.pak")))
+    paks = pak_list(game)          # without our own Data3.pak
     out = {}
     for p in paks:
         if not os.path.isfile(p): continue
@@ -69,7 +96,17 @@ def main():
         open(os.path.join(dst, name), "w", encoding="latin1", newline="").write(p)
         n += 1
         print("  %-48s (%s) + import, + use dlvr_clutter()" % (name, pak))
-    print("wrote %d patched settings files + dlvr_clutter.scr (%d declarations) to %s" % (n, ours.count("DeclarePhysics"), dst))
+    meshes = chunk_meshes(ours)
+    if meshes:
+        with zipfile.ZipFile(os.path.join(a.game, "DW", "Data0.pak")) as z:
+            game = z.read(CHUNK_DIR + CHUNK_SCR).decode("latin1")
+        cd = os.path.join(a.out, *CHUNK_DIR.strip("/").split("/"))
+        os.makedirs(cd, exist_ok=True)
+        open(os.path.join(cd, CHUNK_SCR), "w", encoding="latin1", newline="").write(patch_chunks(game, meshes))
+        own = sorted({c for c in meshes.values() if c.startswith("dlvr_")})
+        for c in own: open(os.path.join(cd, c), "w", encoding="latin1", newline="").write(open(os.path.join(HERE, "clutter", c), encoding="utf-8").read().replace("\n", "\r\n"))
+        print("  %s + %d ChunkRoot lines, %s" % (CHUNK_SCR, len(meshes), ", ".join(own)))
+    print("wrote %d patched settings files + dlvr_clutter.scr (%d declarations) to %s" % (n, len(re.findall(r"use Declare(?:Physics|Chunk)\(", ours)), dst))
 
 if __name__ == "__main__":
     main()

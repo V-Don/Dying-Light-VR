@@ -668,6 +668,7 @@ long g_invisInstall = 0;                // 0 not tried, 1 installed, -1 refused
 const char* g_invisWhy = nullptr;
 void* volatile g_blind[8] = {};         // PHYSICS N3: the AIs with something over their head; 0 = free
 volatile LONG g_nBlind = 0, g_blindAsked = 0;
+ULONGLONG g_blindMs[8] = {};            // ... since when; game thread
 // PHYSICS B1 probe (2026-12-18, log only): who asks the question, counted per caller - for a blind AI with the caller's caller too, for the
 // others (only while one is blind and the probe is on) the caller alone. CheatHiddenCallers hands the counts over.
 volatile LONG64 g_askKey[blindprobe::kSlots] = {};
@@ -768,8 +769,13 @@ bool CheatBlindAi(void* ai, bool blind)
         return true;
     }
     if (!blind || !CheatsAllowedNow() || !InstallHidden()) { return false; }
-    for (void* volatile& b : g_blind) { if (!b) { b = ai; InterlockedIncrement(&g_nBlind); return true; } }
+    for (int i = 0; i < 8; ++i) { if (!g_blind[i]) { g_blindMs[i] = GetTickCount64(); g_blind[i] = ai; InterlockedIncrement(&g_nBlind); return true; } }
     return false;
+}
+float CheatBlindS(void* ai)
+{
+    for (int i = 0; ai && i < 8; ++i) { if (g_blind[i] == ai) { return static_cast<float>(GetTickCount64() - g_blindMs[i]) * 0.001f; } }
+    return -1.0f;
 }
 long CheatHiddenCallers(bool probe, unsigned long long* key, long* n, long max, long* lost)
 {

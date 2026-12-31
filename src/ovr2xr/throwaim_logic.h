@@ -49,5 +49,55 @@ inline Aim Help(V3 from, V3 v, const Target* t, int n, float coneDeg = kConeDeg,
     }
     return best;
 }
+constexpr int kMaxTargets = 32;
+// Help among those that can be seen: whoever is nearest to the throw is looked at first, and the next one only when that one is hidden. The same answer as
+// looking at everybody first (a wall costs rays, the arc's picture asks 20 times a second). of[i] = whose target i is; see(of[i]) = nothing in between.
+template <class See>
+Aim HelpSeen(V3 from, V3 v, const Target* t, const int* of, int n, See see, int* hidden = nullptr, float coneDeg = kConeDeg)
+{
+    Target left[kMaxTargets];
+    int at[kMaxTargets], m = 0;
+    for (int i = 0; i < n && m < kMaxTargets; ++i) { left[m] = t[i]; at[m++] = i; }
+    for (;;) {
+        Aim a = Help(from, v, left, m, coneDeg);
+        if (a.i < 0) { return a; }
+        const int who = of[at[a.i]];
+        if (see(who)) { a.i = at[a.i]; return a; }
+        if (hidden) { ++*hidden; }
+        int k = 0;
+        for (int i = 0; i < m; ++i) { if (of[at[i]] != who) { left[k] = left[i]; at[k++] = at[i]; } }
+        m = k;
+    }
+}
+
+// The look for a wall, metres along the line to the enemy. ray(a, b, &hitM) says what is first between a and b: nothing, a wall, or a thing that hides nobody
+// (the thrown thing itself, what a hand holds) - the look goes on behind that. Piece by piece, because the engine's ray refuses more than 3 m
+// (physworld.cpp Cast). WT5 (Jay: "if a zombie is behind a wall thrown objects should not steer towards them"): the whole way for all that is thrown or kicked.
+enum class Ray { Clear, Wall, Own };
+constexpr float kRayM = 3.0f, kPieceM = 2.5f, kPastOwnM = 0.1f;
+template <class R>
+bool Walled(float fromM, float toM, R ray)
+{
+    float a = fromM;
+    for (int k = 0; k < 64 && toM - a > 1e-3f; ++k) {
+        const float b = std::fmin(toM, a + kPieceM);
+        float hit = b;
+        const Ray r = ray(a, b, &hit);
+        if (r == Ray::Wall) { return true; }
+        a = r == Ray::Own ? std::fmin(std::fmax(hit, a), b) + kPastOwnM : b;
+    }
+    return false;
+}
+// What the look met, and whether it hides the one aimed at. A prop: everybody but himself does (WT1). A weapon, a grenade, a kicked thing: over a way the one
+// ray can do, everything met hides him, as it always has; further off nothing was looked at until WT5, and there only what is no body hides him: whoever
+// stood in plain sight behind somebody else was aimed at, and still is.
+enum class Met { Own, Target, Body, Thing };
+inline Ray Hides(Met m, bool prop, float wayM)
+{
+    if (m == Met::Own) { return Ray::Own; }
+    if (m == Met::Thing) { return Ray::Wall; }
+    if (prop) { return m == Met::Target ? Ray::Own : Ray::Wall; }
+    return wayM > kRayM ? Ray::Own : Ray::Wall;
+}
 
 }  // namespace throwaim

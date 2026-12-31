@@ -175,6 +175,45 @@ static void fail_then_grips_redoes_all_poses()
     CHECK(m.pose == 0);
     CHECK(m.screen == Screen::Pose);
 }
+// BF1: the body poses after the arms'
+static Input Body(unsigned long long t, float grip, int n) { Input i = Grips(t, grip); i.vR = i.vL = 1; i.nR = i.nL = n; return i; }
+static int body_run(int posture)
+{
+    Machine m;
+    m.Open(posture, 5, true);
+    CHECK(m.SkipsToBody());
+    Input b = In(0); b.bDown = true; m.Tick(b);
+    b = In(kSkipHoldMs); b.bDown = true;
+    Cmd c = m.Tick(b);
+    CHECK(m.screen == Screen::Body && c.bodyPose == 0 && !c.closed && !c.cancel);   // the arms are measured already: B goes on to the body
+    b = In(3 * kSkipHoldMs); b.bDown = true; m.Tick(b);
+    CHECK(m.screen == Screen::Body);                                                 // the same press does not close it too
+    unsigned long long t = 10000;
+    m.Tick(Body(t, 0.0f, 0));
+    c = m.Tick(Body(++t, 1.0f, 0)); CHECK(c.bodyCollect == kStart);
+    c = m.Tick(Body(++t, 0.0f, 20)); CHECK(c.bodyCollect == kDiscard && m.pose == 0);   // let go too early: again
+    int kept = 0;
+    for (int k = 0; k < 9 && m.screen == Screen::Body; ++k) {
+        m.Tick(Body(++t, 0.0f, 0));
+        c = m.Tick(Body(++t, 1.0f, 0)); CHECK(c.bodyCollect == kStart);
+        c = m.Tick(Body(++t, 1.0f, kBodyTarget)); CHECK(c.bodyCollect == kKeep);
+        ++kept;
+        CHECK(c.bodyFinish == (m.screen == Screen::BodyDone) && (c.bodyFinish || c.bodyPose == kept));
+    }
+    c = m.Tick(In(t + kPassShowMs + 5)); CHECK(c.closed && m.screen == Screen::Closed);
+    return kept;
+}
+static void body_poses()
+{
+    CHECK(body_run(0) == 5);
+    CHECK(body_run(1) == 4);      // seated: no thighs
+    Machine m;
+    m.Open(0, 5, false);
+    CHECK(!m.SkipsToBody());      // no arms yet: B closes, as before
+    Input b = In(0); b.bDown = true; m.Tick(b);
+    b = In(kSkipHoldMs); b.bDown = true;
+    CHECK(m.Tick(b).closed);
+}
 static void b_tap_does_not_skip_b_hold_does()
 {
     Machine m = AtPose0();
@@ -265,6 +304,7 @@ int main()
     last_pose_asks_for_the_fit();
     pass_closes_after_the_show_time();
     fail_then_grips_redoes_all_poses();
+    body_poses();
     b_tap_does_not_skip_b_hold_does();
     skip_before_any_run_does_not_cancel_armfit();
     inactive_grip_reads_not_held();

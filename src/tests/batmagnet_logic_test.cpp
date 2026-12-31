@@ -2,6 +2,8 @@
 #include "../ovr2xr/batmagnet_logic.h"
 #include "../ovr2xr/weaponphys_logic.h"
 #include "../ovr2xr/weaponphys_table.inc"
+#include "../ovr2xr/wield_logic.h"
+#include "../ovr2xr/throwaim_logic.h"
 #include <cstdio>
 #include <string>
 using namespace batmag;
@@ -63,6 +65,55 @@ int main()
         if (f.find("bat_") == 0 || f.find("axe") == 0 || f.find("shovel") == 0 || f.find("sledge") == 0) { CHECK(is); }
     }
     CHECK(bats > 60 && bats < melee && !Bats(nullptr) && !Bats("") && !Bats("?"));
+    {   // BT1: props. The light ones as a grenade, about 9 m/s at 5 kg; heavier never faster; a heavier weapon never slower
+        CHECK(PropLeaves(3.0f, 0.3f, 1.0f) > 13.0f && PropLeaves(3.0f, 0.3f, 1.0f) <= 14.0f && PropLeaves(20.0f, 0.1f, 1.0f) > 19.0f && PropLeaves(20.0f, 0.1f, 1.0f) <= kMostMps);
+        CHECK(std::fabs(PropLeaves(6.0f, 5.0f, 1.0f) - 9.0f) < 0.3f && PropLeaves(30.0f, 5.0f, 3.2f) <= 11.0f);
+        for (float c = 3.0f; c < 25.0f; c += 1.0f) {
+            for (float kg = 0.1f; kg < 5.0f; kg += 0.1f) {
+                CHECK(PropLeaves(c, kg + 0.1f, 1.0f) <= PropLeaves(c, kg, 1.0f) && PropLeaves(c, kg, 3.0f) >= PropLeaves(c, kg, 1.0f) && PropLeaves(c + 1.0f, kg, 1.0f) >= PropLeaves(c, kg, 1.0f));
+            }
+        }
+        // the fan: the look first, never further to a side before nearer, and what the aim rule can reach through it at each speed
+        float yaw = 1.0f, loft = 0.0f, last = 0.0f;
+        int n = 0;
+        for (; Fan(n, &yaw, &loft); ++n) { CHECK((n || (yaw == 0.0f && loft == kLoftDeg)) && std::fabs(yaw) >= last); last = std::fabs(yaw); }
+        CHECK(n == 15 && !Fan(-1, &yaw, &loft));
+        const V3 w = Way({ 0.0f, 0.3f, -2.0f }, 0.0f, kLoftDeg, 10.0f);
+        CHECK(std::fabs(Len(w) - 10.0f) < 0.01f && w.z < -9.8f && w.y > 1.3f && std::fabs(w.x) < 1e-4f && Len(Way({ 0, 1, 0 }, 0, 0, 9)) == 0.0f);
+        int reached = 0, asked = 0;
+        for (const float mps : { 9.0f, 11.0f, 14.0f, 20.0f }) {
+            for (float side = -28.0f; side <= 28.0f; side += 4.0f) {
+                for (float m = 2.0f; m <= 0.85f * mps * mps / 9.81f && m <= 20.0f; m += 1.0f) {
+                    const V3 way = Way({ 0, 0, -1 }, side, 0.0f, m), from = { 0, 1.3f, 0 };
+                    const throwaim::Target t = { { way.x, 1.2f, way.z }, {} };
+                    bool on = false;
+                    for (int i = 0; !on && Fan(i, &yaw, &loft); ++i) { on = throwaim::Help(from, Way({ 0, 0, -1 }, yaw, loft, mps), &t, 1).i == 0; }
+                    ++asked;
+                    reached += on;
+                }
+            }
+        }
+        std::printf("BT1: the fan reaches %d of %d places within 28 degrees of the look\n", reached, asked);
+        CHECK(reached >= asked * 95 / 100);
+    }
+    {   // BT2: the throwables of the armory's list by the ItemType the game's own scripts give them (Data0.pak, inventory*.scr) and the numbers the logs show
+        struct Row { const char* item; int type; uintptr_t live; };        // live = the class it flies as when it is lit or thrown; 0 = a dropped item, always
+        static const Row k[] = {
+            { "throwable_decoy", 25, 0x178D800 }, { "throwable_bleedingdecoy", 25, 0x178D800 }, { "throwable_decoypoison", 25, 0x178D800 }, { "throwable_explosivedecoy", 25, 0x178D800 },
+            { "throwable_kurtbomb", 25, 0x178D800 }, { "throwable_dynamite", 26, 0x1793AC0 }, { "throwable_explosivegrenade", 26, 0x1793AC0 }, { "throwable_bleedinggrenade", 26, 0x1793AC0 },
+            { "throwable_poisongrenade", 26, 0x1793AC0 }, { "throwable_freezebomb", 26, 0x1793AC0 }, { "throwable_flashbang", 26, 0x1793AC0 }, { "throwable_hrgrenade_electric", 26, 0x1793AC0 },
+            { "throwable_control_the_horde", 26, 0x1793AC0 }, { "throwable_water", 26, 0x1793AC0 }, { "throwable_fuel", 26, 0x1793AC0 }, { "throwable_watermelon", 26, 0x1793AC0 },
+            { "throwable_molotov", 28, 0x17971D8 }, { "throwable_shurikenagen", 40, 0 }, { "throwable_burningshuriken", 40, 0 }, { "throwable_throwingaxeagen", 40, 0 },
+            { "throwable_throwingknifeagen", 40, 0 }, { "throwable_hrthrowingknife", 40, 0 }, { "melee_throwingstar", 40, 0 } };
+        for (const Row& r : k) {
+            const LiveClass c = r.live ? LiveClassOf(r.live) : LiveClass::World;
+            if (!dlvr::wield::LeftThrowable(r.type) || c == LiveClass::No) { ++g_fail; std::printf("FAIL: the bat does not take %s\n", r.item); }
+        }
+        CHECK(LiveClassOf(0x153F4E0) == LiveClass::World && LiveClassOf(0x178D800) == LiveClass::Firecracker);
+        CHECK(LiveClassOf(0x178D218) == LiveClass::No && LiveClassOf(0x179A968) == LiveClass::No && LiveClassOf(0) == LiveClass::No);   // enemies' spit
+    }
+    CHECK(SayOf(21, false, false) == Say::NoBat && SayOf(18, false, false) == Say::NoBat && SayOf(35, false, false) == Say::NoBat);   // guns, a bow
+    CHECK(SayOf(16, false, false) == Say::NoTip && SayOf(11, false, true) == Say::NoTip && SayOf(16, true, true) == Say::Bat && SayOf(12, true, false) == Say::NoBat);
     std::printf(g_fail ? "batmagnet_logic_test: %d FAILED\n" : "batmagnet_logic_test: all passed (%d of %d melee bodies bat)\n", g_fail ? g_fail : bats, melee);
     return g_fail ? 1 : 0;
 }

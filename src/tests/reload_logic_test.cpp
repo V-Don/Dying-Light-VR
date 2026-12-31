@@ -900,6 +900,19 @@ void RifleFiredEmptyFx()
 void LeftPressGoesToReloadOrTwoHand()
 {
     // Outcome 1: a press at the mag (Idle, in the grab zone) is the reload's - the two-handed hold is refused.
+    // LH1: a gun that waits for its rack or its magazine leaves every press away from its parts free
+    CHECK(!ReloadOwnsLeftPress(HandOnIt(Step::NeedsRack), false) && ReloadOwnsLeftPress(HandOnIt(Step::NeedsRack), true));
+    CHECK(!ReloadOwnsLeftPress(HandOnIt(Step::Empty), false) && !HandOnIt(Step::Idle));
+    CHECK(HandOnIt(Step::Pulling) && HandOnIt(Step::MagInHand) && HandOnIt(Step::FreshInHand) && HandOnIt(Step::Racking));
+    {   // LH2: anywhere down the magazine is as near as its grab spot; past its end and beside it is not
+        const float spot[3] = { 1.0f, 2.0f, 3.0f }, out[3] = { 0.0f, -1.0f, 0.0f };
+        const float mid[3] = { 1.03f, 1.94f, 3.0f }, low[3] = { 1.0f, 1.85f, 3.0f }, up[3] = { 1.0f, 2.05f, 3.0f };
+        float a = 0.0f, o = 0.0f;
+        CHECK(std::fabs(MagLineDist(mid, spot, out, kMagLineM, &a, &o) - 0.03f) < 1e-4f && std::fabs(a - 0.06f) < 1e-4f && std::fabs(o - 0.03f) < 1e-4f);
+        CHECK(std::fabs(MagLineDist(low, spot, out, kMagLineM, &a, &o) - 0.05f) < 1e-4f && a >= kUnderPistolM && o <= kUnderPistolOffM);
+        CHECK(std::fabs(MagLineDist(up, spot, out, kMagLineM, &a, &o) - 0.05f) < 1e-4f && a < 0.0f);
+        CHECK(std::fabs(MagLineDist(mid, spot, out, 0.0f, nullptr, nullptr) - std::sqrt(0.03f * 0.03f + 0.06f * 0.06f)) < 1e-4f);   // no line: the dot, as before
+    }
     CHECK(ReloadOwnsLeftPress(false, true));
     CHECK(TwoHandPressRefused(false, ReloadOwnsLeftPress(false, true)));
     // ... and mid-reload (a step live) anywhere, even outside every grab zone (e.g. the hand at the front grip while Empty).
@@ -1155,6 +1168,16 @@ int main()
     RifleFiredEmptyFx();
     LeftPressGoesToReloadOrTwoHand();
     PassCancelsTheHoldOnly();
+    {   // test 20: B pressed as the last gun went away, or with no gun: the next gun keeps its magazine; the next press is its own
+        PressCount c;
+        bool old = false;
+        CHECK(!c.Take(0, false, &old) && !old);
+        CHECK(!c.Take(1, false, &old) && old);
+        CHECK(!c.Take(1, true, &old) && !old);
+        CHECK(c.Take(2, true, &old) && !old);
+        CHECK(!c.Take(2, true, &old));
+        CHECK(!c.Take(3, false, nullptr) && !c.Take(3, true, nullptr) && c.Take(4, true, nullptr));
+    }
     std::printf("reload_logic_test: %d failure(s)\n", g_fail);
     return g_fail;
 }

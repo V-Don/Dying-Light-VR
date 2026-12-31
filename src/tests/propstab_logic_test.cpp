@@ -74,6 +74,17 @@ int main()
         for (int q = 0; q < 400; ++q) { std::snprintf(nm, sizeof(nm), "m%d", q); r.New(nm, 3); }
         CHECK(r.n == Readings::kMax && !r.New("one more", 1));
     }
+    {   // PP4: a clay pot's plant and an aluminium pan take no blade, whatever part is met; everything else as before
+        CHECK(MatOf("cloth", false) == Mat::Soft && MatOfProp("pot_flower_b.msh", "plant_pot", "cloth", false) == Mat::Solid);
+        for (const char* m : { "straw", "wood_soft", "polymer", "steel_sheet" }) { CHECK(MatOfProp("vase_a.msh", "", m, true) == Mat::Solid); }
+        for (const char* m : { "bottle_a", "carafe_a", "cup_b" }) { CHECK(NeverLodges(m, "") && MatOfProp(m, "", "wood_soft", false) == Mat::Solid); }   // BR1: glass
+    CHECK(!NeverLodges("bottle_crate_a", ""));
+    CHECK(MatOf("aluminium", false) == Mat::Sheet && MatOfProp("some_pan.msh", "pan_aluminium", "aluminium", true) == Mat::Solid);
+        CHECK(MatOfProp("bag_a.msh", "bag", "cloth", false) == Mat::Soft && MatOfProp("ladder.msh", "ladder", "aluminium", false) == Mat::Sheet);
+        CHECK(MatOfProp(nullptr, nullptr, "wood_soft", false) == Mat::Wood);
+        In pot = Stab(MatOfProp("pot_flower_b.msh", "", "cloth", false), Form::Point, 12.0f, 5.0f);
+        CHECK(Decide(pot).v == V::Solid);
+    }
     // ---- the far side ----
     i = Stab(Mat::Soft, Form::Point, 6.0f, 3.0f);
     i.throughM = 0.03f;

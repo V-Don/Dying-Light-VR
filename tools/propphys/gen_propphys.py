@@ -4,7 +4,7 @@
 #   python tools/propphys/gen_propphys.py --game "D:/Steam/steamapps/common/Dying Light" [--logs <log zip or folder> ...]
 #
 # Inputs, all READ-ONLY (charter rule 5 - nothing is written to the game folder and none of its files are copied into the repo):
-#   - the game's PROP PRESETS from the installed paks (DW/Data0-3.pak, then every DW_DLC*/*.pak; a later pak's copy wins):
+#   - the game's PROP PRESETS from the installed paks (DW/Data0-2.pak - Data3.pak is ours -, then every DW_DLC*/*.pak; a later pak's copy wins):
 #       data/scripts/destroyableobjects/*.chs + chunkscripts/*.chs, data/scripts/dynamicobjects/*.chs (density, physics config, mass,
 #       chunks, health, sounds), chunk_objects_syntax.def (the named densities), data/odephysics/single/*.phx (the physics configs);
 #   - every MESH name in the game's resource packs (DW*/Data/*.rpack, RP6L file table, type 0x10) and the pack it ships in;
@@ -24,8 +24,12 @@ SURF = ["Unknown", "Flexible", "Fire", "Water", "Snow", "Sand", "Gravel", "Grass
         "Tarmac", "Glass", "Ice", "Metal", "Stone"]   # = gen_weaponphys.py's SURF (data/enums/surface_id.def order)
 
 # ------------------------------------------------------------------ the paks
+# THE GAME'S OWN PAKS, and never DW/Data3.pak: the game ships that one with nothing but a placeholder in it (132 bytes), so all that an installed one
+# holds is THIS MOD's. Read as the game's, our own list and presets would come back as input (round 22). Same output with and without the mod.
+GAME_PAKS = ("Data0.pak", "Data1.pak", "Data2.pak")
+OUR_PAK = "data3.pak"
 def pak_list(game):
-    paks = [os.path.join(game, "DW", n) for n in ("Data0.pak", "Data1.pak", "Data2.pak", "Data3.pak")]
+    paks = [os.path.join(game, "DW", n) for n in GAME_PAKS]
     paks = [p for p in paks if os.path.isfile(p)]
     for d in sorted(glob.glob(os.path.join(game, "DW_DLC*"))):
         paks += sorted(glob.glob(os.path.join(d, "*.pak")))
@@ -346,6 +350,8 @@ def kg_for(f, size):
 
 # ------------------------------------------------------------------ the approved clutter list
 APPROVED = os.path.join(HERE, "clutter", "approved.tsv")
+# meshes The Following declares itself: our line for them is in the sub it does not load (reason 53)
+LEVEL_SCOPED = {"brick_a", "tin_basin_a", "chair_folding_a", "barrel_plastic_a", "water_tank_barricade_a"}
 def approved_clutter(path=APPROVED):
     """[(mesh as written, skin as written, family in the comment, maps, its own reason or None)] in the file's order: the only lines dlvr_clutter.scr may
     hold. A line with its own reason is for every map but The Following"""
@@ -430,7 +436,7 @@ def main():
                 and not never_prop(m) and not s["cls"].startswith(tuple(D.NEVER_CLASSES)) and s["cls"] not in D.THROWN_CLASSES and s["cls"] not in D.LOOT_CLASSES}
     presetPool = {m for m in allMeshes if preset_of(m) and not m.startswith(EXCLUDE_PREFIX) and not never_prop(m)}
     likePool = {m for m in allMeshes if named_like_preset(m) and not m.startswith(EXCLUDE_PREFIX) and not never_prop(m)}
-    candPool = {m for m in allMeshes if prop_like(m, famWords)} | seenPool | presetPool | likePool | {m for m in D.MESH_PINS if "#" in m and m in allMeshes}   # a pinned broken piece has its row
+    candPool = {m for m in allMeshes if prop_like(m, famWords)} | seenPool | presetPool | likePool | ({m for m in D.MESH_PINS if "#" in m} | D.HAND_PICKED) & allMeshes   # a pinned broken piece and a mesh picked by hand have their row
     rows = {}
     for m in sorted(candPool):
         key, tok = family_of(m, tokens)
@@ -468,13 +474,14 @@ def main():
     approved = approved_clutter()
     wantedPairs = set(clutter)
     have = {(norm_mesh(m), sk.lower()) for m, sk, _, _, _ in approved}
-    proposals = [("add", k) for k in sorted(wantedPairs - have)] + [("drop", k) for k in sorted(have - wantedPairs - set(D.CLUTTER_KEEP))]
+    chunk_pair = lambda k: any((norm_mesh(m), sk.lower()) == k and fam in D.CHUNK_FAMILIES for m, sk, fam, _, _ in approved)   # chosen by hand, not from the clutter families
+    proposals = [("add", k) for k in sorted(wantedPairs - have)] + [("drop", k) for k in sorted(have - wantedPairs - set(D.CLUTTER_KEEP)) if not chunk_pair(k) and k[0] not in D.HAND_PICKED]
     clutter = {(norm_mesh(m), sk.lower()): dict(raw=m, skin=sk, fam=f, nmaps=n, own=r) for m, sk, f, n, r in approved}   # in the file's order
-    reasonOf = lambda c: D.CLUTTER_REASON if c["own"] is None else c["own"]
-    clutterRows = [(m, sk, "PhysicsObject", reasonOf(clutter[(m, sk)]), 2) for (m, sk) in sorted(clutter)]
+    chunk = lambda c: c["fam"] in D.CHUNK_FAMILIES   # V1.3 D: the breakable pots
+    reasonOf = lambda c: (D.CHUNK_REASON if chunk(c) else D.CLUTTER_REASON) if c["own"] is None else c["own"]
+    clutterRows = [(m, sk, "ChunkObject" if chunk(clutter[(m, sk)]) else "PhysicsObject", reasonOf(clutter[(m, sk)]), 2) for (m, sk) in sorted(clutter)]
     # the table holds one row per mesh + skin, except LEVEL_SCOPED (MAIN, round 17): our own-reason line is not loaded in The Following, so there
     # the game's own any-skin row (scope 1) stays next to ours and is the true one. Any other overlap stops the generator.
-    LEVEL_SCOPED = {"brick_a"}
     for m, sk in clutter:
         both = [r for r in dyn if r[0] == m and r[1] in ("", sk)]
         if both and (m not in LEVEL_SCOPED or clutter[(m, sk)]["own"] is None or any(r[4] != 1 or r[1] for r in both)):
@@ -490,8 +497,8 @@ def main():
     def lines(own):
         for c in clutter.values():
             if (c["own"] is not None) != own: continue
-            cw('    use DeclarePhysics(mesh = "%s", skin = "%s", reason = %d);   // %s, %d map%s\n' % (
-                c["raw"], c["skin"], reasonOf(c), c["fam"], c["nmaps"], "" if c["nmaps"] == 1 else "s"))
+            cw('    use %s(mesh = "%s", skin = "%s", reason = %d);   // %s, %d map%s\n' % (
+                "DeclareChunk" if chunk(c) else "DeclarePhysics", c["raw"], c["skin"], reasonOf(c), c["fam"], c["nmaps"], "" if c["nmaps"] == 1 else "s"))
         cw("}\n")
     lines(False)
     cw("\n// Used by the default settings file only, so not in The Following: its own list declares these for any skin, touches included, and an exact\n"

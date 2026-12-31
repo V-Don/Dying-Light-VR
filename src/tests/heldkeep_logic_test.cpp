@@ -94,6 +94,22 @@ int main()
         for (double t = 10; t < 20000; t += 10) { n += k.Step(At(t, kBomb, 0, true)).hand >= 0; }
         CHECK(n == kTries);
     }
+    {   // test 20, 16:59:32: the pistol thrown, the game's rifle 0.17 s later
+        RightHand r; r.weapon = true; r.ownFresh = true; r.ownEmptied = true;
+        CHECK(GameFilled(r) == Filled::AfterLetGo);
+        r.userChose = true; CHECK(GameFilled(r) == Filled::No);                               // the D-pad right after a throw
+        r.userChose = false; r.ownEmptied = false; CHECK(GameFilled(r) == Filled::No);        // a draw, a pick-up, a pass into it: ours
+        r.ownFresh = false; CHECK(GameFilled(r) == Filled::No);                               // it holds what it held
+        r.wasFists = true; CHECK(GameFilled(r) == Filled::FromFists);
+        r.loading = true; CHECK(GameFilled(r) == Filled::AtLoad);
+        r.weapon = false; r.ownFresh = r.ownEmptied = true; CHECK(GameFilled(r) == Filled::No);
+    }
+    {   // test 22: the left baton is let go, the right one becomes a rifle
+        const Other o{ 0, 0x5710, 1000.0 + kOtherMs };
+        CHECK(GiveBack(o, 0x5DD0, true, false, 1000.0) && GiveBack(o, 0, true, false, 1034.0));
+        CHECK(!GiveBack(o, 0x5710, true, false, 1000.0) && !GiveBack(o, 0x5DD0, true, true, 1000.0) && !GiveBack(o, 0x5DD0, false, false, 1000.0) && !GiveBack(o, 0x5DD0, true, false, 1700.0));
+        CHECK(!GiveBack(Other{}, 0x5DD0, true, false, 0.0));
+    }
     std::printf("heldkeep_logic: %d ok, %d failed\n", g_ok, g_bad);
     return g_bad != 0;
 }

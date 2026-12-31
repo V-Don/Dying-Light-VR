@@ -17,6 +17,7 @@
 namespace dlvr {
 
 extern bool  PhysicalDamage;        // physical_damage
+extern bool  MeleeSureHit;          // melee_sure_hit - the game's own swing line hits too, not only the weapon's contacts. DEFAULT ON
 extern float PhysicalDamageScale;   // physical_damage_scale
 extern float PhysicalArmKg;         // physical_arm_kg - the arm behind a blow (strength scales this later)
 extern bool  PropSpikeStick;        // prop_spike_stick - a prop that lands spike-first deep enough stays in the body
@@ -34,17 +35,31 @@ void PhysDmgEndHit(int hand);
 // W2 (weaponbody.cpp): a contact was judged - this is its ONE damage. The game's own hit carries it when a swing is on (PhysDmgBeginHit
 // answers with it, and with "no call" for anything that touches nobody); without a swing, or when that hit finds no one within kOrderMs, the
 // game's collision hit does (PushGrabImpactHit, as a thrown prop's). Never both. origin: where the blow comes from.
-void PhysDmgContact(int hand, void* ai, int id, const physdmg::Strike& st, const char* kind, const char* bone, const float origin[3]);
+// bucket: it met the bucket on his head (headshield.h): a share of the damage, taken off when it goes out.
+void PhysDmgContact(int hand, void* ai, int id, const physdmg::Strike& st, const char* kind, const char* bone, const float origin[3], bool bucket = false);
+void PhysDmgForget(void* ai, int id);   // the blow was something else (an assassination): its waiting damage does not go out
 void PhysDmgContactTick(uintptr_t player, int hand);   // each update the weapon is judged
 physdmg::StrikeCfg PhysDmgCfg();
 // F1 (weaponbody.cpp): a bare closed fist met this enemy: ONE damage, by its energy. The game's own fist hit carries it, of either hand; if no
 // swing reaches it within kOrderMs, the collision hit does. WeaponBodyPunched is told what it took.
-void PhysDmgPunch(int hand, void* ai, int id, float mps, const char* bone, const float origin[3]);
+void PhysDmgPunch(int hand, void* ai, int id, float mps, const char* bone, const float origin[3], bool bucket = false);
 // F2 (weaponflight.cpp): what flies hit this enemy: the damage of its energy on the same scale as a swing's, by the collision hit. Returns it (game
 // health); *took = what it cost (< 0 = not readable).
 float PhysDmgFlightHit(uintptr_t player, void* ai, const physdmg::Strike& st, const float origin[3], float* took, const char** why);
 float PhysDmgPunchDamage(float mps);      // what a punch of this speed takes, in game health
+// PP2: break a breakable prop (a ChunkObject: a pot, a bottle) by the game's own damage call. id = its engine id (it must still be that object); at = where it was
+// hit, vel = its way (both world). True = it broke, once. False = *why: not a ChunkObject, another build of the game, already broken, ... Game thread only.
+// The object may go in the next engine step: read nothing of it afterwards without BodyGrabObjectAlive.
+bool PropBreak(void* obj, int id, const float at[3], const float vel[3], const char** why);
+// Its health is used up: the engine broke it, whatever is still there of it. False also when it is no ChunkObject.
+bool PropIsBroken(void* obj, int id);
+float PhysDmgBlunt(float kg, float mps);    // KL1: what a blunt weapon of this weight deals that flies in this fast, in game health at the session's level
+// KL2: what kind of mind it has ("ZombieLogicModule", "HumanLogicModule" ...), "" = not found; *health = the largest of its parts' now, < 0 = not readable
+void PhysDmgMind(void* ai, char* out, size_t n, float* health);
 float PhysDmgHealth(void* ai);            // the least of its body's and its head's and limbs' health; < 0 = not readable
+
+// What a weapon strikes with: the game's surface id of its heaviest part but the grip, by the catalogue (12 wood, 17 metal ...); -1 = not known.
+int PhysDmgStrikeSurface(const char* mesh);
 
 // The held weapon's / a mesh's sharpness from its profile: 1 has an edge or a point, 0 blunt only, -1 no profile yet.
 int PhysDmgHeldSharp(int hand);

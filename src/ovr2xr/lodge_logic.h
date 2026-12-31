@@ -150,6 +150,46 @@ inline Slide SlideStep(float slide, const SlideIn& in)
     o.out = s >= d;
     return o;
 }
+// ---- SK1 (test 22, 22:43:22): the follow-through of a swing is no pull ----
+// An axe 14 cm deep in a goon; the hand ran on to 0.78 m beside it within 0.17 s and 0.25 m out along its line: at the end of kGraceMs that read as a pull of
+// 301 N. So for a weapon that was SWUNG in: until the hand has slowed down once (at most kFollowMs) nothing pulls it. Where the hand is then is its rest: the
+// pull counts from there, and only while the hand is somewhere along the line, not far beside it.
+constexpr unsigned kFollowMs = 350, kFollowLeastMs = 60;
+constexpr float kFollowSlowMps = 1.5f;
+constexpr float kLineCos2 = 0.2f;        // (0.5 of the sideways gap): within 63 degrees of its line
+constexpr float kHeavyMul = 1.5f;        // a goon, a demolisher: 195 N for an axe
+constexpr float kRestMaxM = 0.40f;       // of the rest's gap, this much does not count toward losing the weapon
+struct Follow { bool on = false, swung = false; float restAlong = 0.0f, restGap = 0.0f; };
+// Each update. hand = the hand from the seat; mps < 0 = not known this time. True on the update it ends.
+inline bool FollowStep(Follow& f, unsigned long long ageMs, float mps, float alongM, float gapM)
+{
+    if (!f.swung) { return false; }
+    if (f.on) {
+        if (ageMs < kFollowMs && !(ageMs >= kFollowLeastMs && mps >= 0.0f && mps < kFollowSlowMps)) { return false; }
+        f.on = false;
+        f.restAlong = alongM > 0.0f ? alongM : 0.0f;
+        f.restGap = gapM;
+        return true;
+    }
+    if (alongM < f.restAlong) { f.restAlong = alongM > 0.0f ? alongM : 0.0f; }   // the hand comes back: the rest comes with it
+    if (gapM < f.restGap) { f.restGap = gapM; }
+    return false;
+}
+// what SlideStep may count as the pull (m along the way out)
+inline float PullAlong(const Follow& f, float alongM, float gapM)
+{
+    if (!f.swung) { return alongM; }
+    return f.on || alongM <= 0.0f || alongM * alongM < kLineCos2 * gapM * gapM ? 0.0f : alongM - f.restAlong;
+}
+// what counts toward a body tearing it from the hand (TornOff): how far it has gone since the rest
+inline float TearGap(const Follow& f, float gapM) { return !f.swung ? gapM : f.on ? 0.0f : gapM - f.restGap; }
+// what counts toward the hand losing it (HandLost)
+inline float LoseGap(const Follow& f, float gapM)
+{
+    if (!f.swung) { return gapM; }
+    return f.on ? 0.0f : gapM - (f.restGap < kRestMaxM ? f.restGap : kRestMaxM);
+}
+
 // The way in that is still to go after the first touch of the flesh: slide falls to 0 at the speed it came with.
 inline float SinkStep(float slide, float mps, float dt)
 {
@@ -184,8 +224,9 @@ constexpr float kStaysInM = 0.005f;
 // X1b (Jay: "they occasionally tear from the grip if the enemy recoils"): ONE hand on a lodged weapon is torn off when the BODY pulls
 // away (its bone moving from the hand at kRecoilMps or more - the player's own yank leaves the bone still) and the hand's spring
 // carries kGripN or more (1200 N/m: 0.25 m of stretch) for kTearMs. Two hands are not torn off: they are dragged.
-constexpr float kGripN = 300.0f, kHandSpringNPerM = 1200.0f, kRecoilMps = 0.8f;
-constexpr unsigned kTearMs = 60;
+// MI1 (test 28: 6 of 11 were torn off after 0.1 - 0.7 s): 300 -> 480 N (0.40 m), 60 -> 120 ms.
+constexpr float kGripN = 480.0f, kHandSpringNPerM = 1200.0f, kRecoilMps = 0.8f;
+constexpr unsigned kTearMs = 120;
 struct Recoil { unsigned long long since = 0; };
 inline bool TornOff(Recoil& r, unsigned long long now, bool two, float gapM, float pinAwayMps)
 {

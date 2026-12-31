@@ -238,6 +238,25 @@ int main()
         CHECK(SlowOf(ms1, drag, 4, 20.0f, &at, &from, &to) == kSlowSteady);
         CHECK(SlowOf(ms1, kept, 4, 20.0f, &at, &from, &to) == kSlowNone && SlowOf(ms1, step, 0, 20.0f, &at, &from, &to) == kSlowNone);
     }
+    {   // KK1: by weight, without a jump; the lightest as a grenade, 15 kg a shove, heavier never faster
+        std::printf("%6s %10s %10s\n", "kg", "kick m/s", "dropkick");
+        for (const float M : { 1.0f, 3.0f, 5.0f, 8.0f, 12.0f, 15.0f, 20.0f }) { std::printf("%6.0f %10.1f %10.1f\n", M, PropLeaves(M, kStand, false, LeaveMps(10, M, 20)), PropLeaves(M, kDrop, false, LeaveMps(25, M, 20))); }
+        for (const int st : { static_cast<int>(kStand), static_cast<int>(kDrop) }) {
+            float was = 99.0f;
+            for (float M = 0.1f; M < 100.0f; M += 0.1f) {
+                const float v = PropLeaves(M, st, false, LeaveMps(Kg(st), M, 20.0f));
+                CHECK(v <= was + 1e-4f && (was > 90.0f || was - v < 0.25f) && v <= kPropTopMps + 1e-3f && v > 0.0f);
+                was = v;
+            }
+        }
+        CHECK(ByWeight(1.0f, kStand) == 18.0f && std::fabs(ByWeight(15.0f, kStand) - 3.0f) < 1e-3f && ByWeight(5.0f, kStand) > 11.0f && ByWeight(5.0f, kStand) < 13.0f);
+        CHECK(PropLeaves(3.0f, kStand, true, 4.0f) == 4.0f && PropLeaves(3.0f, kSlideLoop, false, 4.0f) == 4.0f);
+        // whom that speed cannot reach is not aimed at: 12 kg not at 8 m, 3 kg yes
+        V3 want;
+        float t = 0.0f;
+        CHECK(!throwaim::Arc({ 0, 0.4f, 0 }, { 0, 1.15f, -8.0f }, ByWeight(12.0f, kStand), throwaim::kG, &want, &t) && throwaim::Arc({ 0, 0.4f, 0 }, { 0, 1.15f, -8.0f }, ByWeight(3.0f, kStand), throwaim::kG, &want, &t));
+        CHECK(PotOutlives(0, 0.0f) && PotOutlives(40, 0.0f) && PotOutlives(200, 1.0f) && !PotOutlives(200, 0.0f) && !PotOutlives(300, 1.0f) && !PotOutlives(-1, 1.0f));
+    }
     std::printf("propkick: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;
 }

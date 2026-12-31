@@ -1,8 +1,12 @@
 // propsound.cpp - see propsound.h. Read from OUR engine e9fbfc2c and gamedll 97046bba (2026-12-25); by name, but for the mixer check:
 //   IGSObject::PlaySound3D(name, const vec3& at, bool loop, float vol, float min, float pitch, unsigned bus) (+2543A0): [[this+32]+72] = the owner,
 //     0 -> it returns 0; the mixer's NewSound, then start. The game's own callers give loop 0, vol 1, min -1 or 50, pitch 1, bus 0.
-//   IControlObject::MakeNoise(float radius, int type, float strength, const vec3* at, IGSObject* by) (+13F930): asks every object in the box whether it
-//     IsNoiseReceiver, and calls OnHearNoise on those within radius; then the level's. The game's own wrapper (+1182560) gives strength 0.
+//   NS1 (2026-12-29): the engine's IControlObject::MakeNoise reaches NOBODY: it calls OnHearNoise, and none of the gamedll's 570 control objects nor its
+//     levels has one of its own (the engine's is a bare ret). Used here from round 17 to 24. The game's own way, gamedll:
+//     +1B3940(level[+9F0], source, type, at, radius, string, 0x21, -1): asks each AI slot 339 (distance < radius x its HEARING_SENSITIVITY), then tells
+//     it by slot 340 (+5E8030) -> its senses' slot 4 (a zombie's +10F3160, then +6BF330 for all): slot 3 takes types 0-3, 5, 7, 9, 11, 12, 16, 17, 26 (32 a
+//     human's), NOT 8; then "where I last knew the source to be" becomes THE PLACE OF THE NOISE, not the source's own. So it goes for the noise, taking
+//     it for the player. One that has known the player for less than 5 s takes only a noise he could have made: within (his speed + 3 m/s) x that time.
 //   PlayerDI: +0x18 IControlObject, +0x28 IGSObject (its RTTI base list). It does NOT carry the wrapper's vtable slot, so the export is called.
 // SAFETY (calibsound.cpp's rule): PlaySound3D holds the engine's sound lock inside, so it is NOT in __try; all it depends on is read before.
 #include "propsound.h"
@@ -10,8 +14,11 @@
 
 #include <windows.h>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
+#include "bodygrab.h"   // BodyGrabAisNear - NS1
+#include "cheats.h"     // CheatsAllowedNow - NS1: is this a game alone?
 #include "../common/buildrva.h"
 #include "../common/log.h"
 
@@ -24,18 +31,18 @@ bool PropNoise = true;
 
 namespace {
 
-constexpr size_t kCtlOff = 0x18, kGsoOff = 0x28;
+constexpr size_t kGsoOff = 0x28;
 constexpr uintptr_t kMixerRva = 0xA3EE58, kFmodVtRva = 0x82A6F0;   // as calibsound.cpp / gunsound.cpp
 
 struct TtlString { const char* p; uint32_t size, cap; };
 using FnPlay3D = int(__fastcall*)(void* gso, const TtlString* name, const float* at, bool loop, float vol, float minM, float pitch, unsigned bus);
-using FnNoise = void(__fastcall*)(void* ctl, float radius, int type, float strength, const float* at, void* by);
 
 propsound::Gate g_gate;
 int g_faults = 0;
 unsigned g_played = 0, g_dropped = 0, g_noises = 0, g_failed = 0;
 
-struct Fns { uintptr_t eng = 0; FnPlay3D play = nullptr; FnNoise noise = nullptr; };
+using FnLevel = void*(__fastcall*)(const void* gso);
+struct Fns { uintptr_t eng = 0; FnPlay3D play = nullptr; FnLevel level = nullptr; };
 const Fns& Get()
 {
     static Fns s;
@@ -43,9 +50,8 @@ const Fns& Get()
         if (HMODULE en = GetModuleHandleA("engine_x64_rwdi.dll")) {
             s.eng = reinterpret_cast<uintptr_t>(en);
             s.play = reinterpret_cast<FnPlay3D>(GetProcAddress(en, "?PlaySound3D@IGSObject@@QEAAHAEBV?$string_base@D@ttl@@AEBVvec3@@_NMMMI@Z"));
-            s.noise = reinterpret_cast<FnNoise>(GetProcAddress(en, "?MakeNoise@IControlObject@@QEAAXMHMPEBVvec3@@PEAVIGSObject@@@Z"));
-            LOG("[PROPSOUND] the engine's PlaySound3D %s, MakeNoise %s", s.play ? "found" : "*** NOT found: props are silent ***",
-                s.noise ? "found" : "*** NOT found: enemies do not hear props ***");
+            s.level = reinterpret_cast<FnLevel>(GetProcAddress(en, "?GetLevel@IGSObject@@QEBAPEAVILevel@@XZ"));
+            LOG("[PROPSOUND] the engine's PlaySound3D %s", s.play ? "found" : "*** NOT found: props are silent ***");
         }
     }
     return s;
@@ -62,11 +68,52 @@ bool Ready(uintptr_t mixerAt, uintptr_t fmod, uintptr_t player)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-bool CallNoise(FnNoise fn, uintptr_t player, float r, int type, const float* at)
+// NS1: the game's own way of a noise (propsound.cpp's head has what was read). The bytes are compared before the first call.
+constexpr uintptr_t kNoiseRva = 0x1B3940, kFilterRva = 0x6C21C0, kHeardRva = 0x5E8030;
+constexpr size_t kNoiseMgrOff = 0x9F0, kSenseOff = 0x1038, kHeardAtOff = 0x860;   // level -> the noises' owner; AI -> its senses -> the place of the last noise it took
+constexpr unsigned char kNoiseIs[32] = { 0x48,0x85,0xD2,0x0F,0x84,0x38,0x07,0x00,0x00,0x48,0x89,0x54,0x24,0x10,0x55,0x41,0x54,0x41,0x55,0x41,0x57,0x48,0x81,0xEC,0xC8,0x00,0x00,0x00,0x48,0x8B,0xE9,0x4D };
+constexpr unsigned char kFilterIs[40] = { 0x48,0x89,0x5C,0x24,0x08,0x57,0x48,0x83,0xEC,0x30,0x49,0x8B,0xF9,0x41,0x83,0xF8,0x20,0x77,0x17,0x49,0x63,0xC0,0x48,0xBA,0xAF,0x1A,0x03,0x04,0x01,0x00,0x00,0x00,0x48,0x0F,0xA3,0xC2,0x73,0x04,0xB3,0x01 };
+constexpr unsigned char kHeardIs[32] = { 0x48,0x89,0x5C,0x24,0x10,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xEC,0xA0,0x00,0x00,0x00,0x4C,0x8B,0xA1,0x58,0x0D,0x00,0x00,0x45,0x33 };
+using FnNoise = void(__fastcall*)(void* mgr, void* source, int type, const float* at, float radius, const TtlString* what, int alsoAs, float mul);
+// The string is only read (the game's callers hand over a constant or one of their own stack, and free it themselves): ours is static and empty.
+const TtlString kNoWhat{ "", 0, 0 };
+
+bool Same(uintptr_t at, const unsigned char* is, size_t n)
+{
+    __try { return std::memcmp(reinterpret_cast<const void*>(at), is, n) == 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+FnNoise NoiseFn(uintptr_t* base)
+{
+    static int s_state = 0;   // 0 not looked, 1 it is there, -1 it is not
+    static uintptr_t s_base = 0;
+    if (!s_state) {
+        s_base = reinterpret_cast<uintptr_t>(GetModuleHandleA("gamedll_x64_rwdi.dll"));
+        if (!s_base) { return nullptr; }
+        const bool a = Same(s_base + ::dlvr::buildrva::Gd(kNoiseRva), kNoiseIs, sizeof(kNoiseIs)), b = Same(s_base + ::dlvr::buildrva::Gd(kFilterRva), kFilterIs, sizeof(kFilterIs)),
+                   c = Same(s_base + ::dlvr::buildrva::Gd(kHeardRva), kHeardIs, sizeof(kHeardIs));
+        s_state = a && b && c ? 1 : -1;
+        LOG("[PROPSOUND] the game's own noise call (+1B3940) %s", s_state > 0 ? "is the one we know: enemies hear props" : "*** is NOT the one we know in this build: enemies do not hear props ***");
+    }
+    *base = s_base;
+    return s_state > 0 ? reinterpret_cast<FnNoise>(s_base + ::dlvr::buildrva::Gd(kNoiseRva)) : nullptr;
+}
+// 1 = made, 0 = there is no level or no owner of the noises, -1 = it faulted
+int CallNoise(FnNoise fn, FnLevel level, uintptr_t player, float r, int type, const float* at)
 {
     __try {
-        fn(reinterpret_cast<void*>(player + kCtlOff), r, type, 0.0f, at, reinterpret_cast<void*>(player + kGsoOff));
-        return true;
+        const auto lv = reinterpret_cast<uintptr_t>(level(reinterpret_cast<const void*>(player + kGsoOff)));
+        void* const mgr = lv ? *reinterpret_cast<void* const*>(lv + kNoiseMgrOff) : nullptr;
+        if (!mgr) { return 0; }
+        fn(mgr, reinterpret_cast<void*>(player), type, at, r, &kNoWhat, 0x21, -1.0f);   // 0x21, -1: as nearly all of the game's own callers
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+// Did this enemy take the noise? Its senses then remember exactly this place.
+bool Took(const void* ai, const float* at)
+{
+    __try {
+        const auto s = *reinterpret_cast<const uintptr_t*>(reinterpret_cast<uintptr_t>(ai) + kSenseOff);
+        return s && std::memcmp(reinterpret_cast<const void*>(s + kHeardAtOff), at, 12) == 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
@@ -120,19 +167,32 @@ bool PropNoiseAt(void* player, const float at[3], float radiusM, int type, const
     if (!player || !propsound::Finite3(at) || !(radiusM > 0.5f)) { *why = "no player / place / radius"; return false; }
     if (g_faults >= 3) { *why = "off after 3 faults"; return false; }
     const Fns& f = Get();
-    if (!f.noise) { *why = "not in this engine"; return false; }
+    uintptr_t base = 0;
+    const FnNoise fn = NoiseFn(&base);
+    if (!fn || !f.level) { *why = "the game's noise call is not the one we know"; return false; }
     const uint64_t now = GetTickCount64();
     Minute(now);
     if (!g_gate.Noise(now)) { *why = "too soon after the last"; return false; }
     radiusM = propsound::Clamp(radiusM, 0.5f, propsound::kMaxNoiseM);
-    const bool ok = CallNoise(f.noise, reinterpret_cast<uintptr_t>(player), radiusM, type, at);
+    // Co-op: the enemies think on the host. A client that told its own copies would set them against him, and we cannot tell yet which of the two we are.
+    if (!CheatsAllowedNow()) { *why = "co-op (or no game yet): not made"; return false; }
+    void* ais[24];
+    int in = 0;
+    for (int i = 0, n = BodyGrabAisNear(at, radiusM, ais, 24); i < n; ++i) { if (BodyGrabAiDead(ais[i]) == 0) { ais[in++] = ais[i]; } }   // it gives the dead too
+    const int made = CallNoise(fn, f.level, reinterpret_cast<uintptr_t>(player), radiusM, type, at);
+    if (!made) { *why = "no level"; return false; }
+    const bool ok = made > 0;
+    int took = 0;
+    for (int i = 0; ok && i < in; ++i) { took += Took(ais[i], at); }
     if (ok) { ++g_noises; } else { ++g_faults; }
     static unsigned s_lines = 0;
     if (s_lines++ < 60 || !ok) {
-        LOG("[PROPSOUND] NOISE type %d heard within %.0f m of (%.1f %.1f %.1f)%s", type, radiusM, at[0], at[1], at[2],
-            ok ? "" : " *** the engine's call FAULTED ***");
+        LOG("[PROPSOUND] NOISE type %d, radius %.0f m, at (%.1f %.1f %.1f): %d alive within it, %d took it%s", type, radiusM, at[0], at[1], at[2], in, took,
+            ok ? "" : " *** the game's call FAULTED ***");
     }
-    *why = ok ? "made" : "the call faulted";
+    static char s_said[96];   // game thread only
+    std::snprintf(s_said, sizeof(s_said), "%d alive within it, %d took it", in, took);
+    *why = ok ? s_said : "the call faulted";
     return ok;
 }
 

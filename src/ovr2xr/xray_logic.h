@@ -5,8 +5,9 @@
 
 namespace xray {
 
-enum By { kFist = 0, kThrown = 1, kKicked = 2, kBlast = 3, kProp = 4, kSwung = 5, kDrop = 6, kByN = 7 };   // what hit the enemy. kBlast = a live
-    // charge that touches it, before it goes off; kProp = a prop thrown or kicked, kSwung = a prop held and swung, kDrop = a prop that fell on it
+enum By { kFist = 0, kThrown = 1, kKicked = 2, kBlast = 3, kProp = 4, kSwung = 5, kDrop = 6, kHeavy = 7, kSilent = 8, kByN = 9 };   // what hit the enemy. kBlast = a live
+    // charge that touches it, before it goes off; kProp = a prop thrown or kicked, kSwung = a prop held and swung, kDrop = a prop that fell on it,
+    // kHeavy = kProp of kHeavyKg or more, kSilent = an assassination (assassin_logic.h): always, always in slow motion, whatever came before it
 constexpr float kFistMps = 4.0f;              // a real punch. A tap or a slap shows no bones
 constexpr float kFlyMps = 5.0f;               // what flies in
 constexpr uint64_t kFlyGapMs = 250;           // between two x-rays of what flies in
@@ -20,15 +21,25 @@ constexpr uint64_t kFistSlowGapMs = 3000, kFlySlowGapMs = 1500;   // the slow mo
 // off a building, it should have a chance"). In percent: lo at the lowest speed that counts, hi at `full` and above. A fall of 2 m = 6.3 m/s, 10 m = 14.
 struct Chance { float from, full; int lo, hi; };
 constexpr Chance kPropChance = { 5.0f, 12.0f, 25, 55 }, kSwungChance = { 4.0f, 8.0f, 15, 35 }, kDropChance = { 6.0f, 14.0f, 40, 90 };
-inline const Chance* ChanceOf(int by) { return by == kProp ? &kPropChance : by == kSwung ? &kSwungChance : by == kDrop ? &kDropChance : nullptr; }
+// HX1 (Jay 2026-12-29: "give heavy props the 25% xray chance"): nobody throws a barrel at 5 m/s. From 3.5 m/s on the least chance; from 5 on every prop's curve.
+constexpr float kHeavyKg = 12.0f;
+constexpr Chance kHeavyChance = { 3.5f, 12.0f, 25, 55 };
+inline const Chance* ChanceOf(int by) { return by == kHeavy ? &kHeavyChance : by == kProp ? &kPropChance : by == kSwung ? &kSwungChance : by == kDrop ? &kDropChance : nullptr; }
 inline int Percent(int by, float mps)
 {
     const Chance* c = ChanceOf(by);
     if (!c) { return 100; }
     if (!(mps >= c->from)) { return 0; }
+    if (by == kHeavy) { return mps < kPropChance.from ? c->lo : Percent(kProp, mps); }
     const float k = mps >= c->full ? 1.0f : (mps - c->from) / (c->full - c->from);
     return c->lo + static_cast<int>(k * static_cast<float>(c->hi - c->lo) + 0.5f);
 }
+
+// KL2: a hit whose dice are thrown already (the same roll decides whether the fall kills) hands them in with `by`: 0..99. Without, XrayStrike throws them.
+constexpr int kRollShift = 8;
+inline int WithRoll(int by, int roll) { return by | ((roll + 1) << kRollShift); }
+inline int ByOf(int by) { return by < 0 ? by : by & ((1 << kRollShift) - 1); }
+inline int RollOf(int by) { return by < 0 ? -1 : (by >> kRollShift) - 1; }   // -1 = none handed in
 
 struct State { uint64_t shown = 0, slowed = 0, fist = 0; };   // the last one of any kind, the last slow motion, the last punch's
 struct Out { bool show = false, slow = false; const char* why = ""; };
@@ -38,6 +49,7 @@ inline Out Decide(State& s, int by, float mps, uint64_t now, int often = kOften,
 {
     Out o;
     if (by < 0 || by >= kByN) { o.why = "unknown kind"; return o; }
+    if (by == kSilent) { s.shown = s.slowed = now; o.show = o.slow = true; return o; }
     const bool fist = by == kFist;
     if (!(mps >= (fist ? kFistMps : by == kBlast ? 0.0f : ChanceOf(by) ? ChanceOf(by)->from : kFlyMps))) { o.why = "too slow"; return o; }
     if (fist) {
