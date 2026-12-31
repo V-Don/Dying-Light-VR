@@ -85,6 +85,7 @@ DWORD g_thread = 0;
 const char* Name(int h) { return h ? "LEFT" : "RIGHT"; }
 
 bool Say() { return g_lines++ < 3000; }
+bool TwoOn(int h) { return TwoHandGripOn(h) || (h == 1 && OffHandGripping()); }   // GP1: the other hand has its two-hand grip on the weapon in hand h
 
 // Who has this grip before the hand-over does, as far as it can be asked (the pad thread, at a poll that reads it as owned).
 const char* const kOwners[] = { "nobody", "the vest", "the loot query", "looting or a body", "a carried item", "the two-handed grip", "a hand-over it just gave",
@@ -96,7 +97,7 @@ int OwnerOf(int h)
     if (LootGripWaitingMask() & (h ? 1u : 2u)) { return 2; }
     if (BodyGrabHandActive(h ? 0 : 1)) { return 3; }
     if (LidHandCarrying(h)) { return 4; }
-    return (h ? TwoHandGripping() : OffHandGripping()) ? 5 : 7;
+    return TwoOn(1 - h) ? 5 : 7;
 }
 
 bool HeldGun(int h) { return InterlockedCompareExchange(&g_typeV[h], 0, 0) >= 18; }
@@ -168,7 +169,7 @@ void Learn(int h, float moved)
         s.solidStill = near_ && still;
     }
     const int o = 1 - h;
-    const bool on = (h ? OffHandGripping() || g_st.on : TwoHandGripping()) || g_pin[o].on || RegripHandBusy(o);
+    const bool on = TwoOn(h) || (h && g_st.on) || g_pin[o].on || RegripHandBusy(o);
     // let go, the samples stay: the pass that needs them comes after the grip's own flag has dropped. They age out (Pass: 0.4 s)
     if (!on || !s.solid.n || !RigDrawnHolderRead(o, D)) { return; }
     const float g[3] = { D[3], D[7], D[11] };
@@ -311,6 +312,14 @@ bool HandPassHandOn(int hand)
     return (hand == 0 || hand == 1) && (InterlockedCompareExchange(&g_claim[hand], 0, 0) || RegripClaimed(hand) || (hand == 0 && InterlockedCompareExchange(&g_steadyV, 0, 0)));
 }
 
+bool HandPassOnGun(int hand)
+{
+    if ((hand != 0 && hand != 1) || !WeaponHandPass || HandPassKept(1 - hand)) { return false; }
+    const LONG t = InterlockedCompareExchange(&g_typeV[1 - hand], 0, 0);
+    return hp::Gun(t) && hp::TwoHanded(t) && InterlockedCompareExchange(&g_cand[hand], 0, 0) == kOnIt &&
+           GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_candMs[hand], 0, 0)) < 250;
+}
+
 bool HandPassLeftHandBusy()
 {
     if (HandPassHandOn(1) || HandPassKept(1) || RegripHandBusy(1) || LidHandCarrying(1) || GravGloveHandOn(1)) { return true; }
@@ -416,7 +425,7 @@ const char* HeldByOther(int hand)   // by which hold the other hand has this han
 {
     const int o = 1 - hand;
     const LONG claim = InterlockedCompareExchange(&g_claim[o], 0, 0);
-    return hand == 0 && TwoHandGripping() ? "its support hand keeps it"
+    return TwoHandGripOn(hand) ? "its support hand keeps it"
                     : hand == 1 && OffHandGripping() ? "the right hand on its shaft keeps it"
                     : hand == 1 && InterlockedCompareExchange(&g_steadyV, 0, 0) ? "the right hand under it keeps it"
                     : claim == kOnIt ? "the other hand is on it" : RegripHandBusy(o) || RegripClaimed(o) ? "the other hand grips its body"
@@ -516,7 +525,7 @@ void HandPassStop(int arm, bool empty, const float palm[3], const float tip[3], 
     // a gun at its grip: the left hand has gunshape.cpp, and the hand that reloads goes where the reload wants it
     const bool gun = HeldGun(h), free_ = !gun || HandPassKept(h) || (arm == 0 && !ReloadHandRight());
     const bool on = empty && free_ && sq < 0.35f && !HandPassHandOn(arm) && !g_pin[arm].on && !RegripHandBusy(arm) && !LidHandCarrying(arm) &&
-                    !(arm ? TwoHandGripping() : OffHandGripping()) && !StabStickLodged(h);
+                    !TwoOn(h) && !StabStickLodged(h);
     LARGE_INTEGER q, f;
     QueryPerformanceCounter(&q);
     QueryPerformanceFrequency(&f);
@@ -601,12 +610,13 @@ void HandPassTick(uintptr_t player)
         // M6 (pictures 32, 33): a hand closed on the other hand's weapon holds it there, not in the air beside it or through it
         Pin& pin = g_pin[o];
         const bool closed = live && inv && claim == kOnIt && s.inv == inv && now - s.at < 200 && !RegripHandBusy(o) && !(h == 1 && g_st.on) &&
-                            !(h ? OffHandGripping() : TwoHandGripping()) && RigGripWorldRead(o, gB, cw, nullptr);
+                            !TwoOn(h) && RigGripWorldRead(o, gB, cw, nullptr);
         float O1[12];
         if (closed && hp::Ortho(s.W, O1)) {
             if (!pin.was) {
                 Local(O1, gB, pin.local);
                 handstop::OnIt(s.solid, pin.local, hp::Gun(type) ? 0.04f : 0.0f);
+                if (hp::Gun(type) && s.keptInv != inv) { hp::OffTheGrip(pin.local); handstop::OnIt(s.solid, pin.local, 0.04f); }   // GP1: never on the hand at the main grip
                 pin.on = s.solid.n > 0;
                 if (pin.on && Say()) { LOG("[HOLD] %s hand closes on the weapon in the %s hand, %.2f m from its main grip", Name(o), Name(h), balance::Len(pin.local)); }
             }

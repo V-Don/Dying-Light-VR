@@ -104,7 +104,7 @@ class Pak:
     def __init__(self, game):
         dw = os.path.join(game, "DW")
         paks = sorted(glob.glob(os.path.join(dw, "Data*.pak")))
-        paks = [p for p in paks if re.match(r'Data\d+\.pak$', os.path.basename(p))]
+        paks = [p for p in paks if re.match(r'Data\d+\.pak$', os.path.basename(p)) and os.path.basename(p) != "Data3.pak"]   # Data3.pak is this mod's own
         paks += sorted(glob.glob(os.path.join(game, "DW", "*", "*.pak")))   # DLC folders, if any
         self.files = {}
         self.src = {}

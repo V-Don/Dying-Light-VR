@@ -44,6 +44,7 @@ float HeavyPropHoldFromKg();                  // the grip takes props heavier th
 // the next squeeze is the prop hold's, body grab leaves it alone. False = no joint hold: body grab takes it as before.
 bool HeavyPropLimb(int side, void* limb);
 void* HeavyPropHeldLimb(int side);                                         // the limb a hand holds that way, or null (bodygrab.cpp, for the camouflage gesture)
+void* HeavyPropHeldObj(int side);                                          // round 22: the prop a hand holds (never a limb: its model is the whole enemy's), or null (boneblend.cpp, the foreground mask)
 bool HeavyPropHoldsObject(const void* obj);   // G2: a hand has obj on the joint hold
 float HeavyPropLightMaxKg();                                               // physworld's light-prop limit (60 when heavy_props is off)
 // impact.cpp: obj (a tracked heavy body) hit `enemy`; knocked = it fell. Keeps the body's momentum through it (heavy_roll_through).

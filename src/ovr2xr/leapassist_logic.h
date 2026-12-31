@@ -17,6 +17,32 @@ inline float LenH(V3 a) { return std::sqrt(a.x * a.x + a.z * a.z); }
 inline float Len(V3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
 inline bool Fin(V3 a) { return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z); }
 
+// Test 20: standing on a tiled roof the walk's own "in the air" bit comes and goes with the feet still. A jump or a fall is the bit AND the body going up or
+// down; once told, it lasts until the bit is off.
+constexpr unsigned long long kAirMs = 150, kAirFastMs = 40;
+constexpr float kAirMps = 1.0f, kAirFastMps = 2.5f;
+struct Airborne {
+    unsigned long long since = 0, last = 0;
+    float most = 0.0f;                 // the fastest up or down in this stretch
+    bool on = false, told = false;     // told: the stretch that ended was a jump or a fall
+    bool Step(bool bit, float upMps, unsigned long long now)   // last = how long the stretch was that ended just now, else 0
+    {
+        last = 0;
+        if (!bit) {
+            if (since) { last = now > since ? now - since : 1; told = on; }
+            since = 0;
+            on = false;
+            return false;
+        }
+        if (!since) { since = now; most = 0.0f; }
+        const float v = std::fabs(upMps);
+        if (v > most) { most = v; }
+        const unsigned long long t = now - since;
+        if ((t >= kAirMs && v > kAirMps) || (t >= kAirFastMs && v > kAirFastMps)) { on = true; }
+        return on;
+    }
+};
+
 // mesh = the name without folder and ".msh"; a..b = the line to stand on, the mesh's own axes; down = how far below the line a hand can still hold the
 // piece (the pole's shaft; 0 = only the line itself)
 struct Kind { const char* mesh; V3 a, b; float down; };

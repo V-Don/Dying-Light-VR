@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
+#include "propindex_logic.h"   // propidx::GoesToPieces
 
 namespace propstab {
 
@@ -28,6 +29,14 @@ inline Mat MatOf(const char* name, bool flagged)
     if (!name || !*name) { return Mat::Solid; }
     for (const R& r : k) { if (!std::strcmp(r.n, name)) { return r.m; } }
     return flagged && !std::strcmp(name, "steel_mild") ? Mat::Sheet : Mat::Solid;
+}
+
+// PP4 (WEAPONS): props no blade lodges in, whatever part of them it meets: a clay pot (its plant took one), an aluminium pan (thin, but it dents and slides).
+// mesh as the index names it, family = its key in the inventory.
+inline bool NeverLodges(const char* mesh, const char* family) { return propidx::ClayPot(mesh) || propidx::GoesToPieces(mesh) || (family && !std::strcmp(family, "pan_aluminium")); }
+inline Mat MatOfProp(const char* mesh, const char* family, const char* material, bool flagged)
+{
+    return NeverLodges(mesh, family) ? Mat::Solid : MatOf(material, flagged);
 }
 
 // How the weapon meets it: a point; a blade's end driven along the weapon; an edge standing off it (an axe).

@@ -1,6 +1,6 @@
 # propsound_data.py - PROPS PS1 (round 19, Jay 2026-12-25): what each kind of prop sounds like. Authored; gen_propsound.py checks and emits it.
 #
-# SETS: name -> sample stems. A stem stands for every "<stem>_NN" of the banks that are loaded in the open maps; the generator refuses a stem that
+# SETS: name -> sample stems. A stem stands for every "<stem>_NN" (or the one sample called just that) of the banks that are loaded in the open maps; the generator refuses a stem that
 # is in no bank, a loop, and leaves out a variant longer than MAX_MS. Nearly all are the game's own "falls on the ground" samples, which the
 # game ships and hardly ever plays: its collision script asks for hit_metal_XX and the like, and those are not in the banks.
 MAX_MS = 3000
@@ -31,6 +31,19 @@ SETS = {
     "thud":           ["blunt_sand"],                       # the game's own answer for an unknown surface (inventorystuff.scr, SRF_Unknown)
     "flesh_light":    ["hit_blunt_light"],                  # a blunt weapon on a body: the second sound of a hit on someone
     "flesh_heavy":    ["hit_blunt_heavy"],
+    # BD2 (round 25): a bucket on a head that is struck by something. Chosen by name, length and bank; nobody has listened to them yet
+    "metal_by_metal":  ["hit_metal_post", "hit_metal_post_heavy", "canister_metal_collision_ground"],   # a hard ring and a hollow one
+    "metal_by_wood":   ["canister_metal_collision_ground", "hit_mailbox"],                              # hollow, no ring of the striker
+    "metal_by_blade":  ["sharp_metal"],
+    "metal_by_fist":   ["npc_pounding_door_metal"],                                                     # the game's own fist on sheet metal
+    "metal_by_bullet": ["ricmetal"],                                                                    # the game's own bullet on metal
+    "plastic_by_hard": ["hit_traffic_cone_heavy", "canister_plastic_collision_ground"],
+    "plastic_by_fist": ["hit_traffic_cone", "canister_plastic_collision_ground"],
+    # BD2 (round 26): wicker. The banks' only real wicker is the game's basket being opened (no "_NN" at its end); with it the dry stalks of a hay cube
+    "wicker":           ["open_wicker_basket", "hay_cube_collision_ground"],
+    "wicker_by_hard":   ["open_wicker_basket", "blunt_wood"],
+    "wicker_by_blade":  ["sharp_wood"],
+    "wicker_by_bullet": ["ricwood"],
 }
 
 # class -> (set against the world, set against flesh, set when it rolls or scrapes, loudness 0..1, the kg at which it sounds as recorded,
@@ -62,6 +75,16 @@ CLASSES = {
     "produce":        ("produce", "produce", "soft", 0.70, 6.0, 0.40, 0),
     "body":           ("body", "body", "soft", 0.70, 75.0, 0.40, 0),
     "paper":          ("soft", "soft", "soft", 0.12, 1.0, 0.00, 1),
+    "wicker":         ("wicker", "wicker", "wicker", 0.65, 4.0, 0.45, 0),
+}
+
+# BD2: class of the thing that is STRUCK -> the set for each striker. A class that is not here sounds as when it falls (its set against the world).
+# The banks hold no bullet on plastic: the plastic canister's short knock stands in for it.
+STRIKERS = ("metal", "wood", "blade", "fist", "bullet")     # = StrikeBy in propsound_pick.h
+STRIKES = {
+    "metal_bucket":   ("metal_by_metal", "metal_by_wood", "metal_by_blade", "metal_by_fist", "metal_by_bullet"),
+    "plastic_bucket": ("plastic_by_hard", "plastic_by_hard", "plastic_by_hard", "plastic_by_fist", "can_plastic"),
+    "wicker":         ("wicker_by_hard", "wicker_by_hard", "wicker_by_blade", "wicker", "wicker_by_bullet"),
 }
 
 # material (tools/physdata/materials.py) -> class: a family that is not named below goes by its heaviest material, contents not counted
@@ -84,25 +107,27 @@ WORD_CLASS = {"Wood": "wooden_crate", "Metal": "sheet_metal", "Plastic": "plasti
 FAMILY_CLASS = {
     "metal_barrel": "drum_steel_empty drum_toxic drum_explosive drum_burning",
     "plastic_barrel": "drum_hdpe_empty bin_wheelie bin_street water_dispenser barrier_water",
-    "metal_bucket": "bucket_metal paint_can tin_can coffee_can jerry_can_steel_full milk_can pot_cooking pan_aluminium kettle watering_can spray_can "
+    "metal_bucket": "spray_can_full can_food_full can_food_open dish_steel basin_enamel tub_tin tray_steel bucket_metal paint_can tin_can coffee_can jerry_can_steel_full milk_can pot_cooking pan_aluminium kettle watering_can spray_can "
                     "lantern hubcap extinguisher_10lb item_explosive hookah globe",
-    "plastic_bucket": "gas_can_plastic_full suitcase_packed cleaning_cart toolbox_plastic toolbox_plastic_big case_powertool tv_flat candle lamp_globe",
-    "plastic_bottle": "bottle_plastic sauce_bottle_big sauce_bottle_flat dvd_case toy ball_beach",
-    "glass_bottle": "bottle_glass bottle_fuel crate_bottles carafe",
-    "glass": "plate mug picture_frame tv_crt monitor_crt",
-    "wooden_chair": "chair_wood chair_rattan chair_timber stool table_low tableware_wood jug_wood toy_wood guitar",
+    "plastic_bucket": "bottle_bleach phone_desk helmet_hard plant_pot_plastic printer_laser fax gas_can_plastic_full suitcase_packed cleaning_cart toolbox_plastic toolbox_plastic_big case_powertool tv_flat candle lamp_globe",
+    "plastic_bottle": "toiletry water_pack bottle_plastic chemicals_set sauce_bottle_big sauce_bottle_flat dvd_case toy ball_beach",
+    "glass_bottle": "bottle_glass growler bottle_fuel crate_bottles carafe",
+    "glass": "bottle_broken bottle_broken_big bottle_lab bottle_lab_big sauce_bottle_glass china_small china_jar teapot plate mug picture_frame tv_crt monitor_crt monitor_flat",
+    "wooden_crate": "planter_wood",
+    "wicker": "basket",
+    "wooden_chair": "toy_truck deckchair clipboard chair_wood chair_rattan chair_timber stool table_low tableware_wood jug_wood toy_wood guitar",
     "metal_chair": "chair_folding chair_aluminium chair_office chair_upholstered stool_steel table_school table_cafe table_plastic iv_stand",
-    "furniture": "armchair sofa table_wood table_wood_large desk shelf_wood cabinet_wood bench_park",
+    "furniture": "tv_crt_small armchair sofa table_wood table_wood_large desk shelf_wood cabinet_wood bench_park",
     "gas_cylinder": "propane_20lb_full gas_cylinder_game gas_cylinder_tall",
     "cart": "shopping_cart trolley luggage_cart food_cart pram pram_frame wheelbarrow bicycle hospital_bed pallet_truck steel_grille",
-    "sheet_metal": "ammo_can toolbox mailbox bin_steel bin_steel_small microwave washing_machine vending_machine planter_metal air_compressor "
+    "sheet_metal": "tank_cone_steel ammo_can toolbox mailbox bin_steel bin_steel_small microwave washing_machine vending_machine planter_metal air_compressor "
                    "museum_case_covered electrical_box ladder server_rack",
     "heavy_metal": "dumpster skip_steel car_wreck rail_wagon atm generator_big",
-    "stone": "plant_pot planter_large pallet_bricks",
+    "stone": "plant_pot_palm plant_pot_roof plant_pot_roof_small plant_pot plant_pot_small plant_pot_large vase_tall planter_large pallet_bricks",
     "pebble": "gravel_patch ash_tray_glass",
     "sack": "sack_cement sack_grain sandbag cement_pile basket_seeds bed_mattress",
     "produce": "pumpkin produce_heap fish_heap",
     "body": "body_bag",
-    "carton": "box_cardboard carton_stack juice_carton pillow",
+    "carton": "packet_powder washing_powder box_cardboard carton_stack juice_carton pillow",
     "soft": "garbage_bag garbage_heap ball_football shoe",
 }

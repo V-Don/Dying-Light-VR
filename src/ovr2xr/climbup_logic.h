@@ -106,6 +106,7 @@ struct Native {
     uint64_t order = 0, sinceMs = 0, nextMs = 0;
     int tries = 0;
     Vec3 lip{}, into{};
+    uint64_t keptMs = 0;   // round 22, 6a: since when only this ask keeps the hold (0 = Stretch has not come up)
 };
 enum class Ask { Wait, Request, GiveUp };
 inline void NativeStart(Native& n, uint64_t order, Vec3 lip, Vec3 into, bool crouchRoom, uint64_t nowMs)
@@ -122,6 +123,15 @@ inline Ask NativeTick(Native& n, bool target, uint64_t nowMs)
     if (target) { ++n.tries; return Ask::Request; }
     return nowMs - n.sinceMs >= (n.crouchRoom ? kNativeWaitMs : kNativeOnlyMs) ? Ask::GiveUp : Ask::Wait;
 }
+// PHYSICS round 22, 6a: test 20 asked six times (16:50:34, 16:56:37 to 47) and never got a second try: the game declined the first after 0.2-0.4 s, the hand
+// had moved on meanwhile, and Stretch ended the hold in the same update (5 of the 6). While the ask is on, its hold outlives Stretch for kNativeKeepMs at
+// most, counted from the first Stretch it outlives: the second try comes kNativeAgainMs after the decline, 0.64 s after the first ask.
+constexpr uint64_t kNativeKeepMs = 600;
+inline uint64_t KeepOrder(const Native& n, uint64_t nowMs) { return n.on && (!n.keptMs || nowMs - n.keptMs < kNativeKeepMs) ? n.order : 0; }
+inline void NoteKept(Native& n, uint64_t nowMs) { if (n.on && !n.keptMs) n.keptMs = nowMs; }
+// Given up: our crouched lift, as before - but not on a hold that only the ask kept: that lift makes the game crouch, and nobody has shown yet that the
+// view keeps still in that. Such a hold hangs on and Stretch ends it, as it did.
+inline bool LiftAfterGiveUp(const Native& n) { return n.crouchRoom && !n.keptMs; }
 inline void NativeDeclined(Native& n, uint64_t nowMs) { n.sinceMs = nowMs; n.nextMs = nowMs + kNativeAgainMs; }
 
 struct State {

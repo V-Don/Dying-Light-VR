@@ -102,16 +102,21 @@ int Roll()
 
 }  // namespace
 
+bool XraySlowMotion(void* player) { return player && Make() && SlowDown(reinterpret_cast<uintptr_t>(player)) == 1; }   // Make: the same build of the game
+
 bool XrayStrike(void* ai, void* player, const float at[3], const float blow[3], float mps, int by, const char** why)
 {
     static xray::State s_state;
     static int s_faults = 0;
-    static const char* const kBy[xray::kByN] = { "a punch", "a throw", "a kicked thing", "a live charge", "a thrown prop", "a swung prop", "a falling prop" };
+    static const char* const kBy[xray::kByN] = { "a punch", "a throw", "a kicked thing", "a live charge", "a thrown prop", "a swung prop", "a falling prop", "a heavy prop",
+                                                    "an assassination" };
     const char* dummy = nullptr;
     if (!why) { why = &dummy; }
+    const int rolled = xray::RollOf(by);   // KL2
+    by = xray::ByOf(by);
     if (!ai || !player || !at || !blow) { *why = "no enemy / player / place"; return false; }
     if (by < 0 || by >= xray::kByN) { *why = "unknown kind"; return false; }
-    if (by == xray::kFist ? !FistXray : xray::ChanceOf(by) ? !PropXray : !ThrowXray) { *why = "switched off"; return false; }
+    if (by == xray::kSilent ? false : by == xray::kFist ? !FistXray : xray::ChanceOf(by) ? !PropXray : !ThrowXray) { *why = "switched off"; return false; }
     if (s_faults >= 3) { *why = "off after 3 faults"; return false; }
     const float l = std::sqrt(blow[0] * blow[0] + blow[1] * blow[1] + blow[2] * blow[2]);
     if (!(l > 1e-3f) || !std::isfinite(l) || !std::isfinite(at[0] + at[1] + at[2])) { *why = "no direction"; return false; }
@@ -122,7 +127,7 @@ bool XrayStrike(void* ai, void* player, const float at[3], const float blow[3], 
     char bone[48] = "?";
     if (!BodyGrabIsAi(ai) || BodyGrabStabPick(ai, at, &elem, &boneD, nullptr, bone, sizeof(bone)) != 1 || elem < 0) { *why = "no bone there"; return false; }
     if (boneD > 0.6f) { *why = "the place is not on this enemy"; return false; }
-    const xray::Out d = xray::Decide(s_state, by, mps, GetTickCount64(), FistXray, Roll());
+    const xray::Out d = xray::Decide(s_state, by, mps, GetTickCount64(), FistXray, rolled >= 0 ? rolled : Roll());
     if (!d.show) { *why = d.why; return false; }
     const float out[3] = { -blow[0] / l, -blow[1] / l, -blow[2] / l };
     const bool ok = CallMake(make, ai, elem, at, out, player);

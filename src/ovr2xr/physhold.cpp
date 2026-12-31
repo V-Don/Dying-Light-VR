@@ -12,6 +12,7 @@
 #include "heavyprop.h"         // HeavyPropObjXf, HeavyHandForceN, HeavyPropBodyMotion
 #include "lidhand.h"           // LidObjWorld
 #include "palmlay_logic.h"     // G3
+#include "plant_logic.h"       // round 22: a plant is held by its leaves too
 #include "physhold_logic.h"
 #include "headwear_logic.h"
 #include "playerbody.h"        // H1: where the player's own body stops it
@@ -61,7 +62,7 @@ hold::Closing g_closing[2];
 bool g_mayStrike[2] = { true, true };
 
 // the props the player does not touch: from the grip until they are let go and clear of the body
-struct Safe { void* obj = nullptr; int id = -1; int body = -1; ULONGLONG at = 0; bool said = false; ULONGLONG inMs = 0; };   // inMs = last seen lying in a held container
+struct Safe { void* obj = nullptr; int id = -1; int body = -1; ULONGLONG at = 0; bool said = false; ULONGLONG inMs = 0, heldMs = 0; };   // inMs = last seen lying in a held container
 Safe g_safe[24];
 bool Carried(const Safe& s, ULONGLONG now) { return s.inMs && now - s.inMs < 400; }
 unsigned g_grabLines = 0, g_jumpLines = 0;
@@ -187,7 +188,8 @@ void SafeTick(uintptr_t player, ULONGLONG now)
         s.at = now;
         char mesh[64];
         const float gap = BodyGap(player, s.obj, mesh, sizeof(mesh));
-        if (!held && gap > hold::kClearM) {
+        if (held) { s.heldMs = now; }
+        if (!held && hold::TouchesAgain(gap, now - s.heldMs)) {
             const int back = PhysTouch(s.obj, reinterpret_cast<void*>(player), true);
             if (g_grabLines < 300) {
                 ++g_grabLines;
@@ -283,10 +285,15 @@ struct InHand {
     uint64_t slip = 0;
     float load = 0.0f;
     hold::Ease ease;           // K2: caught on something
+    hold::Give give;           // E: how far the drawn hand goes with the prop's own turn
     // for the log: this second's, and the whole hold's
     ULONGLONG lineMs = 0;
     unsigned steps0 = 0;
+    float worstCalm = 0.0f, handTop = 0.0f, lateTop = 0.0f;   // CY1: off while the hand was slower than kUseMps; the hand, m/s; the arm, s
     float worst = 0.0f, worstAll = 0.0f, spinMax = 0.0f, handMax = 0.0f, tremble = 0.0f, peakN = 0.0f;
+    float walkMax = 0.0f, jerkMax = 0.0f;   // WK1: the player's speed; how far it moved in the hand from one picture to the next
+    V3    gapWas;
+    bool  gapOk = false;
     V3    ref;
     bool  refOk = false;
     double off = 0.0;          // when it was last 3 cm away from the hand
@@ -307,8 +314,15 @@ struct Carry {
     float dt = 0.0f;
     bool  limb = false;
     bool  calm = false;        // K2: two hands, one turn
-    hold::Calm still;
-    hold::Follow one;          // PX3: one hand, without its tremble
+    hold::Follow one;          // PX3 / CY1: the hand, or the middle of two, without its tremble
+    hold::Use use;             // CY1: is it swung?
+    V3    baseAt;              // WK1: where the player stood at the last solve
+    unsigned seen = 0, asks = 0;   // WK1, for the log: how often the prop itself told the clock
+    float ahead = 0.01f;       // CY1: the physics' clock past the frame's, s
+    int   stepJoint = 0;
+    unsigned stepsSeen = 0;
+    float speed = 0.0f, lateS = 0.0f;   // the hand's, in the room; the arm's lateness now
+    hold::ArmLag arm;          // E: the weight, as a late arm (the room's frame)
     V3    mid, midVel;         // the middle of the two places, and how fast it moves
     int   back = 0;            // K3: the joint by which the player's body pushes it
     float backMost = 0.0f;     // this second's, N
@@ -316,6 +330,37 @@ struct Carry {
     ULONGLONG backMs = 0;
 };
 Carry g_carry[2];
+hold::Base g_base;             // WK1: the player's own way and speed, once per update (HoldSafetyTick)
+double g_baseAt = 0.0;
+bool g_baseArms = false;       // WJ1: the base is what the arms hang on (else the player's object)
+V3 g_objAt;                    // the player's object, for the trace
+// WJ1: 24 updates of a walk with something in the hand, at most 6 times: every place along the way walked, mm. It says whose clock is late, if one still is.
+struct Trace { bool on = false; int n = 0, told = 0; ULONGLONG next = 0; V3 from, dir; char line[1500] = {}; size_t L = 0; unsigned steps = 0; };
+Trace g_trace;
+void TraceNote(float dt, unsigned steps, V3 palm, V3 target, V3 drawn, V3 body, const char* mesh)
+{
+    Trace& t = g_trace;
+    const float mps = heavy::Len(g_base.vel);
+    const ULONGLONG now = GetTickCount64();
+    if (!t.on) {
+        if (t.told >= 6 || now < t.next || mps < 2.0f) { return; }
+        t.on = true; t.n = 0; t.L = 0; t.from = g_base.at; t.dir = heavy::Mul(g_base.vel, 1.0f / mps); t.steps = steps;
+    }
+    const auto mm = [&](V3 p) { return heavy::Dot(heavy::Sub(p, t.from), t.dir) * 1000.0f; };
+    if (t.L + 80 < sizeof(t.line)) {
+        const int k = std::snprintf(t.line + t.L, sizeof(t.line) - t.L, " | %.0f %u %.0f %.0f %.0f %.0f %.0f %.0f", dt * 1000.0f, steps - t.steps, mm(g_objAt), mm(g_base.at), mm(palm), mm(target), mm(drawn), mm(body));
+        if (k > 0) { t.L += static_cast<size_t>(k); }
+    }
+    t.steps = steps;
+    if (++t.n % 12 == 0) {
+        // [PROBE: PROP-HOLD] gate=prop_calm_hold  site=HEADSET  log-only=yes
+        LOG("[PROP-HOLD] WALK TRACE %d.%d %s at %.1f m/s, base = %s (each: ms, steps, then mm along the way: player, base, palm as read, asked, drawn, body)%s", t.told + 1, t.n / 12, mesh, mps,
+            g_baseArms ? "the arms' anchor" : "the player's object", t.line);
+        t.L = 0;
+        if (t.n >= 24) { t.on = false; ++t.told; t.next = now + 8000; }
+    }
+}
+V3 BaseVel() { return PropCalmHold ? g_base.vel : V3{}; }
 constexpr float kLeanN = 1500.0f, kLeanHeavyN = 600.0f;   // the player's body never gives way; what is only pushed is leaned on, not thrown
 unsigned g_holdLines = 0;
 
@@ -393,18 +438,35 @@ void Solve(Carry& c, const float pos[3], Q bq, double t)
         float p[3], R[9];
         if (x.obj != c.obj || x.body != c.body || !x.joint) { continue; }
         if (RigGripWorldRead(h, p, R, nullptr)) {
-            x.palm = ToV(p);
+            x.palm = PropCalmHold ? heavy::Add(ToV(p), g_base.moved) : ToV(p);   // WK1: it is the last frame's; the player has walked on
             if (!x.lay) { x.turn = hold::FromR(R); } else if (!WristTurn(h, &x.turn) && x.first) { x.lay = false; x.turn = hold::FromR(R); }
         } else if (x.first) { continue; }
         if (x.first) { x.first = false; fresh = true; }
         g[n++] = &x;
     }
     if (!n) { return; }
+    {   // CY1: how far the physics is ahead of what is drawn
+        const unsigned steps = JointDriveSteps(g[0]->joint);
+        if (c.stepJoint == g[0]->joint && timed) { c.ahead = hold::AheadStep(c.ahead, steps - c.stepsSeen, dt, 0.02f); }
+        c.stepJoint = g[0]->joint;
+        c.stepsSeen = steps;
+    }
+    if (PropCalmHold && !c.limb) {   // WK1: ... and read from the prop itself, where it moves
+        float W[12], I[12], v[3], w[3];
+        const V3 point = heavy::Add(ToV(pos), hold::Rot(bq, g[0]->local));
+        const float at3[3] = { point.x, point.y, point.z };
+        if (HeavyPropObjXf(c.obj, W, I) && HeavyPropBodyMotion(c.obj, c.body, at3, v, w)) {
+            ++c.asks;
+            if (heavy::Len(ToV(v)) < 0.05f && heavy::Len(ToV(w)) < 0.10f) {   // at rest the two are one: a prop caught in flight had them apart
+                for (int i = 0; i < n; ++i) { g[i]->objLocal = Through(I, heavy::Add(ToV(pos), hold::Rot(bq, g[i]->local))); }
+            } else if (hold::AheadSeen(&c.ahead, point, Through(W, g[0]->objLocal), ToV(v), 0.02f)) { ++c.seen; }
+        }
+    }
     if (n != c.hands || fresh) {   // a hand came or went: everything starts from how the prop is now
         c.hands = n;
         c.two = hold::TwoHands{};
-        c.still = hold::Calm{};
         c.one = hold::Follow{};
+        c.use = hold::Use{};
         for (int i = 0; i < n; ++i) {
             g[i]->rel = hold::MulQ(hold::Conj(g[i]->turn), bq);
             g[i]->lead = heavy::Sub(heavy::Add(ToV(pos), hold::Rot(bq, g[i]->local)), g[i]->palm);
@@ -424,31 +486,53 @@ void Solve(Carry& c, const float pos[3], Q bq, double t)
         }
     }
     const bool steady = PropCalmHold && n == 1;
-    if (steady) { hold::FollowStep(c.one, g[0]->palm, ask, c.dt); ask = c.one.turn; }
+    const V3 base = PropCalmHold ? g_base.at : V3{};               // WK1: the hand is followed against the player, not the world
+    const V3 went = fresh ? V3{} : heavy::Sub(base, c.baseAt);
+    c.baseAt = base;
+    if (steady) { hold::FollowStep(c.one, heavy::Sub(g[0]->palm, base), ask, c.dt); ask = c.one.turn; }
     c.calm = PropCalmHold && n == 2 && heavy::Len(heavy::Sub(g[1]->local, g[0]->local)) >= hold::kLineMinM;
     V3 palm[2], local[2];
-    for (int i = 0; i < n; ++i) { palm[i] = heavy::Add(steady ? c.one.at : g[i]->palm, heavy::Mul(g[i]->lead, hold::Reel(static_cast<float>(t - g[i]->leadAt)))); local[i] = g[i]->local; }
+    for (int i = 0; i < n; ++i) { palm[i] = heavy::Add(steady ? heavy::Add(c.one.at, base) : g[i]->palm, heavy::Mul(g[i]->lead, hold::Reel(static_cast<float>(t - g[i]->leadAt)))); local[i] = g[i]->local; }
     if (PropCalmHold && n == 2) {   // what still hands tremble is not asked for
         const V3 mid = heavy::Mul(heavy::Add(palm[0], palm[1]), 0.5f);
-        hold::CalmStep(c.still, mid, ask, c.dt);
-        const V3 by = heavy::Sub(c.still.mid, mid);
+        hold::FollowStep(c.one, heavy::Sub(mid, base), ask, c.dt);
+        const V3 by = heavy::Sub(heavy::Add(c.one.at, base), mid);
         for (V3& p : palm) { p = heavy::Add(p, by); }
-        ask = c.still.turn;
+        ask = c.one.turn;
     }
+    V3 late;                                                        // E: how far the arms are behind the hands
+    float anchor[3], head[3], cby = 1.0f, sby = 0.0f;
+    if (PropFirmHold && !g[0]->noLift && !c.limb && RigTrackingFrameRead(anchor, &cby, &sby, head, nullptr)) {
+        const float yaw = std::atan2(sby, cby);
+        const Q out = hold::Exp({ 0.0f, yaw, 0.0f }), in = hold::Conj(out);
+        const V3 mid = n == 2 ? heavy::Mul(heavy::Add(palm[0], palm[1]), 0.5f) : palm[0];
+        if (PropCalmHold) { FromV(heavy::Add(ToV(anchor), g_base.moved), anchor); }   // WK1: of the same frame as the palms
+        if (fresh) { c.arm = hold::ArmLag{}; }
+        const V3 room = hold::Rot(in, heavy::Sub(mid, ToV(anchor)));
+        c.lateS = hold::ArmLateS(g[0]->kg, n) * hold::UseStep(c.use, room, c.dt);
+        c.speed = heavy::Len(c.use.vel);
+        hold::ArmStep(c.arm, room, hold::MulQ(in, ask), c.lateS, c.dt);
+        late = heavy::Sub(heavy::Add(ToV(anchor), hold::Rot(out, c.arm.at)), mid);
+        const Q turn = hold::NormQ(hold::MulQ(out, c.arm.turn));
+        if (n == 2) { for (V3& p : palm) { p = heavy::Add(mid, hold::Rot(hold::MulQ(turn, hold::Conj(ask)), heavy::Sub(p, mid))); } }   // the line between the hands turns late too
+        for (int i = 0; i < n; ++i) { palm[i] = heavy::Add(palm[i], late); }
+        ask = turn;
+    } else { c.arm = hold::ArmLag{}; c.lateS = 0.0f; c.speed = heavy::Len(c.one.vel); }
+    const float tau = PropCalmHold ? hold::kHoldTauS : 0.015f;
     const V3 want = hold::OnePlace(palm, local, n, ask);
     PlayerBodyNow me = PlayerBodyGet();
     if (me.n > 0 && HeadWearPasses(c.obj)) { me.cap[pbody::kHead] = headwear::Thin(me.cap[pbody::kHead]); }   // N3: its own head goes in, up to the crown
     const V3 at = pbody::StopAt(c.stop, want, ask, c.solid, c.ns, me.cap, me.n, me.chest, me.yaw, GetTickCount64(), timed ? dt : 0.0f, PlayerBackstop);
     const V3 middle = heavy::Add(at, hold::Rot(ask, n == 2 ? heavy::Mul(heavy::Add(local[0], local[1]), 0.5f) : local[0]));
-    if (fresh) { c.midVel = {}; } else if (timed) { c.midVel = hold::Smooth(c.midVel, heavy::Mul(heavy::Sub(middle, c.mid), 1.0f / dt), dt); }
+    if (fresh) { c.midVel = {}; } else if (timed) { c.midVel = hold::Smooth(c.midVel, hold::Real(heavy::Mul(heavy::Sub(heavy::Sub(middle, c.mid), went), 1.0f / dt), hold::kMostMps), dt, tau); }
     c.mid = middle;
     for (int i = 0; i < n; ++i) {
         const V3 tgt = heavy::Add(at, hold::Rot(ask, local[i]));
-        if (fresh) { g[i]->vel = {}; } else if (timed) { g[i]->vel = hold::Smooth(g[i]->vel, heavy::Mul(heavy::Sub(tgt, g[i]->target), 1.0f / dt), dt); }
+        if (fresh) { g[i]->vel = {}; } else if (timed) { g[i]->vel = hold::Smooth(g[i]->vel, hold::Real(heavy::Mul(heavy::Sub(heavy::Sub(tgt, g[i]->target), went), 1.0f / dt), hold::kMostMps), dt, tau); }
         g[i]->target = tgt;
-        g[i]->spread = heavy::Len(heavy::Sub(heavy::Add(want, hold::Rot(ask, local[i])), g[i]->palm));
+        g[i]->spread = heavy::Len(heavy::Sub(heavy::Add(want, hold::Rot(ask, local[i])), heavy::Add(g[i]->palm, late)));   // a late arm is no slipping hand
     }
-    if (fresh) { c.spin = {}; } else if (timed) { c.spin = hold::Smooth(c.spin, heavy::Mul(hold::Log(hold::MulQ(ask, hold::Conj(c.asked))), 1.0f / dt), dt); }
+    if (fresh) { c.spin = {}; } else if (timed) { c.spin = hold::Smooth(c.spin, hold::Real(heavy::Mul(hold::Log(hold::MulQ(ask, hold::Conj(c.asked))), 1.0f / dt), hold::kMostRadS), dt, tau); }
     c.asked = ask;
     // K3: the player's body against the prop itself, wherever the hands have got it to
     if (c.back) {
@@ -520,6 +604,23 @@ bool HoldSurfacePoint(uintptr_t player, void* obj, const float palm[3], float re
     *gap = 99.0f;
     *how = "its shape cannot be read";
     const bool limb = BodyGrabIsRelict(obj);
+    // round 22: the stem and the lower leaves of a potted plant, where the palm is clearly nearer to them than to the pot. The point is at the hand: no pull
+    PropHit pl;
+    float Wl[12], Il[12], leafGap = 99.0f;
+    V3 leafOn;
+    const plant::Leaves* const leaves = !limb && PropIndexGet(obj, &pl) ? plant::Find(pl.mesh) : nullptr;
+    if (leaves && HeavyPropObjXf(obj, Wl, Il)) {
+        leafOn = Through(Wl, plant::Nearest(*leaves, Through(Il, ToV(palm))));
+        leafGap = heavy::Len(heavy::Sub(leafOn, ToV(palm)));
+    }
+    const auto byLeaves = [&]() {
+        if (!leaves || !plant::ByLeaves(*gap, leafGap)) { return false; }
+        FromV(leafOn, out);
+        *gap = leafGap;
+        *how = "its stem and leaves";
+        if (into) { into[0] = into[1] = into[2] = 0.0f; }   // there is no surface to lay the palm on
+        return true;
+    };
     if (limb || PropHasFit(obj)) {   // H2: its own boxes, one per bone; N2: the boxes that fit what is drawn. No ray: a sleeping bucket's collision is solid
         pbody::Solid s[pbody::kSolidsMax];
         const int n = SolidsOf(obj, pbody::Pose{}, s, pbody::kSolidsMax, how);
@@ -529,6 +630,7 @@ bool HoldSurfacePoint(uintptr_t player, void* obj, const float palm[3], float re
             FromV(on, out);
             way = heavy::Sub(on, ToV(palm));
             if (into && heavy::Len(way) > 0.005f) { FromV(heavy::Norm(way), into); }
+            byLeaves();
             return *gap <= reach;
         }
         if (limb) { return false; }
@@ -579,12 +681,38 @@ bool HoldSurfacePoint(uintptr_t player, void* obj, const float palm[3], float re
     }
     if (into && heavy::Len(way) > 1e-4f) { FromV(heavy::Norm(way), into); }
     *gap = best;
-    return best <= reach;
+    byLeaves();
+    return *gap <= reach;
 }
+
+namespace { volatile LONG g_walkPm = 1000; }
+float HoldWalkScale() { return static_cast<float>(InterlockedCompareExchange(&g_walkPm, 0, 0)) * 0.001f; }
 
 void HoldSafetyTick(uintptr_t player)
 {
+    {   // E: what is carried, both hands' (one thing in two hands once)
+        float kg = 0.0f;
+        for (int h = 0; h < 2; ++h) {
+            const InHand& g = g_hand[h];
+            if (player && PropFirmHold && g.obj && g.joint && !g.noLift && !(h == 1 && g_hand[0].joint && g_hand[0].obj == g.obj)) { kg += g.kg; }
+        }
+        InterlockedExchange(&g_walkPm, static_cast<LONG>(hold::WalkScale(kg) * 1000.0f));
+    }
     COSTP("hold (all of it)");
+    {   // WK1
+        float P[12];
+        const double t = Clock();
+        // WJ1 (test 26: 15 mm of jerk for every m/s): the drawn hand hangs on the SPINE, the way walked was read off the player's object - two things the game
+        // moves at different moments of its update. Now both are the spine: where the arms are about to hang, and where the last solve hung them.
+        float now3[3], was3[3];
+        const bool arms = player && RigAnchorNow(now3, was3), obj = player && LidObjWorld(reinterpret_cast<void*>(player), P);
+        if (obj) { g_objAt = { P[3], P[7], P[11] }; }
+        if (arms != g_baseArms) { g_base = hold::Base{}; g_baseArms = arms; }
+        const float dt = g_baseAt > 0.0 && t - g_baseAt < 0.2 ? static_cast<float>(t - g_baseAt) : 0.0f;
+        if (arms || obj) { hold::BaseStep(g_base, arms ? ToV(now3) : g_objAt, dt); }
+        else { g_base = hold::Base{}; }
+        g_baseAt = t;
+    }
     const ULONGLONG now = GetTickCount64();
     for (int h = 0; h < 2; ++h) {
         g_mayStrike[h] = hold::MayStrike(g_closing[h], BodyGrabSqueezeOf(h ? 0 : 1), now);
@@ -602,7 +730,7 @@ bool HoldByJoint() { return PropHoldJoint && JointDrivesOk(); }
 
 bool HoldBegin(int h, void* obj, int id, int body, const float at[3], const char* mesh, float kg, bool noLift, const float into[3])
 {
-    if (h < 0 || h > 1 || !HoldByJoint()) { return false; }
+    if (h < 0 || h > 1 || !HoldByJoint() || HeadWearPinned(obj)) { return false; }   // BH0: an arrow holds it to the head
     float W[12], I[12], pos[3], q[4];
     const bool limb = BodyGrabIsRelict(obj);   // drawn with its body (its object's own matrix is the whole enemy's)
     if (!limb && !HeavyPropObjXf(obj, W, I)) { return false; }
@@ -640,6 +768,11 @@ bool HoldBegin(int h, void* obj, int id, int body, const float at[3], const char
         ++g_holdLines;
         LOG("[PROP-HOLD] %s hand holds %s %p (%.1f kg) by joint #%d, %.2f m from its body's centre | at most %.0f N and %.0f Nm%s", Side(h), g.mesh, obj, kg, g.joint, heavy::Len(g.local),
             HeavyHandForceN, PropHoldTorqueNm, noLift ? " | PUSH / TIP ONLY" : "");
+        const hold::Firm firm = hold::FirmHold(kg, heavy::Len(g.local), 1, HeavyHandForceN, PropHoldTorqueNm);
+        if (PropFirmHold && !noLift && !limb) {
+            LOG("[PROP-HOLD] FIRM %s hand, %s: %s%.0f N and %.0f Nm in one hand, the arm %.0f ms late when it is swung (none when it is carried), the walk %.0f%%", Side(h), g.mesh, firm.on ? "" : "TOO HEAVY FOR ONE HAND, ",
+                firm.forceN, firm.torqueNm, hold::ArmLateS(kg, 1) * 1000.0f, hold::WalkScale(kg) * 100.0f);
+        }
     }
     return true;
 }
@@ -653,6 +786,7 @@ void HoldStep(int h, HoldNow* out)
     float pos[3], q4[4], W[12], I[12];
     Carry* c = g.obj ? CarryOf(g.obj, g.body) : nullptr;
     if (!c || !g.joint) { out->ended = "no joint"; return; }
+    if (HeadWorn(g.obj)) { out->ended = "it went onto a head"; return; }   // BH1: a slam in the hand
     if (!JointAlive(g.joint)) { out->ended = "its physics stopped (the joint went with it)"; return; }
     if (!JointBodyPose(g.obj, g.body, pos, q4) || (!c->limb && !HeavyPropObjXf(g.obj, W, I))) { out->ended = "its body cannot be read"; return; }
     const Q bq = { q4[0], q4[1], q4[2], q4[3] };
@@ -663,37 +797,59 @@ void HoldStep(int h, HoldNow* out)
     d.on = true;
     d.local = g.local;
     d.at = g.target;
-    d.vel = hold::Asked(g.vel, hold::kStillMps);
+    const float stillMps = PropCalmHold ? hold::kHoldStillMps : hold::kStillMps;
+    d.vel = heavy::Add(hold::Asked(g.vel, stillMps), BaseVel());   // WK1: the hand's own, and the walk's
     d.turn = c->asked;
-    d.spin = hold::Asked(c->spin, hold::kStillRadS);
+    d.spin = hold::Asked(c->spin, PropCalmHold ? hold::kHoldStillRadS : hold::kStillRadS);
+    d.lead = true;
+    d.ahead = c->ahead;
+    if (PropCalmHold && !g.noLift) { d.hz = hold::kHoldHz; d.turnHz = hold::kHoldTurnHz; }
     d.forceN = std::fmax(10.0f, g.noLift && PropBigPush ? std::fmin(HeavyHandForceN, push::kHandN) : HeavyHandForceN);   // what it only pushes: 300 N a hand
     d.torqueNm = std::fmax(1.0f, PropHoldTorqueNm);
     d.noLift = g.noLift;
+    const bool firm = PropFirmHold && !g.noLift && !c->limb;
+    if (firm) {
+        const hold::Firm s = hold::FirmHold(g.kg, heavy::Len(g.local), c->hands, d.forceN, d.torqueNm);
+        d.forceN = s.forceN;
+        d.torqueNm = s.torqueNm;
+    }
     const float handN = d.forceN;
+    // CY1: "caught" = off its place although it does not move. Two hands never asked whether it moves: 150 ms of a wide swing took their strength away.
+    const V3 point = heavy::Add(ToV(pos), hold::Rot(bq, g.local));
+    const float gapBody = heavy::Len(heavy::Sub(point, heavy::Add(g.target, heavy::Mul(d.vel, c->ahead))));   // the body is ahead of the picture, so is its place
+    bool goes = false;
+    if (c->calm || firm) {
+        const float held3[3] = { point.x, point.y, point.z };
+        float pv[3], pw[3];
+        goes = HeavyPropBodyMotion(g.obj, g.body, held3, pv, pw) && heavy::Len(ToV(pv)) > 0.4f;
+    }
     if (c->calm) {   // K2: both hold their places; ONE of them asks for the turn about the line, with both wrists' strength
         InHand& o = g_hand[1 - h];
         const V3 spin = d.spin;
-        d.vel = heavy::Add(hold::Asked(c->midVel, hold::kStillMps), heavy::Cross(spin, heavy::Sub(g.target, c->mid)));
+        d.vel = heavy::Add(heavy::Add(hold::Asked(c->midVel, stillMps), BaseVel()), heavy::Cross(spin, heavy::Sub(g.target, c->mid)));
         d.turns = h == 0 ? hold::Turns::About : hold::Turns::None;
         d.axis = heavy::Norm(heavy::Sub(o.local, g.local));
         d.torqueNm *= 2.0f;
-        d.forceN = hold::EasedN(g.ease, heavy::Len(heavy::Sub(heavy::Add(ToV(pos), hold::Rot(bq, g.local)), g.target)), g.kg, handN, now, c->dt);
+        d.forceN = hold::EasedN(g.ease, goes ? 0.0f : gapBody, g.kg, handN, now, c->dt, firm ? 1e6f : hold::kEaseMaxKg);
+    } else if (firm) {       // E: one hand is as strong now: caught on a wall it eases as well. A prop that still moves is on its way, not caught
+        d.forceN = hold::EasedN(g.ease, goes ? 0.0f : gapBody, g.kg, handN, now, c->dt, 1e6f);
     } else { g.ease = hold::Ease{}; }
+    if (firm) { d.torqueNm *= 1.0f - 0.35f * g.ease.u; }
     {   // R5: a cart on its wheels: pushed, pulled and steered by the place that is held; its wheels say how it stands
         const float risen = g.target.y - heavy::Add(ToV(pos), hold::Rot(bq, g.local)).y, lift = CartLiftN(g.obj, std::fabs(risen), handN);
         if (lift > 0.0f) { d.upN = lift; d.turns = hold::Turns::None; }
     }
     if (!JointDriveSet(g.joint, d)) { out->ended = "the joint is gone"; return; }
     // ---- what came of it ----
-    const V3 point = heavy::Add(ToV(pos), hold::Rot(bq, g.local)), drawnAt = c->limb ? point : Through(W, g.objLocal);
-    const float gap = heavy::Len(heavy::Sub(point, g.target));
+    const V3 drawnAt = c->limb ? point : Through(W, g.objLocal);
+    const float gap = c->limb ? gapBody : heavy::Len(heavy::Sub(drawnAt, g.target));   // CY1: what is SEEN: both are of this frame
     if (hold::Slips(g.slip, std::fmax(gap, g.spread), now) || heavy::Len(heavy::Sub(point, g.palm)) > hold::kTornM) {
         out->ended = c->stop.moved > 0.3f ? "it slipped from the hand (the player's own body held it back)" : "it slipped from the hand (too heavy, or caught on something)";
         return;
     }
     FromV(point, out->at);
     // a body at rest is not stepped: any push wakes it (bodygrab raises it to the engine's own wake limit; on a moving body it is nothing)
-    if (gap > 0.004f || heavy::Len(g.vel) > hold::kStillMps || heavy::Len(c->spin) > hold::kStillRadS) {
+    if (gap > 0.004f || heavy::Len(d.vel) > 0.0f || heavy::Len(d.spin) > 0.0f) {
         const float f[3] = { 0.0f, 0.01f * g.kg, 0.0f };
         BodyGrabPushBody(g.obj, g.body, out->at, f);
     }
@@ -704,7 +860,7 @@ void HoldStep(int h, HoldNow* out)
     FromV(drawnAt, out->pin);
     if (g.lay) {
         out->laid = true;
-        hold::ToR(hold::MulQ(bq, lay::Between(g.layFrom, g.layTo, static_cast<float>((t - g.began) / kLayS))), out->rot);
+        hold::ToR(hold::MulQ(firm ? hold::HandTurn(g.give, bq, c->asked, c->dt) : bq, lay::Between(g.layFrom, g.layTo, static_cast<float>((t - g.began) / kLayS))), out->rot);
     }
     // ---- the log ----
     float v[3], w[3];
@@ -713,26 +869,37 @@ void HoldStep(int h, HoldNow* out)
     g.worst = std::fmax(g.worst, gap);
     g.worstAll = std::fmax(g.worstAll, gap);
     g.spinMax = std::fmax(g.spinMax, spin);
-    g.handMax = std::fmax(g.handMax, heavy::Len(g.vel));
+    g.handMax = std::fmax(g.handMax, heavy::Len(heavy::Add(g.vel, BaseVel())));
+    g.walkMax = std::fmax(g.walkMax, heavy::Len(BaseVel()));
+    if (g.gapOk) { g.jerkMax = std::fmax(g.jerkMax, heavy::Len(heavy::Sub(heavy::Sub(drawnAt, g.target), g.gapWas))); }
+    g.gapWas = heavy::Sub(drawnAt, g.target);
+    g.gapOk = true;
+    if (h == 0 || !g_hand[0].joint) { TraceNote(c->dt, JointDriveSteps(g.joint), g.palm, g.target, drawnAt, point, g.mesh); }   // WJ1
+    g.handTop = std::fmax(g.handTop, c->speed);
+    g.lateTop = std::fmax(g.lateTop, c->lateS);
+    if (c->speed < hold::kUseMps && t - g.began > 0.5) { g.worstCalm = std::fmax(g.worstCalm, gap); }   // the reel-in after the grip is not carrying
     if (!g.refOk) { g.refOk = true; g.ref = point; }
     g.tremble = std::fmax(g.tremble, heavy::Len(heavy::Sub(point, g.ref)));
     if (now - g.lineMs >= 1000) {
         const unsigned steps = JointDriveSteps(g.joint);
         if (g_holdLines < 400) {
             ++g_holdLines;
-            char still[64] = "", two[64] = "", body[96] = "";
+            char still[64] = "", two[64] = "", body[96] = "", walk[128];
+            std::snprintf(walk, sizeof(walk), " | WALK up to %.1f m/s, in the hand from picture to picture %.0f mm at most, the clock read off it %u of %u", g.walkMax, g.jerkMax * 1000.0f, c->seen, c->asks);
             if (both) { std::snprintf(two, sizeof(two), " (both hands, the palm %.0f mm from its place)", g.spread * 1000.0f); }
             if (c->stop.moved > 0.005f) {
                 static const char* const kPart[pbody::kParts] = { "head", "chest", "hips", "right thigh", "left thigh" };
                 std::snprintf(body, sizeof(body), " | RESTS AGAINST the player's %s, held %.0f mm off", c->stop.part >= 0 ? kPart[c->stop.part] : "body", c->stop.moved * 1000.0f);
             }
             if (g.handMax < 0.10f) { std::snprintf(still, sizeof(still), " | the hand still: the prop moved %.1f mm", g.tremble * 1000.0f); }
-            LOG("[PROP-HOLD] %s %s%s: %.0f mm off (worst %.0f), spin up to %.1f rad/s, pull %.0f N%s, %u solver steps in %.2f s%s%s", Side(h), g.mesh, two, gap * 1000.0f,
-                g.worst * 1000.0f, g.spinMax, N, N >= handN ? " = AT ITS LIMIT" : g.ease.u > 0.5f ? " (CAUGHT on something: eased)" : "", steps - g.steps0, (now - g.lineMs) / 1000.0f, still, body);
+            LOG("[PROP-HOLD] %s %s%s: %.0f mm off (worst %.0f), spin up to %.1f rad/s, pull %.0f N%s, %u solver steps in %.2f s | hand up to %.1f m/s, arm up to %.0f ms late, carried calmly %.0f mm off at most, physics %.0f ms ahead%s%s%s", Side(h), g.mesh, two, gap * 1000.0f,
+                g.worst * 1000.0f, g.spinMax, N, N >= handN ? " = AT ITS LIMIT" : g.ease.u > 0.5f ? " (CAUGHT on something: eased)" : "", steps - g.steps0, (now - g.lineMs) / 1000.0f, g.handTop, g.lateTop * 1000.0f, g.worstCalm * 1000.0f, c->ahead * 1000.0f, walk, still, body);
         }
         g.steps0 = steps;
         g.lineMs = now;
-        g.worst = g.spinMax = g.handMax = g.tremble = 0.0f;
+        c->seen = c->asks = 0;
+        g.walkMax = g.jerkMax = 0.0f;
+        g.worst = g.worstCalm = g.handTop = g.lateTop = g.spinMax = g.handMax = g.tremble = 0.0f;
         g.refOk = false;
     }
 }

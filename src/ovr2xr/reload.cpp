@@ -43,6 +43,7 @@
 #include "boneblend.h"      // InstallSingleGameDetour - the shared verify / suspend / commit path
 #include "wristquad.h"      // wristquad::OnThisLaunch - gates the wrist HUD's gun-family read (stage B)
 #include "pumpsound.h"      // PumpSoundInstall - the pump shotgun's rack-sound detour (+110D890)
+#include "vest.h"           // VestAmmoPouchHeld / Near (LH3)
 #include "handpass.h"       // HandPassKept (WEAPONS HP5)
 #include "gravglove.h"      // GravGloveMagPointed (public test 2 W2)
 #include "bownock.h"        // BowNockCatchM / HoldM / SeatM / CatchDeg / CatchLenM - the crossbow's lay / seat tolerances (no new key)
@@ -156,6 +157,8 @@ bool ReloadRackAfterSeat = true;   // reload_rack_after_seat (test vest-23b): a 
 volatile LONG g_ejectSeq = 0;
 volatile LONG g_rackSeq = 0;        // test vest-23b: the rack button (Y), pad thread -> the reload update
 volatile LONG g_needsRackV = 0;     // the right gun is waiting for its rack (NeedsRack / Racking) - Y belongs to the rack then
+volatile LONG g_magMm = 9000;     // GP1: that hand to the magazine, mm
+volatile LONG g_atMag = 0;        // LH2: the reloading hand is at the gun's magazine
 volatile LONG64 g_magGunMs = 0;   // the last update a table gun / pistol ran its steps (the stick click is the mag release then)
 // [DEP: reload_snap_m] required-for=the seat (reload_logic.h FreshInHand -> Seat / Done). Claude's start 0.05 m (spec goal 4
 //      "generous"), Tier D. tree=INERT at manual_reload=0.
@@ -632,10 +635,20 @@ int SpareOf(uintptr_t ctrl, uintptr_t item)
 //      reload start do nothing for a classified pistol - else the game's timed reload runs under the hands (spec goals 5 / 6 / 9).
 //      COST per call: one bool test off; on, two guarded vfunc calls + a list compare (the auto-reload calls it every update while
 //      the clip is 0 - no log past the capped lines).
+// LH1: the gun is in the game's LEFT slot (taken with the left hand) and the right hand is free: the right hand reloads it, as it does one wielded left.
+volatile LONG g_leftSlot = 0;
+bool LeftGun() { return WeaponHandLeftGun() || g_leftSlot != 0; }
+size_t SlotOff() { return g_leftSlot != 0 ? 8 : 0; }
+// the left slot's fire controller while nobody reloads that gun by hand (a gun in each hand): the game's own reload is its only one
+bool LeftCtlAlone(uintptr_t ctrl)
+{
+    uintptr_t player = 0, c = 0;
+    return g_leftSlot == 0 && CallV0(ctrl, kCtlPlayerVfn, &player) && player && ReadPtr(player + kFireCtl2Off, &c) && c == ctrl;
+}
 void __fastcall StartHook(uintptr_t ctrl, uintptr_t a2, char a3)
 {
     // F5b stage 1 Task 6 (trace 20261211_1945): a gun wielded LEFT - the game's own reload goes through (counted). One load.
-    if (ManualReload && ReloadStandsDown()) {
+    if (ManualReload && (ReloadStandsDown() || LeftCtlAlone(ctrl))) {
         InterlockedIncrement64(&g_startStoodDown);
     } else if (ManualReload) {
         const uintptr_t item = SelItemOf(ctrl);
@@ -661,7 +674,7 @@ void __fastcall StartHook(uintptr_t ctrl, uintptr_t a2, char a3)
 void __fastcall AddBulletHook(uintptr_t ctrl, uintptr_t item)
 {
     // F5b stage 1 Task 6 (trace 20261211_1945): a gun wielded LEFT - the game's own fill goes through (counted). One load.
-    if (ManualReload && ReloadStandsDown()) {
+    if (ManualReload && (ReloadStandsDown() || LeftCtlAlone(ctrl))) {
         InterlockedIncrement64(&g_addStoodDown);
     } else if (ManualReload && IsManualItem(item) && !CtlIsLocal(ctrl)) {
         InterlockedIncrement64(&g_addRemote);
@@ -1184,6 +1197,9 @@ const char* EventName(reload::Event e)
     }
     return "?";
 }
+
+// LH3: the ammo pouch at the hip (holster.cpp) or the one that is seen on the belt (vest.cpp)
+bool PouchHeld() { return HolsterLeftPouchHeld() || VestAmmoPouchHeld(); }
 
 void Publish(bool withholdR2, bool ownsLeft, bool pullHeld = false)
 {
@@ -2382,7 +2398,7 @@ const char* DrivePump(uintptr_t ctrl, ItemState* st, void* playerModel, int lHan
     in.freshDraw = d.fresh;
     d.fresh = false;
     in.gripDown = g_gripDown != 0;
-    in.inHip = HolsterLeftPouchHeld();
+    in.inHip = PouchHeld();
     int rounds = 0;
     CallCtlInt(g_rounds, ctrl, &rounds);
     in.rounds = rounds;
@@ -3097,7 +3113,7 @@ const char* DriveDBarrel(uintptr_t ctrl, ItemState* st, void* playerModel, int l
     in.freshDraw = d.fresh;
     d.fresh = false;
     in.gripDown = g_gripDown != 0;
-    in.inHip = HolsterLeftPouchHeld();
+    in.inHip = PouchHeld();
     int rounds = 0;
     CallCtlInt(g_rounds, ctrl, &rounds);
     in.rounds = rounds;
@@ -4009,7 +4025,7 @@ const char* DriveBreak6(uintptr_t ctrl, ItemState* st, void* playerModel, int lH
     in.manualOn = ManualReload;
     in.freshDraw = d.fresh;
     in.gripDown = g_gripDown != 0;
-    in.inHip = HolsterLeftPouchHeld();
+    in.inHip = PouchHeld();
     int rounds = 0;
     CallCtlInt(g_rounds, ctrl, &rounds);
     in.rounds = rounds;
@@ -4216,7 +4232,7 @@ const char* DriveGate(uintptr_t ctrl, ItemState* st, void* playerModel, int lHan
     in.manualOn = ManualReload;
     in.freshDraw = d.fresh;
     in.gripDown = g_gripDown != 0;
-    in.inHip = HolsterLeftPouchHeld();
+    in.inHip = PouchHeld();
     int rounds = 0;
     CallCtlInt(g_rounds, ctrl, &rounds);
     in.rounds = rounds;
@@ -4416,7 +4432,7 @@ const char* DriveFuel(uintptr_t ctrl, ItemState* st, void* playerModel, int lHan
     in.isChainsaw = true;
     in.freshDraw = d.fresh;
     in.gripDown = g_gripDown != 0;
-    in.inHip = HolsterLeftPouchHeld();
+    in.inHip = PouchHeld();
     int rounds = 0;
     CallCtlInt(g_rounds, ctrl, &rounds);
     in.rounds = rounds;
@@ -5047,14 +5063,21 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     reload::Input in{};
     in.family = g_gun.family;
     {
-        static LONG s_seenEject = 0;
-        const LONG q = g_ejectSeq;
-        in.ejectPress = ReloadMagButton && q != s_seenEject;
-        s_seenEject = q;
-        static LONG s_seenRack = 0;
-        const LONG rq = g_rackSeq;
-        in.rackPress = rq != s_seenRack;
-        s_seenRack = rq;
+        static reload::PressCount s_eject, s_rack;
+        static uintptr_t s_gun = 0;
+        static ULONGLONG s_ran = 0;
+        const bool runningOn = s_gun == st->item && now - s_ran <= reload::kPressGapMs;
+        bool oldB = false, oldY = false;
+        in.ejectPress = s_eject.Take(g_ejectSeq, runningOn, &oldB) && ReloadMagButton;
+        in.rackPress = s_rack.Take(g_rackSeq, runningOn, &oldY);
+        static int s_oldN = 0;
+        if ((oldB || oldY) && s_oldN < 40) {
+            ++s_oldN;
+            LOG("reload: [RELOAD] an OLD press of %s is not for this gun (item %p, %s): nothing drops", oldB ? "B" : "Y", reinterpret_cast<void*>(st->item),
+                s_gun == st->item ? "it was not in use just now" : "it has just come into the hand");
+        }
+        s_gun = st->item;
+        s_ran = now;
         in.autoRack = ReloadAutoRack;
         in.rackAfterSeat = ReloadRackAfterSeat;
         if (in.rackPress) { LOG("reload: [RELOAD] RACK pressed (Y)"); }
@@ -5096,7 +5119,7 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
                                  : "*** too far / no mag out: not caught ***");
         }
     }
-    in.leftInPouch = HolsterLeftPouchHeld();
+    in.leftInPouch = PouchHeld();
     int rounds = 0, maxR = 0;
     CallCtlInt(g_rounds, ctrl, &rounds);
     CallCtlInt(g_max, ctrl, &maxR);
@@ -5114,10 +5137,14 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
         Mul34(H, st->rel, drawn);
         haveDrawn = true;
     }
+    bool underPistol = false;   // LH2
     if (hand && haveDrawn && before == reload::Step::Idle) {
         float g[3];
         XformPt(drawn, magSpot, g);
-        in.handToMagM = Len3(hand[0] - g[0], hand[1] - g[1], hand[2] - g[2]);
+        const float magLen = haveWell ? reload::kMagLineM : 0.0f;
+        float along = 0.0f, offLine = 9.0f;
+        in.handToMagM = reload::MagLineDist(hand, g, well, magLen, &along, &offLine);
+        underPistol = along >= reload::kUnderPistolM && offLine <= reload::kUnderPistolOffM;
         float dMid[3], dL[3], dU[3], dF[3];
         const bool drumGrab = g_gun.drum && havePw && reload::drum::Frame(pw, dL, dU, dF);
         if (drumGrab) {   // [LOADBEARING: manual_reload] the launcher (Jay 2026-12-13): anywhere round the drum, not one dot on its left face
@@ -5128,7 +5155,8 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
         // an SMG's mag spot; the COMMANDED grip (the controller's) still reaches it. The nearer of the two counts - never harder to
         // grab than before.
         if (cmdPos) {
-            const float dc = drumGrab ? reload::drum::GrabDist(cmdPos, dMid, dF) : Len3(cmdPos[0] - g[0], cmdPos[1] - g[1], cmdPos[2] - g[2]);
+            const float dc = drumGrab ? reload::drum::GrabDist(cmdPos, dMid, dF) : reload::MagLineDist(cmdPos, g, well, magLen, &along, &offLine);
+            underPistol = underPistol || (along >= reload::kUnderPistolM && offLine <= reload::kUnderPistolOffM);
             if (dc < in.handToMagM) { in.handToMagM = dc; }
         }
     }
@@ -5254,7 +5282,8 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     // or while it is gripped, the press is the HOLD's - no mag grab here, and so atPart below is false and the reload does not own the
     // press (a live step still owns every press). TwoHandFeedPlaced wrote the claim earlier in this same update (boneblend.cpp order).
     // COST: one bool test + two interlocked reads per update.
-    if (TwoHandPistolClaimsLeft()) { in.handToMagM = 1e9f; }
+    if (TwoHandPistolClaimsLeft() && !underPistol) { in.handToMagM = 1e9f; }   // LH2: a hand under the grip is at the magazine
+    if (g_leftSlot && g_gun.family == reload::Family::Pistol && !underPistol) { in.handToMagM = 1e9f; }   // on the grip itself the right hand takes the pistol over (handpass.cpp)
 
     reload::Params p;
     p.snapM = ReloadSnapM;
@@ -5312,7 +5341,7 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
             okW = true;
         } else if (haveH && st->haveRel) {
             Mul34(H, st->rel, Wm);
-            FistSwapHandVelocity(1, v);
+            FistSwapHandVelocity(g_fl.on ? 0 : 1, v);   // the hand that let it go
             okW = true;
         } else if (haveMw) {
             memcpy(Wm, mw, sizeof(Wm));
@@ -5525,12 +5554,15 @@ const char* DriveSteps(uintptr_t ctrl, ItemState* st, const float* hand, const f
     // For the pad thread: R2 withheld while a step is live; a left press starting now is ours mid-reload or at the mag / slide.
     // Rifle plan Task 5: the same answer also keeps that press from the two-handed hold (ovr2xr.cpp: ReloadPadPoll before TwoHandPoll,
     // reload_logic.h ReloadOwnsLeftPress / TwoHandPressRefused). On the Commando in.handToSlideM is to the NEARER handle.
-    const bool atPart = (in.handToMagM <= p.grabM) ||   // the grab's own (widened) zone - trace 20261116_1126
+    const bool atLoose = o.step == reload::Step::Empty && in.looseMag && in.handToLooseMagM <= in.catchM;   // LH1
+    InterlockedExchange(&g_atMag, in.handToMagM <= p.grabM ? 1 : 0);
+    InterlockedExchange(&g_magMm, in.handToMagM < 9.0f ? static_cast<LONG>(in.handToMagM * 1000.0f) : 9000);
+    const bool atPart = atLoose || (in.handToMagM <= p.grabM) ||   // the grab's own (widened) zone - trace 20261116_1126
                         (o.step == reload::Step::NeedsRack && in.handToSlideM <= p.rackGrabM);
     // public test 2 W2: with the mag out in the world (Empty), a press of the reloading hand while it points at that mag is the gravity
     // glove's (it brings the mag; the catch is the reload's again). One interlocked read + a clock read, only in Empty.
     const bool gloveMag = o.step == reload::Step::Empty && GravGloveMagPointed(ReloadHandRight() ? 0 : 1);
-    Publish(o.withholdR2, reload::ReloadOwnsLeftPress(o.step != reload::Step::Idle && !gloveMag, atPart), o.step == reload::Step::Pulling);
+    Publish(o.withholdR2, reload::ReloadOwnsLeftPress(reload::HandOnIt(o.step), atPart && !gloveMag), o.step == reload::Step::Pulling);
     // The left hand's poses for the solve and the finger pass (plan 2026-11-01-reload-hand-poses Task 3 step 1): the rack lock while
     // Racking on a gun with a rack row, locked to bone_chamber as drawn (the pistol's slide is the game's - reload.cpp above; the
     // SMG's bolt is ours); the fingers from the active pose's row. A gun with no row for a pose keeps today's hand for it.
@@ -5570,7 +5602,7 @@ bool FlipFamily(void* playerVis, uintptr_t model, char* mesh, size_t meshSize, r
     int slot = -1;
     char prefix[64] = {}, meshN[96] = {};
     if (!playerVis || !ReadPtr(reinterpret_cast<uintptr_t>(playerVis) + kVisPlayerOff, &player) || !player ||
-        !ReadPtr(player + kFireCtlOff, &ctrl) || !ctrl || !ReadInt(ctrl + kCtlSlotOff, &slot) || slot < 0 ||
+        !ReadPtr(player + kFireCtlOff + SlotOff(), &ctrl) || !ctrl || !ReadInt(ctrl + kCtlSlotOff, &slot) || slot < 0 ||
         !CallV1(player, kSelItemVfn, static_cast<unsigned>(slot), &item) || !item ||
         !CallV0(item + kItemDescOff, kDescTypeVfn, &rawType) || !ReadPrefix(item + kItemDescOff, prefix, sizeof(prefix)) ||
         !ItemMeshName(model, mesh, meshSize)) {
@@ -5591,12 +5623,12 @@ bool HandGateTick(void* playerVis, uintptr_t ent, const float* gunHolderW, int h
     static reload::Family s_fam = reload::Family::None;
     static char s_mesh[96] = {};
     static int s_mode = 0;   // 0 = no gun left, 1 = the right hand reloads, 2 = stood down
-    const bool left = WeaponHandLeftGun();
+    const bool left = LeftGun();
     const char* why = nullptr;
     bool right = false;
     if (left) {
         uintptr_t model = 0;
-        if (!ent || !ReadPtr(ent + kHeldItemOff, &model) || !model) {
+        if (!ent || !ReadPtr(ent + kHeldItemOff + SlotOff(), &model) || !model) {
             s_model = 0;
             why = "no held item read";
         } else {
@@ -5623,6 +5655,7 @@ bool HandGateTick(void* playerVis, uintptr_t ent, const float* gunHolderW, int h
             HandsReset();
             XbowDropLive();
         }
+        if (mode == 1) { LOG("reload: [RELOAD] RIGHT HAND RELOADS the gun in the left hand%s | mesh '%s' family %s", g_leftSlot ? " (the game's left slot)" : "", s_mesh, FamilyName(s_fam)); }
         if (mode == 2) {   // 1.2 (trace 20261213_2130): the STANDS DOWN line only - RIGHT HAND RELOADS / BACK cut
             // [PROBE: RELOAD] gate=manual_reload  site=HEADSET  log-only=no
             LOG("reload: [RELOAD] STANDS DOWN (left gun) - the game's own reload (X / the empty-clip auto-reload) reloads it; no hand steps, "
@@ -5852,7 +5885,7 @@ void ReloadTick(void* playerVis, const float* leftPos, const float* leftR9, bool
     // nothing, so this update takes the put-away path below (every weapon switch's), and the game reloads the left gun itself. Each edge
     // logged (HandGateTick). Back = the next update classifies the held gun again, as after a switch. COST: one load.
     const bool standDown = ReloadStandsDown();
-    if (standDown || !ent || !ReadPtr(ent + kHeldItemOff, &model) || !model) {
+    if (standDown || !ent || !ReadPtr(ent + kHeldItemOff + SlotOff(), &model) || !model) {
         // pump plan Task 4 / fix round 1 (M2): before g_gun is cleared - the pump is marked AWAY (cleared only after 150 ms). COST: one compare
         const char* const leaveWhy = standDown ? "the gun is wielded in the LEFT hand (manual reload stands down)"
                                                : "no model in the right hand (put away / a blip)";
@@ -5873,10 +5906,10 @@ void ReloadTick(void* playerVis, const float* leftPos, const float* leftR9, bool
     if (sameModel && !g_gun.built) { return; }   // the common case with anything but a built gun
     uintptr_t player = 0, ctrl = 0, ctrl2 = 0;
     if (!ReadPtr(reinterpret_cast<uintptr_t>(playerVis) + kVisPlayerOff, &player) || !player ||
-        !ReadPtr(player + kFireCtlOff, &ctrl) || !ctrl) {
+        !ReadPtr(player + kFireCtlOff + SlotOff(), &ctrl) || !ctrl) {
         return;
     }
-    ReadPtr(player + kFireCtl2Off, &ctrl2);
+    ReadPtr(player + (SlotOff() ? kFireCtlOff : kFireCtl2Off), &ctrl2);
     if (!sameModel) {
         XbowModelChanged(model);   // crossbow plan Task 5: a bolt carried from another model is forgotten; the take / display drop
         PumpLeave("the held model changed (a switch)");   // pump plan Task 4 / fix round 1 (M2): marked AWAY, cleared after 150 ms
@@ -5968,7 +6001,7 @@ void ReloadTick(void* playerVis, const float* leftPos, const float* leftR9, bool
 
 bool ReloadMagInHand(float rel12[12], float drawnW12[12])
 {
-    if (!ManualReload || WeaponHandLeftGun()) { return false; }   // F5b stage 1: no mag stop for a gun wielded LEFT (its reader is compiled off)
+    if (!ManualReload || LeftGun()) { return false; }   // F5b stage 1: no mag stop for a gun wielded LEFT (its reader is compiled off)
     AcquireSRWLockShared(&g_magLock);   // RUN SG3: read on the pad-poll thread too
     const bool on = g_magRelOn;
     if (on) {
@@ -6090,9 +6123,11 @@ void ReloadPadPoll(bool vrGripOn, bool& withholdL1, bool& withholdR1)
     // WEAPONS HP5: the gun's hand keeps it off its main grip and no reload is under way: this press is for the grip, not for a part of the gun
     static bool s_forGrip = false;
     if (!down) { s_forGrip = false; }
-    else if (!g_padPressWas) { s_forGrip = HandPassKept(right ? 1 : 0) && !(fresh && g_withholdR2 != 0); }
+    else if (!g_padPressWas) { s_forGrip = HandPassKept(right ? 1 : 0) && !(fresh && (g_withholdR2 != 0 || g_atMag != 0)) && !VestAmmoPouchNear(right ? 0 : 1);
+        // GP1: nothing under way and the handguard is nearer than the magazine: the press is the handguard's
+        s_forGrip = s_forGrip || (fresh && g_withholdR2 == 0 && g_atMag != 0 && TwoHandGuardNearer(static_cast<float>(g_magMm) / 1000.0f)); }
     if (s_forGrip) { InterlockedExchange(&g_gripDown, 0); }
-    if (down && !g_padPressWas) { g_padPressOwned = !s_forGrip && fresh && g_ownsLeft != 0; g_padOwnedRight = right; }   // decided once, at the press edge
+    if (down && !g_padPressWas) { g_padPressOwned = !s_forGrip && fresh && (g_ownsLeft != 0 || VestAmmoPouchNear(right ? 0 : 1)); g_padOwnedRight = right; }   // decided once, at the press edge
     if (!down) { g_padPressOwned = false; }
     g_padPressWas = down;
     // [LOADBEARING: manual reload L1 withhold] (manual_reload) a grab of the mag / slide is the left GRIP, which is also the game's
@@ -6260,16 +6295,45 @@ bool ReloadWithholdsL1()
 
 bool ReloadMagButtonOwnsB()
 {
-    return ManualReload && ReloadMagButton &&
+    return ManualReload && ReloadMagButton && g_leftSlot == 0 &&   // LH1: a gun in the left slot has the LEFT hand's button (LeftReloadRequest)
            static_cast<LONG64>(GetTickCount64()) - g_magGunMs <= static_cast<LONG64>(kPublishFreshMs);
 }
 void ReloadMagButtonPress() { InterlockedIncrement(&g_ejectSeq); }
 bool ReloadRackOwnsY() { return ReloadMagButtonOwnsB() && InterlockedCompareExchange(&g_needsRackV, 0, 0) != 0; }
 void ReloadRackPress() { InterlockedIncrement(&g_rackSeq); }
 
+bool ReloadLeftSlotStep()
+{
+    const int lt = FistSwapHeldType(1), rt = FistSwapHeldType(0);
+    const bool gun = lt >= 18 && FistSwapLeftHeldClass() == 2 && lt != 35 && lt != 37;   // no bow, no crossbow
+    const bool on = ManualReload && !WeaponHandLeft() && gun && (rt < 0 || rt == 10);     // 10 = fists
+    if ((g_leftSlot != 0) != on) { InterlockedExchange(&g_leftSlot, on ? 1 : 0); }
+    return on;
+}
+bool ReloadLeftSlotGun() { return ManualReload && g_leftSlot != 0; }
+bool ReloadLeftButton()
+{
+    if (!ReloadLeftSlotGun() || !ReloadHandRight() || !ReloadMagButton ||
+        static_cast<LONG64>(GetTickCount64()) - g_magGunMs > static_cast<LONG64>(kPublishFreshMs)) { return false; }
+    if (InterlockedCompareExchange(&g_needsRackV, 0, 0)) { ReloadRackPress(); } else { ReloadMagButtonPress(); }
+    return true;
+}
+bool ReloadOwnsRightPress() { return ManualReload && g_padPressOwned && g_padOwnedRight; }
+int ReloadAmmoPouch(int* hand)
+{
+    if (!ManualReload || !g_gun.model || !g_gun.built || ReloadStandsDown()) { return 0; }
+    *hand = g_fl.on ? 0 : 1;
+    switch (g_gun.family) {
+    case reload::Family::Pistol: case reload::Family::Break6: case reload::Family::Gate: return 1;
+    case reload::Family::Smg: case reload::Family::Rifle: return 2;
+    case reload::Family::Pump: case reload::Family::DBarrel: return 3;
+    default: return 0;
+    }
+}
+
 bool ReloadHandRight()
 {
-    return ManualReload && WeaponHandLeftGun() && g_rhOk != 0;
+    return ManualReload && LeftGun() && g_rhOk != 0;
 }
 
 bool ReloadPullHeld()
@@ -6295,7 +6359,7 @@ int ReloadClipOf(uintptr_t inv)
 
 bool ReloadStandsDown()
 {
-    return ManualReload && WeaponHandLeftGun() && !ReloadHandRight();
+    return ManualReload && LeftGun() && !ReloadHandRight();
 }
 
 bool ReloadWithholdsR2()

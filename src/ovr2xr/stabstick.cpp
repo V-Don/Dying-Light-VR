@@ -10,7 +10,10 @@
 #include "boneblend.h"   // HeldItemElementWorld, ItemMeshName, BowItemElemWorld, RigDrawnHolderRead
 #include "handcarry.h"   // the world carry: the engine's attach to an element
 #include "lidhand.h"     // LidObjWorld
+#include "headshield_logic.h"   // IsHead
+#include "headwear.h"    // HeadBucketLine - round 25: nothing sticks in a head through its bucket
 #include "handcoll.h"    // HandCollisionHeavyOf
+#include "assassin.h"      // AssassinStab
 #include "pushgrab.h"    // PushGrabStagger - a thrown blade's impact
 #include "costw.h"
 #include "physdmg.h"     // PhysDmgMeshSharp - sharpness from the shape profile
@@ -24,7 +27,7 @@
 #include "leftgrip_logic.h"   // the game's right holds - WeaponDropPose
 #include "letgo_logic.h"      // RootFromHolder
 #include "roomscale.h"        // X1b: RoomscaleSetDrag - the two-hand drag moves the player
-#include "physworld.h"        // PhysWorldRay - an enemy behind a wall is no target
+#include "physworld.h"        // PhysWorldRayOwner - an enemy behind a wall is no target
 #include "throwaim_logic.h"   // the one aim rule for throws and kicks
 #include "../common/log.h"
 #include "../common/buildrva.h"   // the detach guard: Steam engine only
@@ -59,6 +62,8 @@ struct Stuck {
     float depthM = 0.0f;   // S2: how deep it sits (0 = not known)
     float seenW[12] = {};  // S2: where it was when it was last near the player
     bool  seen = false;
+    bool  sits = false;    // MI1: looked at once, it is where it went in
+    int   putBack = 0;
     int   arrow = 0;   // B3: arrowpull::KindOfMesh - 1 an arrow, 2 a bolt (the game's shot stuck it), 0 a weapon
 };
 // THE DETACH GUARD (Jay 2026-12-13: "leave that as one action, the initial stick in, and it stays until acted upon by the user grabbing
@@ -335,9 +340,24 @@ bool StabStickPick(int hand, int itemType, StabPick& pick)
     return true;
 }
 
+// Does the weapon's line, from its Holder on along the blade, go through the bucket on that head?
+static bool ThroughBucket(void* ai, const char* bone, const float from[3], const float along[3], float m)
+{
+    const float l = std::sqrt(along[0] * along[0] + along[1] * along[1] + along[2] * along[2]);
+    if (!headshield::IsHead(bone) || !(l > 1e-4f)) { return false; }
+    float to[3];
+    for (int k = 0; k < 3; ++k) { to[k] = from[k] + along[k] / l * m; }
+    return HeadBucketLine(ai, from, to, 0.02f, nullptr);
+}
+
 bool StabStickAttach(const StabPick& pick, void* dropped, const float W[12])
 {
     if (!StabStick || !pick.body || pick.elem < 0 || !dropped) { return false; }
+    const float hp[3] = { W[3], W[7], W[11] }, in[3] = { -pick.outW[0], -pick.outW[1], -pick.outW[2] };
+    if (!pick.prop.prop && ThroughBucket(pick.body, pick.bone, hp, in, 1.2f)) {
+        LOG("[STAB] %s does not stick in the head of %p: the bucket is in the way", pick.mesh, pick.body);
+        return false;
+    }
     float B[12], Bi[12], rel[12];
     if (!BowItemElemWorld(reinterpret_cast<uintptr_t>(pick.body), pick.elem, B) || !Inv34(B, Bi)) {
         LOG("[STAB] the bone %s (element %d) of body %p is unreadable - the weapon stays dropped", pick.bone, pick.elem, pick.body);
@@ -359,7 +379,11 @@ bool StabStickAttach(const StabPick& pick, void* dropped, const float W[12])
     }
     Stuck& s = g_stuck[slot];
     s = Stuck{};
+    // MI1 (test 28, clips 16 / 17 / 31: "the weapon falls through the map"): it was attached with its physics running. The body fell out of the bone, through the floor,
+    // and took the weapon along or off. The game's own throw, which holds, switches it off just before its attach (+ECF2E0); so do we.
+    const bool still = LidObjPhysics(dropped, false);
     if (!HandCarryTakeWorld(s.c, dropped, pick.body, pick.elem, rel)) {
+        if (still) { LidObjPhysics(dropped, true); }
         LOG("[STAB] the attach to bone %s REFUSED / faulted - the weapon stays dropped where it was let go", pick.bone);
         return false;
     }
@@ -382,12 +406,13 @@ bool StabStickAttach(const StabPick& pick, void* dropped, const float W[12])
     GuardInstall();
     GuardPublish();
     if (s.prop.prop) {
+        if (!still) { LOG("[STAB] *** the physics of %s could not be switched off - it may fall out ***", pick.mesh); }
         LOG("[PROPSTAB] LEFT: %s stays in %s %p '%s', %.0f cm deep - it rides the prop; take hold of it to lever or pull it out (%.0f N) | %d weapon(s) in it, slot %d",
             pick.mesh, s.prop.mesh, s.body, s.prop.part, s.prop.depthM * 100.0f, s.prop.pullN, n, slot);
         return true;
     }
     LOG("[STAB] STUCK: %s into body %p bone %s (element %d) - tip %.3f m from the bone line, hitbox %.3f | bone scale %.3f | "
-        "%d weapon(s) in this body | slot %d", pick.mesh, pick.body, pick.bone, pick.elem, pick.boneD, pick.hitD, sx, n, slot);
+        "%d weapon(s) in this body | slot %d | its own physics %s", pick.mesh, pick.body, pick.bone, pick.elem, pick.boneD, pick.hitD, sx, n, slot, still ? "OFF" : "*** NOT OFF ***");
     return true;
 }
 
@@ -502,9 +527,12 @@ struct Lodge {
     lodge::Lost lost;
     lodge::Recoil recoil;        // X1b: one hand torn off by a body pulling away
     lodge::Push push;
+    lodge::Follow follow;        // SK1
+    bool  heavy = false;
     float sideMaxN = 0.0f;
     int   steps = 0;
     int logged = 0;              // L1: the first 10 updates are logged
+    float hold() const { return lodge::HoldN(pullN, hard) * (follow.swung && heavy ? lodge::kHeavyMul : 1.0f); }   // SK1
 };
 Lodge g_lodge[2];
 // X1b: the two-hand drag - asked for by a lodge in its update, applied (eased) once per update at the start of the next
@@ -672,6 +700,8 @@ bool LodgeBeginStab(int h, const WeaponStab& s, const char* what, int type)
     L.depthM = s.depthM;
     L.pullN = s.pullN;
     L.hard = s.hard;
+    L.follow.on = L.follow.swung = s.hard || s.edge;   // a head, a hook or an edge comes in with a swing; a point with a thrust
+    L.heavy = HandCollisionHeavyOf(s.ai) == 1;
     const float* B = s.boneW;
     for (int c = 0; c < 3; ++c) { L.outLocal[c] = B[c] * s.outW[0] + B[4 + c] * s.outW[1] + B[8 + c] * s.outW[2]; }
     strncpy_s(L.what, what, _TRUNCATE);
@@ -903,6 +933,24 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
                 for (int h = 0; h < 2; ++h) {
                     if (g_lodge[h].on && g_lodge[h].world && g_lodge[h].stuckIdx == i) { LodgeEnd(h, "the body is gone"); }
                 }
+                continue;
+            }
+            // MI1: is it where it went in? Said once; one that is not is put back
+            float B[12], want[12], have[12];
+            if (s.haveRel && !s.arrow && !s.prop.prop && now - s.at >= 250 && BowItemElemWorld(reinterpret_cast<uintptr_t>(s.body), s.c.onElem, B) && HandCarryObjWorld(s.c.obj, have)) {
+                Mul34(B, s.rel, want);
+                const float w3[3] = { want[3], want[7], want[11] }, h3[3] = { have[3], have[7], have[11] };
+                const float off = Dist3(w3, h3);
+                static unsigned s_sits = 0;
+                if (off > 0.15f && s.putBack < 5) {
+                    ++s.putBack;
+                    LidObjPhysics(s.c.obj, false);
+                    const bool ok = HandCarrySetWorldLocal(s.c, s.rel);
+                    if (s_sits++ < 200) { LOG("[STAB] *** DRIFTED: %s is %.2f m from where it went in, %.1f s after - put back %s ***", s.what, off, (now - s.at) / 1000.0f, ok ? "ok" : "FAILED"); }
+                } else if (off <= 0.15f && !s.sits) {
+                    s.sits = true;
+                    if (s_sits++ < 200) { LOG("[STAB] SITS: %s is %.0f mm from where it went in, %.1f s after", s.what, off * 1000.0f, (now - s.at) / 1000.0f); }
+                }
             }
         }
     }
@@ -975,17 +1023,28 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
                 const float e[3] = { cp[0] - pin[0], cp[1] - pin[1], cp[2] - pin[2] };
                 in.along = e[0] * wayOut[0] + e[1] * wayOut[1] + e[2] * wayOut[2];
                 in.depth = L.depthM > 0.0f ? L.depthM : 0.10f;
-                in.pullN = lodge::HoldN(L.pullN, L.hard) * (L.bone ? 2.0f : 1.0f) * (two2 ? 0.5f : 1.0f);
-                in.thrust = !L.world && now - L.at < lodge::kGraceMs;   // test 11: a head waits no longer than a blade
+                {   // SK1
+                    const float eg = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+                    const float mps = dt > 0.004f && dt < 0.1f ? std::sqrt(vCtl[0] * vCtl[0] + vCtl[1] * vCtl[1] + vCtl[2] * vCtl[2]) : -1.0f;
+                    if (lodge::FollowStep(L.follow, now - L.at, mps, in.along, eg)) {
+                        LOG("[STAB] %s hand: %s FOLLOW-THROUGH over after %llu ms: the hand %.2f m from it, %.2f m of that out along its line, %.1f m/s | from here a pull along its line takes "
+                            "%.0f N%s", h ? "LEFT" : "RIGHT", L.what, now - L.at, eg, in.along, mps, L.hold(), L.heavy ? " (a heavy one)" : "");
+                    }
+                    in.along = lodge::PullAlong(L.follow, in.along, eg);
+                }
+                in.pullN = L.hold() * (L.bone ? 2.0f : 1.0f) * (two2 ? 0.5f : 1.0f);
+                in.thrust = L.follow.on || (!L.world && now - L.at < lodge::kGraceMs);   // test 11: a head waits no longer than a blade
                 const float was = L.slide;
                 sl = lodge::SlideStep(L.slide, in);
                 if (!L.sinking || sl.slide > was) { L.slide = sl.slide; L.sinking = false; }
                 for (int k = 0; k < 3; ++k) { W[k * 4 + 3] += wayOut[k] * L.slide; }
                 // L2: the rest of the hand's pull is the body's. A standing one has no ragdoll to drag: it steps or stumbles that way
                 float fs[3];
-                const float n = lodge::BodyPush(e, wayOut, fs);
+                const float ge = std::sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), gk = ge > 1e-4f ? lodge::LoseGap(L.follow, ge) / ge : 0.0f;   // MI1
+                const float ep[3] = { e[0] * gk, e[1] * gk, e[2] * gk };
+                const float n = lodge::BodyPush(ep, wayOut, fs);
                 L.sideMaxN = std::fmax(L.sideMaxN, n);
-                const int how = lodge::PushStep(L.push, now, n);
+                const int how = lodge::PushStep(L.push, now, L.follow.on ? 0.0f : n);   // SK1: the follow-through staggers nobody
                 int bi = -1;
                 float bp[3], bm = 0.0f;
                 if (how && BodyGrabAiDead(L.body) == 0 && BodyGrabBodyNear(L.body, pin, &bi, bp, &bm) != 1) {
@@ -993,7 +1052,7 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
                     const float hl = std::sqrt(fs[0] * fs[0] + fs[2] * fs[2]);   // y is up
                     for (int k = 0; k < 3; ++k) { from[k] = pin[k] - (hl > 1.0f && k != 1 ? 0.5f * fs[k] / hl : 0.0f); }
                     const char* sw = "?";
-                    const bool ok = hl > 1.0f && HandCollisionHeavyOf(L.body) != 1 && PushGrabShove(L.body, reinterpret_cast<void*>(player), from, how == 2, &sw);
+                    const bool ok = hl > 1.0f && !L.heavy && HandCollisionHeavyOf(L.body) != 1 && PushGrabShove(L.body, reinterpret_cast<void*>(player), from, how == 2, &sw);
                     ++L.steps;
                     if (L.steps <= 3) {
                         LOG("[STAB] %s hand: %s in %s, pulled to the side with %.0f N -> the body %s", h ? "LEFT" : "RIGHT", L.what, L.boneName, n,
@@ -1013,7 +1072,7 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
             const bool two = BodyGrabSqueezeOf(o ? 0 : 1) >= (g_sqWas[o] ? 0.35f : 0.6f) && RigGripWorldRead(o, op, oc, nullptr) && Dist3(op, pin) < 0.25f;
             // X1b: the body pulls away - one hand is torn off it (the weapon stays in), two hands are dragged along
             const bool alive = BodyGrabAiDead(L.body) == 0;
-            if (StabTearOff && !L.prop && alive && lodge::TornOff(L.recoil, now, two, d, pinAway)) {
+            if (StabTearOff && !L.prop && alive && lodge::TornOff(L.recoil, now, two, lodge::TearGap(L.follow, d), pinAway)) {
                 char why[200];
                 sprintf_s(why, "TORN OFF by the body: it pulls away at %.2f m/s, %.0f N on one hand (the grip holds %.0f N)", pinAway,
                           d * lodge::kHandSpringNPerM, lodge::kGripN);
@@ -1072,7 +1131,7 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
             if (l1) {
                 byForce = true;
                 if (!haveOut) { for (int k = 0; k < 3; ++k) { outW[k] = n[k]; } }
-                ap = arrowpull::PullCheckN(pin, cp, vCtl, outW, lodge::HoldN(L.pullN, L.hard), L.bone, two);
+                ap = arrowpull::PullCheckN(pin, cp, vCtl, outW, L.hold(), L.bone, two);
                 forceOut = slides ? sl.out : ap.out && (L.world || lodge::MayPull(age));
                 if (slides) { ap.forceN = sl.forceN; ap.alongM = L.slide; }
                 if (!forceOut && now - L.lastPulse >= 60 && ap.forceN > 0.0f) {
@@ -1156,7 +1215,7 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
                     std::sqrt(vCtl[0] * vCtl[0] + vCtl[1] * vCtl[1] + vCtl[2] * vCtl[2]),
                     std::sqrt(vPin[0] * vPin[0] + vPin[1] * vPin[1] + vPin[2] * vPin[2]), ap.forceN, ap.needN, haveOut ? "" : " (no way out on record)");
             }
-            if (slides && lodge::HandLost(L.lost, now, age, d)) {   // L2: Jay was shoved, or the body carried off: it comes along in the hand
+            if (slides && lodge::HandLost(L.lost, now, age, lodge::LoseGap(L.follow, d))) {   // L2: Jay was shoved, or the body carried off: it comes along in the hand
                 char why[160];
                 sprintf_s(why, "CAME ALONG: the hand %.2f m from it for %u ms (a shove, or the body carried off)", d, lodge::kLostMs);
                 PulseController(h ? kLeftHand : kRightHand, 1.0f, 70);
@@ -1281,6 +1340,8 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
                 LOG("[STAB] %s hand: %s %s body %p bone %s at %.2f m/s: %.1f cm in from the hitbox's surface along the blade, the tip %.1f cm %s the skin, %.1f cm "
                     "more to go -> sits %.1f cm deep; %.0f N pull it out along its line (a blade 90 at most, a head 130)", h ? "LEFT" : "RIGHT", mesh, ws.edge ? "STUCK BY ITS EDGE in" : "WENT INTO", ws.ai, ws.bone,
                     ws.mps, ws.hitM * 100.0f, std::fabs(ws.skinM) * 100.0f, ws.skinM > 0.0f ? "outside" : "under", ws.moreM * 100.0f, ws.depthM * 100.0f, ws.pullN);
+                const float bp[3] = { ws.boneW[3], ws.boneW[7], ws.boneW[11] };
+                if (!PushGrabTakedownStab(h, ws.ai, ws.bone, mesh, bp, ws.outW)) { AssassinStab(h, player, ws.ai, ws.id, mesh, ws.bone, bp, ws.outW); }   // H: last, the hit may kill it; one kill for one stab
                 continue;
             }
         }
@@ -1301,8 +1362,12 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
         if (BodyGrabAisNear(tip, 1.0f, ais, 2) <= 0) { g_wasIn[h] = false; continue; }
         StabPick pick;
         g_pickQuiet = true;
-        const bool in = StabStickPick(h, heldType[h], pick);
+        bool in = StabStickPick(h, heldType[h], pick);
         g_pickQuiet = false;
+        if (in) {
+            const float hp[3] = { H[3], H[7], H[11] }, bl[3] = { tip[0] - hp[0], tip[1] - hp[1], tip[2] - hp[2] };
+            in = !ThroughBucket(pick.body, pick.bone, hp, bl, std::sqrt(bl[0] * bl[0] + bl[1] * bl[1] + bl[2] * bl[2]));
+        }
         const bool entered = in && !g_wasIn[h];
         g_wasIn[h] = in;
         // test 36: the (fat) hitbox is entered 6-21 cm before the real tip meets the skin - the tip model is asked every update of this
@@ -1360,6 +1425,8 @@ void StabStickTick(uintptr_t player, const bool handEmpty[2], const int heldType
                 LOG("[STAB]   it comes out by FORCE along the way it went in: %.0f N%s (B3's rule - the yank rule is off for this lodge)",
                     L.pullN * (bone ? 2.0f : 1.0f), bone ? " (x2 in bone)" : "");
             }
+            const float iv = sp > 0.05f ? -1.0f / sp : 0.0f, ow[3] = { tv[0] * iv, tv[1] * iv, tv[2] * iv };
+            if (!PushGrabTakedownStab(h, pick.body, pick.bone, pick.mesh, tip, ow) && sp > 0.05f) { AssassinStab(h, player, pick.body, pick.bodyId, pick.mesh, pick.bone, tip, ow); }   // H
         }
     }
 }
@@ -1376,7 +1443,20 @@ bool StabStickFree(void* obj)
         GuardPublish();
         return detached;
     }
+    if (StabStickGameLodged(obj)) {   // MI1
+        int pe = -1;
+        HandCarry c;
+        bool detached = false;
+        if (HandCarryParentElemOf(obj, &pe) && HandCarryAdoptAttached(c, obj, obj, pe)) { GuardedRelease(c, "stab: the game's own, pulled out from afar", &detached); }
+        return detached;
+    }
     return false;
+}
+// MI1 (test 28, 15:43:22: "its physics did not wake", the sickle stayed in him): the game's own throw put it into a body
+bool StabStickGameLodged(void* obj)
+{
+    int pe = -1;
+    return obj && !StabStickHolds(obj) && LidHandIsDroppedItem(obj) && HandCarryParentElemOf(obj, &pe) && pe >= 0;
 }
 bool StabStickHolds(const void* obj)
 {
@@ -1429,11 +1509,11 @@ bool WeaponDropSpin(void* obj, const float w[3])
 
 namespace {
 struct Seen { void* ai = nullptr; heavy::V3 at; ULONGLONG ms = 0; };
-Seen g_aimSeen[2][16];        // the older and the newer look at the enemies ahead
-int g_aimNewer = 0;
+struct Looks { Seen seen[2][16]; int newer = 0; ULONGLONG at = 0; };   // the older and the newer look at the enemies ahead
+Looks g_aimLooks[2];           // a weapon's, a prop's: one hand's looks never take the other's away
 
 // The living enemies ahead of the throw: spheres along its heading (the engine's query returns every object, so one 25 m ball would be cut short)
-int AimEnemies(const float from[3], const float v[3], Seen out[16])
+int AimEnemies(const float from[3], const float v[3], Seen out[16], bool prop)
 {
     const float hl = std::sqrt(v[0] * v[0] + v[2] * v[2]);
     if (!(hl > 0.5f)) { return 0; }
@@ -1443,7 +1523,7 @@ int AimEnemies(const float from[3], const float v[3], Seen out[16])
     for (const auto& k : kAt) {
         const float c[3] = { from[0] + v[0] / hl * k[0], from[1], from[2] + v[2] / hl * k[0] };
         static uintptr_t objs[512];   // game thread only
-        const int m = BodyGrabObjectsNear(c, k[1], objs, 512);
+        const int m = prop ? BodyGrabAisNear(c, k[1], reinterpret_cast<void**>(objs), 32) : BodyGrabObjectsNear(c, k[1], objs, 512);
         for (int i = 0; i < m && n < 16; ++i) {
             void* const ai = reinterpret_cast<void*>(objs[i]);
             bool dup = false;
@@ -1459,29 +1539,39 @@ int AimEnemies(const float from[3], const float v[3], Seen out[16])
 }
 }  // namespace
 
+namespace {
+void AimLook(const float from[3], const float v[3], bool prop, const Seen* have)   // at most every 120 ms; have = a list made just now
+{
+    Looks& l = g_aimLooks[prop ? 1 : 0];
+    const ULONGLONG now = GetTickCount64();
+    if (now - l.at < 120) { return; }
+    l.at = now;
+    l.newer ^= 1;
+    for (int i = 0; i < 16; ++i) { l.seen[l.newer][i] = have ? have[i] : Seen{}; }
+    if (!have) { AimEnemies(from, v, l.seen[l.newer], prop); }
+}
+}  // namespace
+
 void ThrowAimWatch(uintptr_t player, const float from[3], const float v[3])
 {
-    const ULONGLONG now = GetTickCount64();
-    static ULONGLONG s_at = 0;
-    if (!player || now - s_at < 120) { return; }
-    s_at = now;
-    g_aimNewer ^= 1;
-    for (Seen& s : g_aimSeen[g_aimNewer]) { s = Seen{}; }
-    AimEnemies(from, v, g_aimSeen[g_aimNewer]);
+    if (player) { AimLook(from, v, false, nullptr); }
 }
 
-bool ThrowAimHelp(uintptr_t player, const float from[3], float v[3], char* said, size_t n)
+bool ThrowAimHelp(uintptr_t player, const float from[3], float v[3], char* said, size_t n, const void* own, unsigned flags, ThrowAimInfo* info)
 {
-    said[0] = 0;
+    COSTW("ThrowAim");
+    const bool prop = (flags & kThrowProp) != 0;
+    if (said && n) { said[0] = 0; }
+    if (info) { *info = ThrowAimInfo{}; }
     const heavy::V3 f{ from[0], from[1], from[2] }, v0{ v[0], v[1], v[2] };
-    if (heavy::Len(v0) < throwaim::kMinMps) { return false; }
+    if (!player || heavy::Len(v0) < throwaim::kMinMps) { return false; }
     Seen who[16];
-    const int na = AimEnemies(from, v, who);
-    throwaim::Target t[32];
-    int of[32], nt = 0, hidden = 0;
+    const int na = AimEnemies(from, v, who, prop);
+    throwaim::Target t[throwaim::kMaxTargets];
+    int of[throwaim::kMaxTargets], nt = 0, hidden = 0, rays = 0;
     for (int i = 0; i < na; ++i) {
         heavy::V3 vel;
-        for (const auto& look : g_aimSeen) {
+        for (const auto& look : g_aimLooks[prop ? 1 : 0].seen) {
             for (const Seen& s : look) {   // the older of the two looks, 60-600 ms back
                 const ULONGLONG age = s.ai == who[i].ai ? who[i].ms - s.ms : 0;
                 if (age < 60 || age > 600 || (heavy::Len(vel) > 0.0f && age < 120)) { continue; }
@@ -1490,14 +1580,6 @@ bool ThrowAimHelp(uintptr_t player, const float from[3], float v[3], char* said,
         }
         const float sp = heavy::Len(vel);
         if (sp > 6.0f) { vel = heavy::Mul(vel, 6.0f / sp); }
-        const heavy::V3 d = heavy::Sub(who[i].at, f);
-        const float dl = heavy::Len(d);
-        if (dl > 1.2f) {   // a wall between: from a step off the hand to a step before the body
-            const heavy::V3 a = heavy::Add(f, heavy::Mul(d, 0.3f / dl)), b = heavy::Sub(who[i].at, heavy::Mul(d, 0.7f / dl));
-            const float fa[3] = { a.x, a.y, a.z }, fb[3] = { b.x, b.y, b.z };
-            float hit[3], nrm[3];
-            if (PhysWorldRay(player, fa, fb, hit, nrm)) { ++hidden; continue; }
-        }
         of[nt] = i;
         t[nt++] = { who[i].at, vel };
         const uintptr_t o = reinterpret_cast<uintptr_t>(who[i].ai);
@@ -1505,14 +1587,51 @@ bool ThrowAimHelp(uintptr_t player, const float from[3], float v[3], char* said,
         float M[12];
         if (e >= 0 && BowItemElemWorld(o, e, M)) { of[nt] = i; t[nt++] = { { M[3], M[7], M[11] }, vel }; }
     }
-    const throwaim::Aim a = throwaim::Help(f, v0, t, nt);
+    if (flags & kThrowAsk) { AimLook(from, v, prop, who); }
+    const auto seen = [&](int i) {
+        if (prop && !PushGrabIsEnemy(who[i].ai, reinterpret_cast<void*>(player))) { return false; }
+        const heavy::V3 d = heavy::Sub(who[i].at, f);
+        const float dl = heavy::Len(d);
+        if (!(dl > 1.2f)) { return true; }
+        // a wall between: from a step off the hand to a step before the body
+        const float way = dl - 1.0f;
+        float wallM = 0.0f;
+        const bool walled = throwaim::Walled(0.3f, dl - 0.7f, [&](float a, float b, float* hitM) {
+            const heavy::V3 pa = heavy::Add(f, heavy::Mul(d, a / dl)), pb = heavy::Add(f, heavy::Mul(d, b / dl));
+            const float fa[3] = { pa.x, pa.y, pa.z }, fb[3] = { pb.x, pb.y, pb.z };
+            float hit[3], nrm[3];
+            void* owner = nullptr;
+            ++rays;
+            if (!PhysWorldRayOwner(player, fa, fb, hit, nrm, &owner)) { return throwaim::Ray::Clear; }
+            *hitM = heavy::Len(heavy::Sub({ hit[0], hit[1], hit[2] }, f));
+            using throwaim::Met;
+            const Met m = !owner ? Met::Thing : owner == own || PhysWorldHoldingObject(owner) ? Met::Own : owner == who[i].ai ? Met::Target : BodyGrabIsAi(owner) ? Met::Body : Met::Thing;
+            wallM = *hitM;
+            return throwaim::Hides(m, prop, way);
+        });
+        static unsigned s_walls = 0;
+        if (walled && !prop && way > throwaim::kRayM && s_walls < 60) {
+            ++s_walls;
+            LOG("[AIM] enemy %p, %.1f m away, stands behind something %.1f m off: the throw does not turn to him", who[i].ai, dl, wallM);
+        }
+        return !walled;
+    };
+    const throwaim::Aim a = throwaim::HelpSeen(f, v0, t, of, nt, seen, &hidden);
+    if (info) { info->ahead = na; info->hidden = hidden; info->rays = rays; }
     if (a.i < 0) {
-        sprintf_s(said, n, " | aim help: nobody in the cone (%d enemies ahead, %d behind something)", na, hidden);
+        if (said) { sprintf_s(said, n, " | aim help: nobody in the cone (%d enemies ahead, %d behind something)", na, hidden); }
         return false;
     }
     const bool head = a.i > 0 && of[a.i - 1] == of[a.i];
-    sprintf_s(said, n, " | AIM HELP: onto the %s of enemy %p, %.1f m away, turned %.1f deg, there in %.2f s", head ? "head" : "chest",
-              who[of[a.i]].ai, heavy::Len(heavy::Sub(t[a.i].at, f)), a.offDeg, a.timeS);
+    if (said) {
+        sprintf_s(said, n, " | AIM HELP: onto the %s of enemy %p, %.1f m away, turned %.1f deg, there in %.2f s", head ? "head" : "chest",
+                  who[of[a.i]].ai, heavy::Len(heavy::Sub(t[a.i].at, f)), a.offDeg, a.timeS);
+    }
+    if (info) {
+        const heavy::V3 h = heavy::Add(t[a.i].at, heavy::Mul(t[a.i].vel, a.timeS));
+        info->ai = who[of[a.i]].ai; info->head = head; info->offDeg = a.offDeg; info->timeS = a.timeS;
+        info->at[0] = h.x; info->at[1] = h.y; info->at[2] = h.z;
+    }
     v[0] = a.v.x; v[1] = a.v.y; v[2] = a.v.z;
     return true;
 }

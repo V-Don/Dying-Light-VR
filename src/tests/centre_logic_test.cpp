@@ -1,5 +1,7 @@
 // Standalone unit test for src/src/ovr2xr/centre_logic.h - NOT part of the DLL build.
 // docs/superpowers/plans/2026-10-27-roomscale-physical-crouch.md Task 2. Exit code = number of failures.
+#include <cmath>
+#include <initializer_list>
 #include "centre_logic.h"
 
 #include <cmath>
@@ -123,6 +125,18 @@ static void height_only_when_standing_at_start()
 {
     static_assert(kStandEyeM == 1.38f, "mirrors holster_logic.h kStandEyeM");
     CHECK(HeightDue(Reason::SessionStart, true, 1.65f));
+    {   // HT1: the game's eye over its floor = the player's over theirs, bent or upright when it is measured, wherever the origin was
+        for (const float origin : { 0.0f, 0.4f, 1.6f }) {
+            for (const float eye : { 1.40f, 1.498f, 1.585f, 1.80f }) {
+                const float o2 = origin + HeightRise(eye - origin, eye, 0.0f);
+                CHECK(std::fabs(o2 - kGameEyeM) < 1e-4f);
+                CHECK(std::fabs((kGameEyeM + 1.585f - o2) - 1.585f) < 1e-4f);       // standing up afterwards
+                const float o3 = origin + HeightRise(eye - origin, eye, HeightOffsetM(-20.0f));
+                CHECK(std::fabs((kGameEyeM + 1.585f - o3) - 1.385f) < 1e-4f);       // 20 cm shorter
+            }
+        }
+        CHECK(std::fabs(HeightOffsetM(-90.0f) + 0.4f) < 1e-5f && std::fabs(HeightOffsetM(90.0f) - 0.3f) < 1e-5f && HeightOffsetM(NAN) == 0.0f);
+    }
     CHECK(!HeightDue(Reason::SessionStart, true, 1.20f));    // seated
     CHECK(!HeightDue(Reason::SessionStart, true, 1.38f));    // on the line - not above it
     CHECK(HeightDue(Reason::SessionStart, true, 1.381f));

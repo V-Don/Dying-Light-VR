@@ -15,6 +15,7 @@
 
 #include "../common/log.h"
 #include "armfit.h"
+#include "bodyfit.h"         // BF1: the body poses
 #include "boneblend.h"
 #include "calibassets.h"
 #include "calibdraw.h"
@@ -59,7 +60,12 @@ const float kVoidSizeM = 6.0f;      // the floor's side; the walls are as wide a
 bool g_boxLogged = false;           // the first VOID BOX line is unconditional
 bool g_boxWallsSaid = false;        // what the last VOID BOX line said was drawn
 bool g_boxRoofSaid = false;
-const char* const kScreenName[] = { "closed", "posture", "seated notice", "pose", "computing", "passed", "failed" };
+const char* const kScreenName[] = { "closed", "posture", "seated notice", "pose", "computing", "passed", "failed", "body", "body done" };
+static_assert(calib::kBodyTarget == bodyfit::kTarget, "one number of samples");
+bodyfit::Rest g_rest;                // BF1: what was kept this run
+bodyfit::Samples g_restNow[2];       // [0 right, 1 left]: the pose being read
+int g_restV[2] = {};
+bool g_restRead = false;
 // The panel's world anchor (Jay 2026-10-15: option 1, no switch): a pose in appSpace latched from the head at the first located
 // frame of each open - 1.6 m along tracking -z, 0.15 m below the eyes, facing +z (ruling B3: where the player must face).
 // Re-latched when appSpace changes (a recenter destroys and replaces it, ovr2xr.cpp:8469-8474).
@@ -117,7 +123,9 @@ void CalibScreenOpen()
     // interlocked test after the first call; the file reads / decodes run on the loader thread, never here.
     CalibArtStart();
     ArmFitSetStepSource(mainMenu ? 1 : 0);
-    g_m.Open(CalibPosture);
+    g_m.Open(CalibPosture, bodyfit::kPoses, ArmFitHaveCalibration());
+    g_rest = bodyfit::Rest{};
+    g_restRead = false;
     g_finish = 0;
     g_view.resultLine[0] = '\0';
     g_view.mainMenu = mainMenu;
@@ -132,6 +140,7 @@ void CalibScreenOpen()
 
 void CalibScreenFrameBegin(XrSession session, XrSpace appSpace)
 {
+    if (BodyFitSaveWanted()) { SaveSettingsIfChanged(); }   // BF1: the holsters were placed by the calibration
     if (!g_autoDone && CalibScreenAuto) {
         if (uipin::MenuState() == 1) {
             g_autoDone = true;
@@ -270,6 +279,24 @@ bool CalibScreenRender(XrSpace viewSpace, XrSpace appSpace, XrTime time, XrCompo
         }
     }
     ArmFitPoseProgress(&in.nR, &in.nL, &in.vR, &in.vL);
+    if (g_m.screen == calib::Screen::Body) {   // BF1: each hand from the head the engine is given (the arms hang on the same point), its turn taken out
+        XrSpaceLocation loc{ XR_TYPE_SPACE_LOCATION };
+        const XrSpaceLocationFlags need = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+        const bool ok = viewSpace != XR_NULL_HANDLE && appSpace != XR_NULL_HANDLE && xrLocateSpace_ && XR_SUCCEEDED(xrLocateSpace_(viewSpace, appSpace, time, &loc)) &&
+                        (loc.locationFlags & need) == need;
+        const XrVector3f hr = ok ? NeckPivotReportedPos(loc.pose) : XrVector3f{};
+        for (int side = 0; side < 2; ++side) {
+            XrPosef gp{};
+            const Hand h = side ? kLeftHand : kRightHand;
+            if (!ok || !ControllerGripPoseValid(h) || !GetControllerGripPoseBase(h, gp)) { g_restV[side] = 4; continue; }
+            const holster::Vec3 q = holster::LocalOffset({ hr.x, hr.y, hr.z }, loc.pose.orientation.x, loc.pose.orientation.y, loc.pose.orientation.z,
+                                                         loc.pose.orientation.w, { gp.position.x, gp.position.y, gp.position.z });
+            g_restV[side] = bodyfit::InPlace(g_m.pose, side, { q.x, q.y, q.z }) ? 1 : 3;
+            if (g_restRead && g_restV[side] == 1) { g_restNow[side].Add({ q.x, q.y, q.z }); }
+        }
+        in.nR = g_restNow[0].n; in.nL = g_restNow[1].n;
+        in.vR = g_restV[0]; in.vL = g_restV[1];
+    }
     in.finish = g_finish;
 
     const calib::Screen before = g_m.screen;
@@ -281,8 +308,8 @@ bool CalibScreenRender(XrSpace viewSpace, XrSpace appSpace, XrTime time, XrCompo
         const bool postureChanged = before == calib::Screen::Posture && g_m.posture != postureBefore;
         const bool confirm = before == calib::Screen::Posture &&
                              (g_m.screen == calib::Screen::Pose || g_m.screen == calib::Screen::SeatedNotice);
-        if (postureChanged || confirm || c.collect == calib::kStart) { CalibSoundPlay(CalibSnd::Click); }
-        else if (c.collect == calib::kKeep) { CalibSoundPlay(CalibSnd::PoseDone); }
+        if (postureChanged || confirm || c.collect == calib::kStart || c.bodyCollect == calib::kStart) { CalibSoundPlay(CalibSnd::Click); }
+        else if (c.collect == calib::kKeep || c.bodyCollect == calib::kKeep) { CalibSoundPlay(CalibSnd::PoseDone); }
     }
     if (c.savePosture >= 0 && c.savePosture != CalibPosture) {
         CalibPosture = c.savePosture;
@@ -298,6 +325,15 @@ bool CalibScreenRender(XrSpace viewSpace, XrSpace appSpace, XrTime time, XrCompo
             headOk ? YawOffForward(headQ) : 0.0f, headOk ? "" : " (head pose NOT located this frame)");
     }
     if (c.beginPose >= 0) { ArmFitBeginPose(c.beginPose); }
+    if (c.bodyCollect == calib::kKeep) {
+        const int p = c.bodyFinish ? g_m.pose - 1 : c.bodyPose - 1;   // the machine is one further already
+        if (p >= 0 && p < bodyfit::kPoses) { g_rest.ok[p] = true; for (int k = 0; k < 2; ++k) { g_rest.p[p][k] = g_restNow[k].Middle(); } }
+    }
+    if (c.bodyCollect != calib::kNoChange || c.bodyPose >= 0) {
+        g_restRead = c.bodyCollect == calib::kStart;
+        for (bodyfit::Samples& s : g_restNow) { s.n = 0; }
+    }
+    if (c.bodyFinish) { BodyFitStore(g_rest); }
     if (c.finish) { g_finish = ArmFitStepFinish(g_view.resultLine, sizeof(g_view.resultLine)); }
     if (c.cancel) { ArmFitCancel(); }
     if (g_m.screen != before) {
@@ -319,6 +355,8 @@ bool CalibScreenRender(XrSpace viewSpace, XrSpace appSpace, XrTime time, XrCompo
     g_view.pausedArm = g_m.pausedArm;
     g_view.ring = g_m.ring;
     g_view.skipFrac = g_m.skipFrac;
+    g_view.skipsToBody = g_m.SkipsToBody();
+    g_view.bodyCount = g_m.BodyCount();
     g_view.vR = in.vR; g_view.vL = in.vL; g_view.nR = in.nR; g_view.nL = in.nL;
     // A2 sizes: 1.6 m ahead, 0.15 m below the eyes, 1.30 m wide (Tier D tuning - build A). WORLD-LOCKED in appSpace at tracking
     // forward (above); head-locked only until the head is first located. COST: one xrLocateSpace per submit until the anchor

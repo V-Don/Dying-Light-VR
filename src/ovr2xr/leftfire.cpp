@@ -20,9 +20,11 @@
 #include <cstdio>
 #include <cstring>
 
+#include "reload.h"        // LH1: ReloadLeftButton / ReloadLeftSlotGun
 #include "handpass.h"      // M4: a gun held by its fore-end does not fire
 #include "controllers.h"   // GetControllerTrigger, PulseController
 #include "../common/padlayout_logic.h"   // StepGunPull
+#include "../common/leftauto_logic.h"
 namespace dlvr {
 void AimNoteLeftShot(unsigned ms);   // aimhook.cpp - fallback window when the Shoot thunk is not in
 // aimhook.cpp test 29: shots fired so far by each hand's fire controller (one per Shoot call, counted inside Shoot itself), and the
@@ -170,9 +172,67 @@ int g_shotLines = 0;
 ULONGLONG g_watchUntil = 0;
 int g_lines = 0;
 
+// Test 20: the controller's own update (vtable slot 16, +DA2AC0) repeats an automatic gun while +0x198, the time its trigger went down, is not -1. The
+// poll (slot 21, +D9FF40) writes that from the RIGHT trigger for both controllers. Set for the LEFT one just before its update; the update does the rest:
+// the pace, the rounds and the reload stay the game's.
+constexpr int kUpdateSlot = 16;
+constexpr uintptr_t kUpdateRva = 0xDA2AC0;
+const unsigned char kUpdateHead[10] = { 0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x70 };
+using UpdateFn = void(__fastcall*)(uintptr_t ctrl, float dt);
+UpdateFn g_trueUpdate = nullptr;
+int g_updateHook = 0;                 // 0 not tried, 1 in, -1 refused
+volatile uintptr_t g_autoCtl = 0;     // the left controller while the left hand has a gun
+volatile LONG g_autoHeld = 0;
+volatile LONG64 g_autoMs = 0;
+volatile LONG g_autoStarts = 0;
+ULONGLONG g_pressMs = 0;
+long long g_pressShots = 0;
+int g_autoLines = 0;
+
+void AutoBefore(uintptr_t ctl)
+{
+    if (!ctl || ctl != g_autoCtl) { return; }
+    __try {
+        volatile float* const at = reinterpret_cast<volatile float*>(ctl + 0x198);
+        const int type = *reinterpret_cast<const int*>(ctl + 0x54);
+        const leftauto::Down d = leftauto::Decide(true, g_autoHeld != 0, GetTickCount64() - static_cast<ULONGLONG>(g_autoMs), type, *at);
+        if (d == leftauto::Down::Clear) { *at = leftauto::kUp; }
+        if (d == leftauto::Down::Start) {
+            const auto vt = *reinterpret_cast<const uintptr_t* const*>(ctl);
+            *at = reinterpret_cast<float(__fastcall*)(uintptr_t)>(vt[6])(ctl);   // the game's own clock for it (the poll calls the same)
+            InterlockedIncrement(&g_autoStarts);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_autoCtl = 0; }
+}
+void __fastcall UpdateHook(uintptr_t ctl, float dt)
+{
+    AutoBefore(ctl);
+    g_trueUpdate(ctl, dt);
+}
+void InstallUpdateHook(uintptr_t ctl)
+{
+    if (g_updateHook) { return; }
+    g_updateHook = -1;
+    const uintptr_t gd = reinterpret_cast<uintptr_t>(GetModuleHandleA("gamedll_x64_rwdi.dll"));
+    uintptr_t vt = 0, have = 0;
+    DWORD old = 0;
+    if (!gd || !Rd(ctl, vt) || !Rd(vt + 8 * kUpdateSlot, have) || have != gd + kUpdateRva || !HeadOk(have, kUpdateHead, sizeof(kUpdateHead)) ||
+        !VirtualProtect(reinterpret_cast<void*>(vt + 8 * kUpdateSlot), sizeof(void*), PAGE_READWRITE, &old)) {
+        LOG("[LEFT-FIRE] AUTO *** not installed: the left controller's update is not the one that was read - an automatic gun in the left hand fires once a pull ***");
+        return;
+    }
+    g_trueUpdate = reinterpret_cast<UpdateFn>(have);
+    InterlockedExchangePointer(reinterpret_cast<PVOID volatile*>(vt + 8 * kUpdateSlot), reinterpret_cast<void*>(&UpdateHook));
+    DWORD unused = 0;
+    VirtualProtect(reinterpret_cast<void*>(vt + 8 * kUpdateSlot), sizeof(void*), old, &unused);
+    g_updateHook = 1;
+    LOG("[LEFT-FIRE] AUTO installed: the left fire controller's update (+%zX, vtable +%zX slot %d) is told of the left trigger", static_cast<size_t>(kUpdateRva),
+        static_cast<size_t>(vt - gd), kUpdateSlot);
+}
+
 }  // namespace
 
-void LeftReloadRequest() { InterlockedExchange(&g_reloadReq, 1); }
+void LeftReloadRequest() { if (!ReloadLeftButton()) { InterlockedExchange(&g_reloadReq, 1); } }
 
 void LeftFireTick(uintptr_t player, bool leftGun)
 {
@@ -194,10 +254,13 @@ void LeftFireTick(uintptr_t player, bool leftGun)
     if (LeftFireMode > 0 && Resolve()) {
         uintptr_t ctl = 0;
         Rd(player + kCtlLeftOff, ctl);
-        if (leftGun && ctl && !g_activated) {
+        // LH5 (test 25: re-taken 7 s after it was let go, 14 rounds, NOT FIRED: ours by name, but the game had switched it off): asked again while it is off
+        static ULONGLONG s_actAt = 0;
+        if (leftGun && ctl && (!g_activated || g_activated == ctl) && GetTickCount64() - s_actAt > 250) {
             unsigned char act = 1;
             Rd(ctl + 0x10, act);
             if (!act) {
+                s_actAt = GetTickCount64();
                 const bool ok = CallSlot(ctl, 18);
                 if (ok) { g_activated = ctl; }
                 const CtlView v = View(player, kCtlLeftOff);
@@ -216,11 +279,18 @@ void LeftFireTick(uintptr_t player, bool leftGun)
     float t = 0.0f;
     const bool read = GetControllerTrigger(kLeftHand, t);
     static padlayout::GunPull s_mine;     // a pull that began before the gun was in this hand (the grapple's, the headlamp's) is no shot
-    const bool mine = padlayout::StepGunPull(s_mine, leftGun && !HandPassTriggerDead(1), read ? t : 0.0f);
+    const bool mine = padlayout::StepGunPull(s_mine, leftGun && !HandPassTriggerDead(1) && !(ReloadLeftSlotGun() && ReloadWithholdsR2()), read ? t : 0.0f);
     const bool pulled = mine && LeftFireMode > 0 && read && t > (g_wasPulled ? 0.35f : 0.6f);
     const bool press = pulled && !g_wasPulled, release = !pulled && g_wasPulled;
     g_wasPulled = pulled;
     const ULONGLONG now = GetTickCount64();
+    {   // test 20: the left controller's next update hears of the left trigger (AutoBefore)
+        uintptr_t ctl = 0;
+        if (leftGun && LeftFireMode == 1 && Resolve() && Rd(player + kCtlLeftOff, ctl) && ctl) { InstallUpdateHook(ctl); }
+        InterlockedExchange(&g_autoHeld, pulled ? 1 : 0);
+        InterlockedExchange64(&g_autoMs, static_cast<LONG64>(now));
+        g_autoCtl = g_updateHook > 0 ? ctl : 0;
+    }
     // Test 29 (test 28d had infinite ammo on, so "rounds 15 -> 15" proved nothing): the proof of a shot is the game's own Shoot call,
     // counted per fire controller (aimhook's Shoot thunk). Every shot fired while a gun is in the left hand gets one line naming
     // the controller that fired it - a RIGHT-controller shot during a left press is the akimbo chooser firing the wrong gun.
@@ -239,6 +309,7 @@ void LeftFireTick(uintptr_t player, bool leftGun)
                     shotWfc[h] == lc ? "= PlayerDI+0xC20, the left one" : h ? "*** not PlayerDI+0xC20 ***" : "PlayerDI+0xC18 side",
                     shots[h], pulled ? "PULLED" : "released");
             }
+            if (h && pulled && g_seenShots[h] >= 0 && shots[h] > g_seenShots[h] && now - g_pressMs > 60) { PulseController(kLeftHand, 0.5f, 30); }   // a repeat is felt as the press is
         }
     }
     g_seenShots[0] = shots[0];
@@ -272,8 +343,8 @@ void LeftFireTick(uintptr_t player, bool leftGun)
         }
     }
     // Test vest-23: while the trigger stays pulled, the shot window stays open (an automatic gun's later rounds start at the left
-    // barrel too) and the controller's own trigger-held byte +0x2B0 stays set - with the controller now ACTIVE the game's update runs
-    // an automatic weapon's repeat from it, as for the right trigger.
+    // barrel too) and the controller's own trigger-held byte +0x2B0 stays set. Test 20: that byte only feeds a sound; the repeat of an automatic gun
+    // hangs on +0x198 (AutoBefore).
     if (pulled) { AimNoteLeftShot(250); }
     if (!press && !release) { return; }
     if (!Resolve()) { return; }
@@ -282,7 +353,17 @@ void LeftFireTick(uintptr_t player, bool leftGun)
         if (g_lines < 200) { ++g_lines; LOG("[LEFT-FIRE] left trigger: no left fire controller (PlayerDI + 0xC20 null)"); }
         return;
     }
+    if (release && counting && shots[1] - g_pressShots > 1 && g_autoLines < 60) {
+        ++g_autoLines;
+        int type = -1;
+        Rd(v.ctl + 0x54, type);
+        LOG("[LEFT-FIRE] AUTO the left trigger was held %llu ms: %lld shots of the left gun (fire type %d, item %p, %d rounds left) | the game's update was told %ld time(s)",
+            now - g_pressMs, shots[1] - g_pressShots, type, reinterpret_cast<void*>(v.item), v.rounds, g_autoStarts);
+    }
     if (press) {
+        g_pressMs = now;
+        g_pressShots = shots[1];
+        InterlockedExchange(&g_autoStarts, 0);
         const CtlView r = View(player, kCtlRightOff);
         const int ak = CallAkimbo(player);
         if (g_lines < 200) {

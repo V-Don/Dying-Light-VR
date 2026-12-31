@@ -337,19 +337,25 @@ int main()
             CHECK(r >= 0 && T.dyn[r].scope == 2 && (T.dyn[r].reason & kDynPlayer) && (T.dyn[r].reason & kDynAi) && !(T.dyn[r].reason & kDynSpawn));
         }
         CHECK(DynObjFind(T, "slums_chair_a.msh", "normal") >= 0);
-        // ours never shadow the game's own rows, and never a stack or a pile - except brick_a (MAIN, round 17): our line is not loaded in
+        // ours never shadow the game's own rows, and never a stack or a pile - except brick_a (MAIN, round 17) and LP2's four: our line is not loaded in
         // The Following, whose own any-skin row (scope 1) stays as the second, level-scoped row
+        static const char* const kScoped[] = { "brick_a", "tin_basin_a", "chair_folding_a", "barrel_plastic_a", "water_tank_barricade_a" };
         int levelScoped = 0;
         for (int i = 0; i < T.nDyn; ++i) {
             if (T.dyn[i].scope != 2) { continue; }
             CHECK(!std::strstr(T.dyn[i].mesh, "stack") && !std::strstr(T.dyn[i].mesh, "pile") && !std::strchr(T.dyn[i].mesh, '#'));
             for (int j = 0; j < T.nDyn; ++j) {
                 if (j == i || T.dyn[j].scope == 2 || std::strcmp(T.dyn[j].mesh, T.dyn[i].mesh)) { continue; }
-                if (!std::strcmp(T.dyn[i].mesh, "brick_a") && T.dyn[j].scope == 1 && !T.dyn[j].skin[0]) { ++levelScoped; continue; }
+                bool scoped = false;
+                for (const char* m : kScoped) { scoped = scoped || !std::strcmp(T.dyn[i].mesh, m); }
+                if (scoped && T.dyn[i].reason == 53u && T.dyn[j].scope == 1 && !T.dyn[j].skin[0]) { ++levelScoped; continue; }   // 53 = in the sub The Following leaves out
                 CHECK(std::strcmp(T.dyn[j].skin, T.dyn[i].skin) != 0 && T.dyn[j].skin[0]);
             }
         }
-        CHECK(levelScoped == 1);
+        CHECK(levelScoped == 7);   // brick_a, the basin, the folding chair, the tank, the plastic barrel in three colours
+        for (const char* m : kScoped) {   // there its own row, elsewhere ours
+            CHECK(T.dyn[DynObjFind(T, m, "Default", &other)].scope == 2 && T.dyn[DynObjFind(T, m, "Default", &other, true)].scope == 1);
+        }
         {   // brick_a: ours (53, no touch) for skin Default, The Following's own (touches included) for any other skin
             const int ours = DynObjFind(T, "brick_a.msh", "Default", &other);
             CHECK(ours >= 0 && T.dyn[ours].scope == 2 && T.dyn[ours].reason == 53u && !(T.dyn[ours].reason & (kDynPlayer | kDynAi)));

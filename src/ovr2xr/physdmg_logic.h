@@ -639,4 +639,12 @@ inline void CalibNote(Calib& c, float delta, float mul, bool killed, bool worn)
 }
 inline float CalibLevel(const Calib& c) { return c.samples > 0 ? c.base : c.wornSamples > 0 ? c.worn : 0.0f; }   // this weapon's share in the level
 
+// ---- G (Jay, V1.3: "bring back the original attack predictability") ----
+// The game's own swing line hits again, also where the weapon's shape has not touched: it reaches further than the blade is drawn, as before our contacts.
+// One blow is ONE damage: what a contact dealt a moment ago is not dealt again by the swing's line, and a contact with an enemy the line has just hurt
+// only holds, sticks and pulls. After kOneBlowMs it is another blow.
+constexpr unsigned long long kOneBlowMs = 300;
+inline bool SwingMayHit(bool on, bool lodged, unsigned long long contactAt, unsigned long long now) { return on && !lodged && (!contactAt || now - contactAt >= kOneBlowMs); }
+inline bool ContactSpent(bool on, unsigned long long hurtAt, unsigned long long now) { return on && hurtAt && now - hurtAt < kOneBlowMs; }
+
 }  // namespace physdmg

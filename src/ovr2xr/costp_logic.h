@@ -5,7 +5,7 @@
 
 namespace costp {
 
-constexpr int kMax = 32;
+constexpr int kMax = 38;   // CP1: 34 names in use
 struct Slot { const char* name = nullptr; unsigned calls = 0; double sumUs = 0.0, worstUs = 0.0; };
 struct Table {
     Slot s[kMax];

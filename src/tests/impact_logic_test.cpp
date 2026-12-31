@@ -1,5 +1,9 @@
 // Portable tests for the impact rules (Round A of the physics combat plan). No engine is exercised.
 #include "impact_logic.h"
+#include "propcatalog_logic.h"
+#include "proparc_logic.h"
+#include "throwaim_logic.h"
+#include "xray_logic.h"
 
 #include <cstdio>
 #include <initializer_list>
@@ -280,7 +284,9 @@ void xray_of_a_prop()
     a.fallM = 3.0f;
     CHECK(XrayOf(a, &why) == XrayAs::Fell);                   // off a roof
     a.above = false;
-    CHECK(XrayOf(a, &why) == XrayAs::Thrown);                 // from a roof, but flat into it
+    CHECK(XrayOf(a, &why) == XrayAs::Fell);                   // KL2: thrown off it at a slant
+    a.fallM = 2.2f;
+    CHECK(XrayOf(a, &why) == XrayAs::Thrown);                 // from too low for that
     a.held = true;
     CHECK(XrayOf(a, &why) == XrayAs::Swung);
     a.held = false; a.blasted = true;
@@ -299,8 +305,217 @@ void xray_of_a_prop()
     CHECK(!t.Recent(7, 1.0, 5.0));
 }
 
+// TH2: a throw the aim help turned keeps its chance, and what flew counts at the speed it flew
+static void the_help_never_costs_the_chance()
+{
+    const char* why = "";
+    for (const float mps : { 5.0f, 7.0f, 12.0f, 20.0f }) {
+        const throwaim::Target t{ { 0.6f, 1.2f, 6.0f }, { 0.8f, 0.0f, 0.0f } };
+        const heavy::V3 from{ 0.0f, 1.7f, 0.0f };
+        heavy::V3 hit, v{ 0.0f, 0.0f, mps };
+        float when = 0.0f;
+        const bool can = throwaim::Arc(from, t.at, mps, throwaim::kG, &hit, &when);   // the throw that would hit, turned 5 degrees aside
+        if (can) { v = { hit.x * 0.9962f + hit.z * 0.0872f, hit.y, hit.z * 0.9962f - hit.x * 0.0872f }; }
+        const throwaim::Aim a = throwaim::Help(from, v, &t, 1);
+        if (mps > 8.0f) { CHECK(can && a.i == 0 && a.offDeg > 0.5f); }
+        CHECK(Near(heavy::Len(a.v), heavy::Len(v), 0.01f));                                        // only the direction turns
+        CHECK(xray::Percent(xray::kProp, heavy::Len(a.v) + 0.001f) >= xray::Percent(xray::kProp, heavy::Len(v) - 0.001f));
+        XrayAsk q; q.players = true; q.kg = 2.3f; q.above = FromAbove(Config{}, { a.v.x, a.v.y, a.v.z });
+        CHECK(XrayOf(q, &why) == XrayAs::Thrown);
+    }
+    CHECK(XrayMps(false, 6.8f, 3.4f) == 6.8f);                                                      // V1.3's brick, at a slant
+    CHECK(xray::Percent(xray::kProp, XrayMps(false, 6.8f, 3.4f)) > 25 && xray::Percent(xray::kProp, 3.4f) == 0);
+    CHECK(XrayMps(true, 6.8f, 3.4f) == 3.4f);                                                       // swung: a graze is no blow
+}
+
+static void a_prop_that_broke_is_judged_from_its_last_update()
+{
+    const float dt = 1.0f / 72.0f;
+    const V3 at{ 0.0f, 1.3f, 0.0f }, v{ 0.0f, 0.0f, 9.0f }, to = BrokeTo(at, v, dt);
+    CHECK(to.z > 9.0f * dt && to.z < 9.0f * dt * 1.3f && to.y < at.y && to.y > at.y - 0.01f);
+    float s = 0, t = 0;
+    CHECK(SegSeg(at, to, { 0, 0.9f, 0.4f }, { 0, 1.5f, 0.4f }, &s, &t) - 0.15f - 0.16f < 0.0f);     // a chest 0.4 m ahead is reached
+    CHECK(SegSeg(at, to, { 0, 0.9f, 1.0f }, { 0, 1.5f, 1.0f }, &s, &t) - 0.15f - 0.16f > 0.0f);     // one a metre ahead is not
+    CHECK(Evaluate(Config{}, H(3.0f, 9.0f)).damage > 0.0f && xray::Percent(xray::kProp, 9.0f) > 25);
+}
+
+// TH2: how fast the heaviest throw a person can do arrives on a chest (1.2 m) from the shoulder (1.6 m), and its chance. Printed for the report.
+static void what_each_weight_can_reach()
+{
+    std::printf("  kg | one hand: leaves, arrives, chance | two hands\n");
+    for (const float kg : { 1.5f, 3.0f, 8.0f, 16.0f, 25.0f, 45.0f }) {
+        float in[2]; int pc[2];
+        for (int two = 0; two < 2; ++two) {
+            const float v = propcat::ThrowSpeedCap(kg, two != 0);
+            in[two] = std::sqrt(v * v + 2.0f * 9.81f * 0.4f);
+            pc[two] = xray::Percent(xray::kProp, in[two]);
+        }
+        std::printf("%5.1f | %4.1f %4.1f %3d %% | %4.1f %4.1f %3d %%\n", kg, propcat::ThrowSpeedCap(kg), in[0], pc[0], propcat::ThrowSpeedCap(kg, true), in[1], pc[1]);
+        if (kg <= 8.0f) { CHECK(pc[0] >= 25 && pc[1] >= pc[0]); }
+    }
+}
+
+// PP2: a pot breaks on the enemy it is thrown at or dropped on, never in the hand, never from a nudge
+static void a_pot_breaks_on_an_enemy()
+{
+    CHECK(PotBreaks(false, 4.0f, 0.0f) && PotBreaks(false, 9.0f, 0.0f) && !PotBreaks(false, 3.9f, 0.0f) && !PotBreaks(false, 1.0f, 0.3f));
+    CHECK(PotBreaks(false, 3.0f, 1.8f) && !PotBreaks(false, NAN, 0.0f));
+    CHECK(!PotBreaks(true, 9.0f, 0.0f) && !PotBreaks(true, 9.0f, 5.0f));
+    const Config c;
+    CHECK(LookFrom(MinSpeed(c, 3.0f, true), true) == 4.0f && LookFrom(MinSpeed(c, 3.0f, true), false) == c.playerMinMps);
+    CHECK(LookFrom(MinSpeed(c, 3.0f, true, true), true) == c.dropMinMps);      // a drop is looked for earlier already
+}
+
+// BR2: a screen cracks at the first hard hit; not in the hand, not set down, not lowered from a table with care
+static void a_screen_cracks()
+{
+    CHECK(ScreenCracks(false, 3.0f, 0.0f) && ScreenCracks(false, 9.0f, 0.0f) && !ScreenCracks(false, 2.9f, 0.9f) && !ScreenCracks(false, 1.0f, 0.1f));
+    CHECK(ScreenCracks(false, std::sqrt(2.0f * 9.81f * 1.0f), 1.0f) && ScreenCracks(false, 2.5f, 1.2f) && !ScreenCracks(false, 0.8f, 1.5f));
+    CHECK(!ScreenCracks(true, 9.0f, 0.0f) && !ScreenCracks(true, 9.0f, 5.0f) && !ScreenCracks(false, NAN, 0.0f));
+}
+
+// KL1: it always hurts, more with speed and without a jump, and from a hard throw on as a blunt weapon does, with a stagger
+static void a_pot_always_hurts()
+{
+    const Config c;
+    const auto blunt = [](float kg, float mps) { return 0.5f * kg * mps * mps * 0.6f; };
+    float was = 0.0f;
+    for (float v = 4.0f; v <= 14.0f; v += 0.1f) {
+        const Result r = PotHit(Evaluate(c, H(3.0f, v)), v, blunt(3.0f, v), false);
+        CHECK(r.counts && r.damage >= kPotLeastDamage && r.damage >= was && (was == 0.0f || r.damage - was < 6.0f));
+        CHECK((r.knock != Knock::None) == (v >= kPotHardMps));
+        if (v >= kPotHardMps) { CHECK(r.damage >= blunt(3.0f, v) - 0.01f); } else { CHECK(r.damage < blunt(3.0f, v) + kPotLeastDamage); }
+        was = r.damage;
+    }
+    CHECK(PotHit(Evaluate(c, H(3.0f, 9.0f)), 9.0f, 50.0f, true).knock == Knock::None);          // it lies already
+    CHECK(PotHit(Evaluate(c, H(20.0f, 14.0f)), 14.0f, 1.0f, false).damage == Evaluate(c, H(20.0f, 14.0f)).damage);   // never less than before
+}
+
+static int Pc(float fallM, float flew, float kg, Part part, bool fell = true, bool bounces = false, bool mayDie = true)
+{
+    KillAsk a;
+    a.fell = fell; a.bounces = bounces; a.mayDie = mayDie; a.fallM = fallM; a.flew = flew; a.kg = kg; a.part = part;
+    const char* why = "";
+    return KillPercent(a, [](float v) { return xray::Percent(xray::kDrop, v); }, &why);
+}
+// KL2: higher is never less likely; never without the x-ray's roll; a bottle never; flat throws never; people and the big ones never
+static void a_fall_from_a_height_may_kill()
+{
+    for (const float kg : { 1.6f, 2.3f, 3.0f, 16.0f, 75.0f }) {
+        for (const Part part : { Part::Head, Part::Torso, Part::Limb }) {
+            int was = 0;
+            for (float m = 0.0f; m < 30.0f; m += 0.25f) {
+                const float v = FallMps(m) + 0.01f;
+                const int pc = Pc(m, v, kg, part);
+                CHECK(pc >= was && pc <= xray::Percent(xray::kDrop, v) && (m >= kKillFallM || pc == 0));
+                for (const float thrown : { 0.8f * v, v + 3.0f, v + 9.0f }) { CHECK(Pc(m, thrown, kg, part) <= xray::Percent(xray::kDrop, thrown)); }
+                was = pc;
+            }
+        }
+    }
+    CHECK(Pc(6.2f, 11.1f, 16.0f, Part::Head) == 71 && Pc(6.2f, 11.1f, 16.0f, Part::Torso) == 35);
+    CHECK(Pc(10.5f, 15.0f, 3.0f, Part::Head) == 90 && Pc(10.5f, 15.0f, 2.25f, Part::Head) == 45 && Pc(10.5f, 15.0f, 1.4f, Part::Head) == 0);
+    CHECK(Pc(2.4f, 16.0f, 5.0f, Part::Head) == 0 && Pc(10.0f, 14.0f, 5.0f, Part::Head, false) == 0);
+    CHECK(Pc(10.0f, 14.0f, 5.0f, Part::Head, true, true) == 0 && Pc(10.0f, 14.0f, 5.0f, Part::Head, true, false, false) == 0);
+    CHECK(OnlyBounces(1.0f, 0.0f, 0.04f) && OnlyBounces(1.0f, 0.0f, 25.0f) && !OnlyBounces(0.02f, 0.0f, 18.0f) && OnlyBounces(0.0f, 1.0f, 5.0f) && !OnlyBounces(0.0f, 1.0f, 10.5f));
+    // the x-ray's kind: from 2.5 m at a slant too; a throw on flat ground stays a throw
+    const char* why = "";
+    XrayAsk q; q.players = true; q.kg = 5.0f; q.fallM = 6.0f;
+    CHECK(XrayOf(q, &why) == XrayAs::Fell);
+    q.fallM = 1.9f;
+    CHECK(XrayOf(q, &why) == XrayAs::Thrown);
+    q.fallM = 6.0f; q.blasted = true;
+    CHECK(XrayOf(q, &why) == XrayAs::No);
+    // a lob from the shoulder, high up and back down on a head: its height is the hand's
+    FallRef f;
+    f.Step(1.6f, 0.0f, true, 0.014f);
+    for (float y = 1.6f, v = 8.5f; y > 1.5f; v -= 9.81f * 0.014f, y += v * 0.014f) { f.Step(y, v, false, 0.014f); }
+    CHECK(f.Fall(1.5f) < 0.3f);
+    CHECK(MayFallKill("ZombieLogicModule", 250.0f) && MayFallKill("InfectedLogicModule", 200.0f) && MayFallKill("ZombieLogicModule", -1.0f) && !MayFallKill("ZombieLogicModule", 9000.0f));
+    CHECK(!MayFallKill("InfectedLogicModule", 3300.0f) && !MayFallKill(nullptr, 100.0f));
+}
+
+// round 22, 8: a pot thrown from four storeys (12 m) at a person. Everything but the kill at once is the same as for a zombie: the path asks what the enemy is
+// (impact.cpp: BodyGrabIsAi, one test for every AI) only for that kill. The mind's class is the one test 16-20's logs give for people.
+static void a_pot_from_the_fourth_floor_on_a_person()
+{
+    const Config c;
+    const char* const kMinds[] = { "HumanLogicModule", "ZombieLogicModule" };
+    const auto blunt = [](float kg, float mps) { return 0.5f * kg * mps * mps * 0.6f; };
+    float dealt[2] = {};
+    for (int who = 0; who < 2; ++who) {
+        FallRef f;   // out of the hand at 13.6 m, down to a head at 1.6
+        f.Step(13.6f, 0.0f, true, 0.014f);
+        float y = 13.6f, v = 0.0f;
+        while (y > 1.6f) { v -= 9.81f * 0.014f; y += v * 0.014f; f.Step(y, v, false, 0.014f); }
+        const float fall = f.Fall(1.6f), flew = -v;
+        CHECK(fall > 11.8f && fall < 12.1f &&   /* the slow first 0.1 s out of the hand is not counted */ flew > 15.0f && flew < 15.6f);
+        CHECK(PotBreaks(false, flew, fall));                                            // it breaks on them
+        Hit h = H(3.0f, flew);
+        h.part = Part::Head;
+        h.fromAbove = FromAbove(c, { 0.0f, v, 0.0f });
+        CHECK(h.fromAbove);
+        const Result r = PotHit(Evaluate(c, h), flew, blunt(3.0f, flew), false);
+        CHECK(r.counts && r.damage >= blunt(3.0f, flew) && r.knock != Knock::None);     // the whole blow, and they do not stand there as if nothing was
+        dealt[who] = r.damage;
+        XrayAsk q; q.players = true; q.kg = 3.0f; q.fallM = fall; q.above = true;
+        const char* why = "";
+        CHECK(XrayOf(q, &why) == XrayAs::Fell && EnvKill(fall, 3.0f, false) == Env::HighDrop);
+        KillAsk k;
+        k.fell = true; k.bounces = OnlyBounces(0.0f, 0.0f, 3.0f); k.mayDie = MayFallKill(kMinds[who], 200.0f, "survivor_a.msh"); k.tough = Toughness(kMinds[who]); k.fallM = fall; k.flew = flew; k.kg = 3.0f; k.part = Part::Head;
+        const int pc = KillPercent(k, [](float m) { return xray::Percent(xray::kDrop, m); }, &why);
+        CHECK(pc >= 80);   // round 23: a person's body takes no more than a zombie's
+    }
+    CHECK(dealt[0] == dealt[1]);
+}
+
+// Round 23, A: people as ordinary zombies, the mutated ones less often and only for more weight and height, bosses and unknown ones never
+static int PcOf(const char* mind, float fallM, float kg, Part part)
+{
+    KillAsk a;
+    a.fell = true; a.bounces = false; a.mayDie = true; a.fallM = fallM; a.flew = FallMps(fallM); a.kg = kg; a.part = part; a.tough = Toughness(mind);
+    const char* why = "";
+    return KillPercent(a, [](float v) { return xray::Percent(xray::kDrop, v); }, &why);
+}
+static void what_each_kind_takes()
+{
+    const char* const kOrder[] = { "ZombieLogicModule", "SpitterLogicModule", "VolatileModule", "ThugLogicModule", "ArmoredLogicModule" };
+    for (float kg : { 1.6f, 3.0f, 5.0f, 8.0f, 16.0f, 75.0f }) {
+        for (float m = 0.0f; m < 40.0f; m += 0.5f) {
+            for (const Part part : { Part::Head, Part::Torso }) {
+                CHECK(PcOf("HumanLogicModule", m, kg, part) == PcOf("ZombieLogicModule", m, kg, part));
+                CHECK(PcOf("ZombieLogicModule", m, kg, part) == Pc(m, FallMps(m), kg, part));              // as before the table
+                for (int i = 1; i < 5; ++i) { CHECK(PcOf(kOrder[i], m, kg, part) <= PcOf(kOrder[i - 1], m, kg, part)); }
+            }
+        }
+    }
+    CHECK(PcOf("VolatileModule", 4.5f, 75.0f, Part::Head) == 0 && PcOf("VolatileModule", 12.0f, 16.0f, Part::Head) > 20 && PcOf("VolatileModule", 12.0f, 2.5f, Part::Head) == 0);
+    CHECK(PcOf("ArmoredLogicModule", 9.5f, 75.0f, Part::Head) == 0 && PcOf("ArmoredLogicModule", 12.0f, 5.0f, Part::Head) == 0);
+    CHECK(PcOf("ArmoredLogicModule", 12.0f, 16.0f, Part::Head) >= 10 && PcOf("ArmoredLogicModule", 40.0f, 75.0f, Part::Head) <= 25);
+    // the ceilings: the strongest ordinary one in, the next one of the game's data out
+    CHECK(MayFallKill("HumanLogicModule", 2400.0f) && MayFallKill("HumanLogicModule", 3500.0f) && !MayFallKill("HumanLogicModule", 4000.0f));
+    CHECK(MayFallKill("VolatileModule", 5000.0f) && !MayFallKill("VolatileModule", 10000.0f) && MayFallKill("ThugLogicModule", 5000.0f) && !MayFallKill("ThugLogicModule", 6000.0f));
+    CHECK(MayFallKill("ArmoredLogicModule", 5400.0f) && !MayFallKill("ArmoredLogicModule", 13500.0f) && MayFallKill("SpitterLogicModule", 500.0f) && !MayFallKill("SpitterLogicModule", 6250.0f));
+    for (const char* m : { "CasterLogicModule", "BtzSuiciderLogicModule", "PrimeVolatileModule", "" }) { CHECK(!MayFallKill(m, 100.0f)); }
+    for (const Kind& k : kKinds) { CHECK(k.tough >= 1.0f && (!k.known || (!MayFallKill(k.mind, -1.0f) && !MayFallKill(k.mind, 0.0f))) && KillDamageFor(k.most * 1.05f) >= 3.5f * k.most); }
+    // named people by their models
+    for (const char* m : { "survivor_a.msh", "survivor_woman_a.msh", "man_gangster_a.msh", "npc_man_b.msh", "skeleton.msh" }) { CHECK(MayFallKill("HumanLogicModule", 600.0f, m)); }
+    for (const char* m : { "tahir.msh", "rais.msh", "jade.msh", "survivor_kids.msh", "survivor_troy.msh", "survivor_dr_zaebo_a.msh", "npc_kevin.msh", "", "warrior.msh" }) { CHECK(!MayFallKill("HumanLogicModule", 600.0f, m)); }
+    CHECK(!MayFallKill("HumanLogicModule", 600.0f, nullptr) && MayFallKill("ZombieLogicModule", 200.0f, nullptr));
+    CHECK(KillDamageFor(-1.0f) == kKillDamage && KillDamageFor(200.0f) == kKillDamage && KillDamageFor(5400.0f) == 21600.0f);
+}
+
 int main()
 {
+    what_each_kind_takes();
+    a_pot_from_the_fourth_floor_on_a_person();
+    a_pot_breaks_on_an_enemy();
+    a_screen_cracks();
+    a_pot_always_hurts();
+    a_fall_from_a_height_may_kill();
+    the_help_never_costs_the_chance();
+    a_prop_that_broke_is_judged_from_its_last_update();
+    what_each_weight_can_reach();
     xray_of_a_prop();
     environment_kills();
     tossed_can_does_nothing();

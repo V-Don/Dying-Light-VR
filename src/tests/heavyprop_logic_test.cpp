@@ -190,6 +190,35 @@ int main()
         CHECK(!PressNow(p, false, false, 4060));
     }
 
+    // ---- round 22: one squeeze is enough on a thing that becomes a prop under the closing hand ----
+    {
+        SwapWait w;
+        CHECK(!TakeNow(w, true, true, false, true, 0, 41959));          // test 20's second case: the press at 41.959 finds nothing
+        CHECK(!TakeNow(w, false, true, false, true, 41975, 41980));     // swapped at 41.975, not known yet
+        CHECK(TakeNow(w, false, true, true, true, 41975, 42075));       // known at the next look: the same squeeze takes it
+        CHECK(!TakeNow(w, false, true, true, true, 41975, 42085));      // once
+        CHECK(!TakeNow(w, false, false, false, true, 41975, 42100));
+        w = SwapWait{};
+        CHECK(!TakeNow(w, true, true, false, true, 990, 1000) && TakeNow(w, false, true, true, true, 990, 1090));    // the swap a moment before the press
+        w = SwapWait{};
+        CHECK(!TakeNow(w, true, true, false, true, 0, 1000) && !TakeNow(w, false, true, true, true, 0, 1100));       // no swap: a closed hand that comes to a prop takes nothing
+        CHECK(!TakeNow(w, false, true, true, true, 100, 1200));                                                     // nor for a swap long ago
+        w = SwapWait{};
+        CHECK(!TakeNow(w, true, true, false, true, 1010, 1000) && !TakeNow(w, false, false, true, true, 1010, 1050) && !TakeNow(w, false, true, true, true, 1010, 1060));   // the hand opened
+        w = SwapWait{};
+        CHECK(!TakeNow(w, true, true, false, true, 1010, 1000) && !TakeNow(w, false, true, true, false, 1010, 1050) && !TakeNow(w, false, true, true, true, 1010, 1100));   // another layer took the hand
+        w = SwapWait{};
+        CHECK(!TakeNow(w, true, true, false, true, 1010, 1000) && !TakeNow(w, false, true, true, true, 1010, 1700));  // too late
+        w = SwapWait{};
+        CHECK(TakeNow(w, true, true, true, true, 0, 1000) && !TakeNow(w, false, true, true, true, 1010, 1050));      // it took something: a later swap gives no second
+        CHECK(!TakeNow(w, false, true, true, true, 1010, 1060));                                                    // never without a press
+    }
+
+    // ---- TH1: a thrown prop flies without turning until it meets something ----
+    CHECK(!FlightOver(0.05f, 3, 0.0f));                              // it still touches what it stood on
+    CHECK(!FlightOver(0.50f, 0, -0.2f) && !FlightOver(0.50f, 0, 0.5f));
+    CHECK(FlightOver(0.50f, 1, 0.0f) && FlightOver(0.50f, 0, 2.0f) && FlightOver(4.1f, 0, 0.0f));   // a contact; a bounce; too long
+
     // ---- grab-anywhere ----
     CHECK(Near(RegripSlide(0.10f, -0.15f, 0.60f), 0.10f));     // pull it 10 cm: it slides 10 cm
     CHECK(Near(RegripSlide(-1.0f, -0.15f, 0.60f), -0.56f));    // pulled back hard: the hand ends 4 cm from the far (head) end

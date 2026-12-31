@@ -78,6 +78,24 @@ int main()
     CHECK(HandNear(p, { 0.1f, p.a.y + 0.2f, 0 }) && !HandNear(p, { 0, p.a.y + 0.8f, 0 }) && HandNear(q, { 6.4f, 0.1f, 5 }) && !HandNear(q, { 6.4f, -0.6f, 5 }));
     V3 m;
     CHECK(TopOf(p, { 0.1f, p.a.y, 0 }, &m) && m.x == 0 && !TopOf(p, { 0.1f, p.a.y - 1, 0 }, &m) && !TopOf(p, { 1, p.a.y, 0 }, &m));
+    {   // test 20: the walk's air bit on a roof, a jump, a fall off an edge; 90 Hz
+        Airborne a;
+        unsigned long long t = 1000;
+        int on = 0;
+        for (int i = 0; i < 900; ++i, t += 11) { on += a.Step(i % 7 < 3, 0.2f * ((i % 3) - 1), t); }
+        for (int i = 0; i < 90; ++i, t += 11) { on += a.Step(true, -0.3f, t); }               // the bit stays, the feet too
+        CHECK(on == 0);
+        CHECK(!a.Step(false, 0, t) && a.last > 900 && !a.told);
+        CHECK(!a.Step(false, 0, t + 11) && a.last == 0);
+        float v = 5.0f;
+        int first = -1, off = 0;
+        for (int i = 0; i < 90; ++i, t += 11, v -= 9.8f * 0.011f) { const bool s = a.Step(true, v, t); if (s && first < 0) { first = i; } off += first >= 0 && !s; }
+        CHECK(first >= 0 && first <= 4 && off == 0);                                          // at once, and through the top of the jump
+        CHECK(!a.Step(false, 0, t) && a.told);
+        v = 0.0f; first = -1;
+        for (int i = 0; i < 60; ++i, t += 11, v -= 9.8f * 0.011f) { if (a.Step(true, v, t + 11) && first < 0) { first = i; } }
+        CHECK(first >= 10 && first <= 16);
+    }
     std::printf("leapassist_logic_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -12,6 +12,9 @@
 
 #include "bodygrab.h"
 #include "boneblend.h"       // ItemMeshName
+#include "headshield.h"      // HeadShieldTick, HeadShieldBlow
+#include "headshield_logic.h"
+#include "headwear.h"        // HeadBucketLine
 #include "impact.h"          // ImpactNoteTouch
 #include "lidhand.h"         // LidObjWorld, LidObjSetVel
 #include "lodge_logic.h"     // ThrownN
@@ -19,6 +22,7 @@
 #include "physbody.h"        // BodySkinRead
 #include "physdmg.h"
 #include "propindex.h"
+#include "propindex_logic.h"  // GoesToPieces
 #include "pushgrab.h"
 #include "stabstick.h"       // StabStickAttach, StabStickHolds
 #include "twohand_logic.h"   // NormMesh
@@ -58,11 +62,35 @@ struct Flight {
     float local[3] = {}, held[3] = {};
     ULONGLONG since = 0;
     bool  soon = false, again = false;
+    wflight::PotMeet pot;            // PP3: the clay pot on its way
+    void* potObj = nullptr;
+    int   potId = -1, potHits = 0;
+    char  potMesh[40] = {}, potWhy[64] = {};
+    void* potDone = nullptr;         // it met this one and the pot is whole: a wall
+    wflight::Turns turns = wflight::Turns::No;   // BT2: batted, and how it turns
+    float was[3] = {};
+    float offWas = -1.0f, offNow = -1.0f;
 };
 Flight g_f[12];
 unsigned g_lines = 0;
 bool Line() { return g_lines < 400 ? (++g_lines, true) : false; }
 const char* ByName(int by) { return by == xray::kKicked ? "KICKED" : "THROWN"; }
+
+using SetVecFn = void(__fastcall*)(void*, const float*);
+bool SafeSetVec(SetVecFn fn, void* body, const float w[3])
+{
+    __try { const float a[4] = { w[0], w[1], w[2], 0.0f }; fn(body, a); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SetSpin(void* obj, const float w[3])
+{
+    static const SetVecFn s_set = [] {
+        HMODULE en = GetModuleHandleA("engine_x64_rwdi.dll");
+        return reinterpret_cast<SetVecFn>(en ? GetProcAddress(en, "?SetAngularVel@IPhBody@@QEAAXAEBVvec3@@@Z") : nullptr);
+    }();
+    void* const body = s_set ? BodyGrabBodyPtr(obj, 0) : nullptr;
+    return body && SafeSetVec(s_set, body, w);
+}
 
 double Seconds(LONGLONG q) { static const double f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return 1.0 / static_cast<double>(x.QuadPart); }(); return static_cast<double>(q) * f; }
 LONGLONG Qpc() { LARGE_INTEGER q; QueryPerformanceCounter(&q); return q.QuadPart; }
@@ -129,7 +157,39 @@ bool Shape(Flight& f, const float H[12])
     } else {
         for (int i = 0; i < f.np; ++i) { for (int k = 0; k < 3; ++k) { f.mid[k] += f.p[i][k] / f.np; } }
     }
+    if (f.aimed == 2) { f.turns = wflight::TurnsOf(nm); }
     return f.built = true;
+}
+
+// BT2: a batted knife, star or axe turns as such a thing flies, until it meets something.
+void TurnTick(Flight& f, const float H[12], const float v[3], float dt)
+{
+    if (f.turns == wflight::Turns::No) { return; }
+    if (f.nHit || (Len(f.was) > 0.1f && dt > 1e-4f && wflight::Knocked(f.was, v, dt))) {
+        static unsigned s_lines = 0;
+        if (s_lines++ < 60) {
+            if (f.turns == wflight::Turns::Point) { LOG("[FLIGHT] a batted %s: its point was %.0f deg off its way, %.0f deg when it met something", f.mesh, f.offWas, f.offNow); }
+            else { LOG("[FLIGHT] a batted %s: it spun until it met something", f.mesh); }
+        }
+        f.turns = wflight::Turns::No;
+        return;
+    }
+    float w[3], ax[3] = {};
+    if (f.turns == wflight::Turns::Over) {
+        wflight::OverSpin(v, w);
+    } else if (f.turns == wflight::Turns::Disc) {
+        ax[wflight::ThinAxis(f.p, f.r, f.np)] = wflight::kDiscRadS;
+        wflight::Turn(H, ax, w);
+    } else {
+        const float* const l = f.nTips ? f.tips[0].axis : f.prof ? f.prof->shaft : nullptr;
+        if (!l) { f.turns = wflight::Turns::No; return; }
+        wflight::Turn(H, l, ax);
+        wflight::PointSpin(ax, v, w);
+        f.offNow = std::acos(std::fmax(-1.0f, std::fmin(1.0f, wflight::Dot(ax, v) / std::fmax(1e-4f, Len(ax) * Len(v))))) * 57.29578f;
+        if (f.offWas < 0.0f) { f.offWas = f.offNow; }
+    }
+    if (!SetSpin(f.obj, w)) { f.turns = wflight::Turns::No; }
+    for (int k = 0; k < 3; ++k) { f.was[k] = v[k]; }
 }
 
 struct Touch { bool on = false; float t = 0.0f, signedM = 0.0f, p[3] = {}, at[3] = {}, n[3] = {}; int bone = -1; const tip::TipRow* tip = nullptr; wcut::Enter_ in{}; };
@@ -252,8 +312,25 @@ bool Land(Flight& f, uintptr_t player, void* ai, int id, const BodySkin& k, cons
         if (o.kind == wcut::Kind::Touch) { return false; }   // along it, not into it: it may still hit
         st = o.st;
         const float d[3] = { h.p[0] - f.mid[0], h.p[1] - f.mid[1], h.p[2] - f.mid[2] };
-        physdmg::Rescore(st, st.type, f.prof ? wflight::FreeKg(f.kg, wflight::ComInertia(*f.prof), Len(d)) : f.kg, cfg);
-        kind = wcut::KindName(o.kind);
+        const float kg = f.prof ? wflight::FreeKg(f.kg, wflight::ComInertia(*f.prof), Len(d)) : f.kg;
+        float cosP = 1.0f, along = 1.0f, tipM = 0.0f;       // no shape known: as such a thing is meant to land
+        if (f.prof) {
+            float ax[3];
+            wflight::Turn(H, f.prof->shaft, ax);
+            cosP = Dot(ax, vel) / std::fmax(1e-4f, Len(ax) * fly);
+            along = Dot(h.p, f.prof->shaft);
+            tipM = f.prof->tip;
+        }
+        const wflight::Bites bites = f.nTips ? wflight::Bites::No : wflight::BitesOf(wflight::TurnsOf(f.mesh), cosP, along, tipM);
+        if (bites != wflight::Bites::No) {
+            const bool point = bites == wflight::Bites::Point;
+            st.align = 1.0f;
+            physdmg::Rescore(st, point ? physdmg::kPoint : physdmg::kEdge, point ? f.kg : kg, cfg);   // a point has all of it behind it
+            kind = point ? "PIERCE" : "CUT";
+        } else {
+            physdmg::Rescore(st, st.type, kg, cfg);
+            kind = wcut::KindName(o.kind);
+        }
     }
     if (f.nHit < 6) { f.hit[f.nHit++] = id; }
     float origin[3], took = -1.0f;
@@ -305,6 +382,37 @@ bool Land(Flight& f, uintptr_t player, void* ai, int id, const BodySkin& k, cons
     return stuck;
 }
 
+// Round 25: a thrown weapon meets the bucket on his head: it strikes that and comes off it.
+void OffBucket(Flight& f, uintptr_t player, void* ai, int id, const HeadBucketHit& b, const float vel[3])
+{
+    if (f.nHit < 6) { f.hit[f.nHit++] = id; }
+    const float fly = Len(vel);
+    if (f.gameHits) { std::snprintf(f.said, sizeof(f.said), "reached the bucket on enemy %d's head at %.1f m/s (the game's hit), ", id, fly); return; }
+    HeadBlow w;
+    w.mesh = f.mesh;
+    w.sharp = f.nTips > 0 || PhysDmgMeshSharp(f.mesh) == 1;
+    w.mps = fly;
+    w.kg = f.kg;
+    HeadShieldBlow(player, ai, "head", b.at, vel, w);
+    physdmg::Strike st;
+    st.speed = st.into = fly;
+    st.align = 1.0f;
+    physdmg::Rescore(st, physdmg::kBlunt, f.kg, PhysDmgCfg());
+    st.damage *= HeadShieldShare();
+    float origin[3], took = -1.0f, off[3];
+    for (int c = 0; c < 3; ++c) { origin[c] = b.at[c] - vel[c] / std::fmax(fly, 0.1f) * 10.0f; }
+    const char* how = "-";
+    const float damage = PhysDmgFlightHit(player, ai, st, origin, &took, &how);
+    ImpactNoteTouch(ai);
+    wflight::BounceOff(vel, b.n, off);
+    LidObjSetVel(f.obj, off);
+    if (Line()) {
+        LOG("[FLIGHT] %s %s -> the BUCKET (%s) on enemy %d's head at %.1f m/s: %.0f J -> %.1f damage (%s), took %.1f, no x-ray, it came off it", ByName(f.by), f.mesh[0] ? f.mesh : "an item", b.b.mesh, id, fly,
+            st.energy, damage, how, took);
+    }
+    std::snprintf(f.said, sizeof(f.said), "struck the bucket on enemy %d's head at %.1f m/s, ", id, fly);
+}
+
 // The enemies on its way from A to B. True = the flight is over.
 bool Sweep(Flight& f, uintptr_t player, const float A[12], const float B[12], float dt, const float vel[3])
 {
@@ -323,10 +431,71 @@ bool Sweep(Flight& f, uintptr_t player, const float A[12], const float B[12], fl
         for (int k = 0; k < f.nHit; ++k) { had = had || f.hit[k] == id; }
         if (had || !PushGrabIsEnemy(ais[i], reinterpret_cast<void*>(player)) || !BodySkinRead(ais[i], id, &s_k) || s_k.nBones <= 0) { continue; }
         const Touch h = Meets(f, s_k, A, B, dt, vel);
+        if (ThrowableCharge(f.obj) <= 0 && HeadBucketOn(ais[i], nullptr)) {   // looked at one update ahead: the engine's own collision may stop it at the bucket
+            const skel::Bone* const hb = h.on && s_k.arch ? skel::BoneAt(s_k.arch, h.bone) : nullptr;
+            float to[3];
+            for (int k = 0; k < 3; ++k) { to[k] = b[k] + vel[k] * std::fmax(dt, 0.02f); }
+            HeadBucketHit bh;
+            if ((!h.on || (hb && headshield::IsHead(hb->name))) && HeadBucketLine(ais[i], a, to, 0.08f, &bh)) { OffBucket(f, player, ais[i], id, bh, vel); continue; }
+        }
         if (h.on && Land(f, player, ais[i], id, s_k, h, A, B, dt, vel)) { return true; }
         if (f.ai) { return false; }          // a live charge stays with the first it touches
     }
     return false;
+}
+
+// PP3: a thrown or kicked weapon that breaks a clay pot (BR1: or glass) goes on to whoever stands behind it. The pot breaks by the game's own damage call (PropBreak, PHYSICS
+// PP2) when the engine's collision has left it whole; then the weapon gets back the way the collision took.
+void PotTick(Flight& f, const float H[12], const float v[3], float dt, ULONGLONG now)
+{
+    float mid[3], out[3];
+    wflight::At(H, f.mid, mid);
+    PropHit hits[12];
+    bool ahead = false, gone = false;
+    if (!f.pot.on && Len(v) >= wflight::kHitMps) {
+        const int n = PropIndexNear(mid, f.reach + Len(v) * std::fmax(wflight::kPotAheadS, 1.5f * dt), propidx::kAnyPhys, hits, 12);
+        for (int i = 0; i < n && !ahead; ++i) {
+            if (!hits[i].obj || hits[i].obj == f.obj || hits[i].obj == f.potDone || !propidx::GoesToPieces(hits[i].mesh) ||
+                PropIsBroken(hits[i].obj, hits[i].id) ||
+                !wflight::PotAhead(mid, v, dt, f.reach, hits[i].wmn, hits[i].wmx)) { continue; }
+            ahead = true;
+            f.potObj = hits[i].obj;
+            f.potId = hits[i].id;
+            strncpy_s(f.potMesh, hits[i].mesh, _TRUNCATE);
+        }
+    } else if (f.pot.on) {
+        PropHit ph;
+        const bool known = BodyGrabObjectAlive(f.potObj, f.potId) && PropIndexGet(f.potObj, &ph) && !PropIsBroken(f.potObj, f.potId);
+        gone = !known;
+        ahead = known && wflight::PotAhead(mid, v, dt, f.reach, ph.wmn, ph.wmx);
+    }
+    const float was = Len(f.pot.in);
+    const bool met = f.pot.met;
+    const char* how = "by the engine's own collision";
+    wflight::Pot p = wflight::PotStep(f.pot, ahead, gone, v, dt, f.kg, now, out);
+    if (!met && f.pot.met) {                 // the collision, this update
+        how = "too gentle";
+        if (wflight::BreaksPot(f.kg, was, propidx::kPotBreakMps) && PropBreak(f.potObj, f.potId, mid, f.pot.in, &how)) {
+            how = "by us";
+            p = wflight::PotStep(f.pot, false, true, v, dt, f.kg, now, out);
+        }
+        strncpy_s(f.potWhy, how, _TRUNCATE);
+    }
+    if (p == wflight::Pot::No) { return; }
+    static unsigned s_lines = 0;
+    if (p == wflight::Pot::GoOn) {
+        LidObjSetVel(f.obj, out);
+        ++f.potHits;
+        if (s_lines++ < 100) {
+            LOG("[FLIGHT] %s %s BROKE the pot '%s' (%s) at %.1f m/s and goes on: the collision left it %.1f m/s, given back %.1f", ByName(f.by), f.mesh, f.potMesh, how, was, Len(v), Len(out));
+        }
+    } else {
+        f.potDone = f.potObj;
+        if (s_lines++ < 100) {
+            LOG("[FLIGHT] %s %s met the pot '%s' at %.1f m/s (%.0f J) and the pot is WHOLE %llu ms later (%s): it came off it at %.1f m/s", ByName(f.by), f.mesh, f.potMesh, was,
+                0.5f * f.kg * was * was, wflight::kPotMs, f.potWhy, Len(v));
+        }
+    }
 }
 
 }  // namespace
@@ -350,6 +519,7 @@ bool WeaponFlightNote(void* obj, int by, bool gameHits, int aimed)
 
 void WeaponFlightTick(uintptr_t player)
 {
+    HeadShieldTick(player);
     const ULONGLONG now = GetTickCount64();
     for (Flight& f : g_f) {
         if (!f.obj) { continue; }
@@ -370,6 +540,7 @@ void WeaponFlightTick(uintptr_t player)
         const LONGLONG q = Qpc();
         const float dt = f.haveH ? static_cast<float>(Seconds(q - f.qpc)) : 0.0f;
         bool over = false;
+        const int hadHit = f.nHit;
         if (f.built && f.haveH && mps >= wflight::kHitMps && dt > 1e-4f && dt < 0.1f) {
             float a[3], b[3];
             wflight::At(f.H, f.mid, a);
@@ -386,6 +557,9 @@ void WeaponFlightTick(uintptr_t player)
         }
         if (over) { EndFlight(f, "stuck"); continue; }
         if (f.ai) { continue; }
+        if (f.nHit != hadHit) { f.pot = wflight::PotMeet{}; }   // it came off an enemy: that is no pot's work
+        else if (f.built && f.haveH && !f.gameHits && ThrowableCharge(f.obj) <= 0 && dt > 1e-4f && dt < 0.1f) { PotTick(f, H, v, dt, now); }
+        if (f.built) { TurnTick(f, H, v, dt); }
         std::memcpy(f.H, H, sizeof(f.H));
         f.qpc = q;
         f.haveH = true;

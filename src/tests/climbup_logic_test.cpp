@@ -240,6 +240,29 @@ static void the_game_is_asked_then_given_up()
     climbup::NativeStart(n, 5, kLip, kInto, false, 1000);
     CHECK(climbup::NativeTick(n, false, 3500) == climbup::Ask::GiveUp);
 }
+// PHYSICS round 22, 6a: test 20, 16:50:34 - asked at .401, declined at .792 with the arm stretched, the second try is due 250 ms later: it must still find the hold
+static void the_ask_keeps_its_hold_for_the_second_try()
+{
+    climbup::Native n;
+    CHECK(climbup::KeepOrder(n, 34401) == 0);
+    climbup::NativeStart(n, 5, kLip, kInto, false, 34401);
+    CHECK(climbup::NativeTick(n, true, 34401) == climbup::Ask::Request);
+    climbup::NativeDeclined(n, 34792);
+    CHECK(climbup::KeepOrder(n, 34792) == 5);
+    climbup::NoteKept(n, 34792);
+    CHECK(climbup::NativeTick(n, true, 35030) == climbup::Ask::Wait && climbup::KeepOrder(n, 35030) == 5);
+    climbup::NoteKept(n, 35030);                                               // the clock is not wound again
+    CHECK(climbup::NativeTick(n, true, 35045) == climbup::Ask::Request && climbup::KeepOrder(n, 35045) == 5);
+    CHECK(climbup::KeepOrder(n, 35391) == 5 && climbup::KeepOrder(n, 35392) == 0 && climbup::KeepOrder(n, 99999) == 0);   // 600 ms, then Stretch ends it
+    CHECK(!climbup::LiftAfterGiveUp(n));
+    climbup::NativeStart(n, 6, kLip, kInto, true, 1000);
+    CHECK(climbup::KeepOrder(n, 1500) == 6 && climbup::LiftAfterGiveUp(n));    // never stretched: our crouched lift as before
+    climbup::NoteKept(n, 1500);
+    CHECK(!climbup::LiftAfterGiveUp(n));                                       // kept by the ask alone: no crouch is forced
+    n = {};
+    climbup::NoteKept(n, 1600);
+    CHECK(n.keptMs == 0 && climbup::KeepOrder(n, 1600) == 0);
+}
 static void a_stalled_lift_goes_back()
 {
     climbup::State s;
@@ -260,6 +283,7 @@ static void a_stalled_lift_goes_back()
 }
 int main()
 {
+    the_ask_keeps_its_hold_for_the_second_try();
     a_tight_place_is_seen();
     the_game_is_asked_then_given_up();
     a_stalled_lift_goes_back();

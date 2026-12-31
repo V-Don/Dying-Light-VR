@@ -26,6 +26,7 @@
 #include "propindex.h"
 #include "propindex_logic.h"
 #include "propkick_logic.h"
+#include "ledgekick_logic.h"   // KK2
 #include "propstab.h"          // PropStabLodgedIn
 #include "pushgrab.h"          // PushGrabIsEnemy
 #include "stabstick.h"         // StabStickHolds
@@ -91,8 +92,8 @@ void LookRound(uintptr_t player, const float feet[3])
         g_seen[g_nSeen++] = s;
     }
 }
-// Whoever a kicked thing can fly to: alive, an enemy, in sight. Chest and head: the nearer to where it goes wins.
-int Targets(uintptr_t player, V3 from, V3 way, throwaim::Target* out, void** who, int cap)
+// Whoever a kicked thing can fly to: alive, an enemy. Chest and head: the nearer to where it goes wins. of = whose; Away looks whether he is in sight.
+int Targets(uintptr_t player, V3 from, V3 way, throwaim::Target* out, int* of, int cap)
 {
     int n = 0;
     const double now = Clock();
@@ -104,23 +105,18 @@ int Targets(uintptr_t player, V3 from, V3 way, throwaim::Target* out, void** who
         const float d = Len(to), level = std::sqrt(to.x * to.x + to.z * to.z) * std::sqrt(way.x * way.x + way.z * way.z);
         if (d < throwaim::kMinM || d > throwaim::kMaxM || to.x * way.x + to.z * way.z < 0.9f * level) { continue; }   // over 26 degrees to a side: Help has the real cone
         if (!PushGrabIsEnemy(s.ai, reinterpret_cast<void*>(player))) { continue; }
-        const float a[3] = { from.x, from.y + 0.15f, from.z }, b[3] = { chest.x, chest.y, chest.z };
-        float hit[3], nrm[3];
-        void* owner = nullptr;
-        // behind a wall, or behind someone else
-        if (PhysWorldRayOwner(player, a, b, hit, nrm, &owner) && owner != s.ai && Len(Sub(chest, ToV(hit))) > 0.6f && Len(Sub(ToV(hit), from)) > 0.3f) { continue; }
         const double dt = now - s.t;
         V3 v = dt > 0.06 ? Mul(Sub(feet, s.at), static_cast<float>(1.0 / dt)) : V3{};
         if (Len(v) > 8.0f) { v = {}; }
-        who[n] = s.ai;
+        of[n] = i;
         out[n++] = { chest, v };
-        who[n] = s.ai;
+        of[n] = i;
         out[n++] = { head, v };
     }
     return n;
 }
 
-struct Blow { int state = 0, foot = 0; bool tracker = false, low = false, win = false; V3 facing, look, feet; kick::Leg a, b; float dt = 0.0f; };
+struct Blow { int state = 0, foot = 0; bool tracker = false, low = false, win = false; V3 facing, look, feet; kick::Leg a, b; float dt = 0.0f; const void* own = nullptr; };   // own = what is kicked
 
 // The level way the player looks; without a camera the way the body faces.
 V3 LookWay(V3 facing)
@@ -131,11 +127,33 @@ V3 LookWay(V3 facing)
     return Len(l) > 0.5f ? l : facing;
 }
 // Nothing but the enemy himself on the way there, from the thing or from the player's eyes (a kerb or a body on the ground does not hide him).
-bool InSight(uintptr_t player, V3 from, V3 chest, const void* ai)
+// WT5: the engine's ray refuses more than 3 m, so nobody further off was ever hidden; now the whole way is looked at. up = the ray starts this much over `from`.
+bool InSight(uintptr_t player, V3 from, V3 chest, const void* ai, const void* own, float up = 0.0f)
 {
-    const float a[3] = { from.x, from.y, from.z }, b[3] = { chest.x, chest.y, chest.z };
+    const float a[3] = { from.x, from.y + up, from.z }, b[3] = { chest.x, chest.y, chest.z };
     float hit[3], nrm[3];
     void* owner = nullptr;
+    const V3 s = ToV(a), d = Sub(chest, s);
+    const float dl = Len(d);
+    if (dl > throwaim::kRayM) {
+        float wallM = 0.0f;
+        const bool walled = throwaim::Walled(0.3f, dl - 0.6f, [&](float ta, float tb, float* hitM) {
+            const V3 pa = Add(s, Mul(d, ta / dl)), pb = Add(s, Mul(d, tb / dl));
+            const float fa[3] = { pa.x, pa.y, pa.z }, fb[3] = { pb.x, pb.y, pb.z };
+            owner = nullptr;
+            if (!PhysWorldRayOwner(player, fa, fb, hit, nrm, &owner)) { return throwaim::Ray::Clear; }
+            *hitM = wallM = Len(Sub(ToV(hit), s));
+            using throwaim::Met;
+            const Met m = !owner ? Met::Thing : owner == own || PhysWorldHoldingObject(owner) ? Met::Own : owner == ai ? Met::Target : BodyGrabIsAi(owner) ? Met::Body : Met::Thing;
+            return throwaim::Hides(m, false, dl);
+        });
+        static unsigned s_walls = 0;
+        if (walled && s_walls < 60) {
+            ++s_walls;
+            LOG("[KICK] enemy %p, %.1f m away, stands behind something %.1f m off", ai, dl, wallM);
+        }
+        return !walled;
+    }
     return !PhysWorldRayOwner(player, a, b, hit, nrm, &owner) || owner == ai || Len(Sub(chest, ToV(hit))) < 0.6f || Len(Sub(ToV(hit), from)) < 0.3f;
 }
 // The kick's own aim: at the chest of whoever stands nearest to the middle of the look, where that one will be.
@@ -154,7 +172,7 @@ V3 LookAim(uintptr_t player, const Blow& k, V3 middle, float leaves, char* aimed
         const float sc = kick::AimScore(k.feet, k.look, at);
         if (sc < 0.0f) { ++wide; continue; }
         if (sc >= best) { continue; }
-        if (!InSight(player, { middle.x, middle.y + 0.15f, middle.z }, chest, s.ai) && !InSight(player, { k.feet.x, k.feet.y + 1.55f, k.feet.z }, chest, s.ai)) { ++hidden; continue; }
+        if (!InSight(player, { middle.x, middle.y + 0.15f, middle.z }, chest, s.ai, k.own) && !InSight(player, { k.feet.x, k.feet.y + 1.55f, k.feet.z }, chest, s.ai, k.own)) { ++hidden; continue; }
         const double dt = now - s.t;
         V3 v = dt > 0.06 ? Mul(Sub(at, s.at), static_cast<float>(1.0 / dt)) : V3{}, want;
         if (Len(v) > 6.0f) { v = {}; }
@@ -177,7 +195,7 @@ V3 LookAim(uintptr_t player, const Blow& k, V3 middle, float leaves, char* aimed
             if (!BodyGrabObjectAlive(s.ai, s.id) || BodyGrabAiDead(s.ai) != 0 || !HandCollisionWorldPos(s.ai, p) || !PushGrabIsEnemy(s.ai, reinterpret_cast<void*>(player))) { continue; }
             const V3 at = ToV(p), chest = { at.x, at.y + 1.15f, at.z }, to = Sub(at, k.feet);
             const float d = Len(to);
-            if (d >= nearD || Dot(to, k.facing) <= 0.0f || !InSight(player, { k.feet.x, k.feet.y + 1.55f, k.feet.z }, chest, s.ai)) { continue; }
+            if (d >= nearD || Dot(to, k.facing) <= 0.0f || !InSight(player, { k.feet.x, k.feet.y + 1.55f, k.feet.z }, chest, s.ai, k.own)) { continue; }
             V3 want;
             float t = Len(Sub(chest, middle)) / leaves;
             bool ok = true;
@@ -210,16 +228,21 @@ V3 Away(uintptr_t player, const Blow& k, const kick::Touch& t, V3 middle, float 
         return Mul(Norm(Add(Len(l) > 0.5f ? Norm(l) : k.facing, { 0.0f, 0.08f, 0.0f })), leaves);
     }
     const V3 v = Mul(kick::BallWay(t.vel, k.facing), leaves);
-    throwaim::Target to[24];
-    void* who[24];
-    const int nt = leaves >= throwaim::kMinMps ? Targets(player, middle, v, to, who, 24) : 0;
-    throwaim::Aim a = throwaim::Help(middle, v, to, nt);
-    if (a.i < 0 && KickMagnet) { a = throwaim::Help(middle, v, to, nt, kick::kWideConeDeg); }
+    throwaim::Target to[throwaim::kMaxTargets];
+    int of[throwaim::kMaxTargets];
+    const int nt = leaves >= throwaim::kMinMps ? Targets(player, middle, v, to, of, throwaim::kMaxTargets) : 0;
+    const auto see = [&](int i) {   // the first of his two targets is his chest
+        int c = 0;
+        while (c < nt && of[c] != i) { ++c; }
+        return c < nt && InSight(player, middle, to[c].at, g_seen[i].ai, k.own, 0.15f);
+    };
+    throwaim::Aim a = throwaim::HelpSeen(middle, v, to, of, nt, see);
+    if (a.i < 0 && KickMagnet) { a = throwaim::HelpSeen(middle, v, to, of, nt, see, nullptr, kick::kWideConeDeg); }
     if (a.i < 0) {
         std::snprintf(aimed, n, " | nobody in the cone (%d looked at)%s", nt / 2, charge && KickMagnet ? ", a charge: straight ahead" : "");
         return charge && KickMagnet ? Mul(kick::ChargeWay(k.facing, k.low ? kick::kGroundLoftDeg : kick::kChargeUpDeg), leaves) : k.low ? kick::Loft(v, kick::kGroundLoftDeg) : v;
     }
-    std::snprintf(aimed, n, " | AIMED %.1f deg onto enemy %p, %.1f m away (%.2f s)", a.offDeg, who[a.i], Len(Sub(to[a.i].at, middle)), a.timeS);
+    std::snprintf(aimed, n, " | AIMED %.1f deg onto enemy %p, %.1f m away (%.2f s)", a.offDeg, g_seen[of[a.i]].ai, Len(Sub(to[a.i].at, middle)), a.timeS);
     return a.v;
 }
 
@@ -254,6 +277,10 @@ struct Magnet {
     ULONGLONG at = 0;
     unsigned saw = 0, held = 0, wall = 0, heavy = 0;   // the most it saw in one look, and what it left alone
     bool low = false;               // what it took lay on the ground
+    bool swapped = false;           // KK1: a thing of the level was made a prop for this kick
+    int levelLooks = 0;
+    ULONGLONG levelAt = 0;
+    unsigned stuck = 0;             // KK1: frozen, and its physics cannot be started
     bool window = false;            // K2b: what it took is the kick window's (flies at an enemy, or flat)
     float nearM = 9.0f;             // the nearest throwable or weapon that was NOT in the zone, and why
     char nearWhat[160] = "";
@@ -447,9 +474,11 @@ void WatchTick(uintptr_t player, ULONGLONG now)
 void Send(uintptr_t player, const Blow& kb, void* o, const Thing& x, const kick::Touch& t, float hits, bool magnet, ULONGLONG now)
 {
     Blow k = kb;
+    k.own = o;
     k.win = Coming(o) && g_mag.window;
     k.low = k.low || (x.middle.y - k.feet.y <= kick::kGroundM && Len(x.vel) < 1.0f);   // it lay on the ground
     float leaves = kick::LeaveMps(kick::Kg(k.state), x.m, hits);
+    if (!x.item) { leaves = kick::PropLeaves(x.m, k.state, k.tracker, leaves); }   // KK1
     if (x.item && KickMagnet && !k.tracker) { leaves = std::fmax(leaves, kick::kAimedMps); }   // a weapon or a charge the foot only brushed gets there too
     const bool light = x.m < kick::kLightKg || magnet;
     char aimed[220] = "";
@@ -484,6 +513,98 @@ void Send(uintptr_t player, const Blow& kb, void* o, const Thing& x, const kick:
     }
 }
 
+// ---- KK2: OFF A LEDGE ----
+// Straight down from y0 to y1: the first surface that is neither the prop nor a person. In pieces, the engine's ray ends at 3 m.
+float RayDown(uintptr_t player, const void* own, float x, float z, float y0, float y1)
+{
+    float y = y0;
+    for (int i = 0; i < 24 && y > y1 + 1e-3f; ++i) {
+        const float end = std::fmax(y1, y - 2.9f), a[3] = { x, y, z }, b[3] = { x, end, z };
+        float hit[3], nrm[3];
+        void* owner = nullptr;
+        if (!PhysWorldRayOwner(player, a, b, hit, nrm, &owner)) { y = end; continue; }
+        if (!owner || (owner != own && !BodyGrabIsAi(owner))) { return hit[1]; }
+        y = std::fmin(y, hit[1]) - 0.05f;
+    }
+    return 2.0f * ledge::kNone;
+}
+bool RayClear(uintptr_t player, const void* own, V3 a, V3 b)
+{
+    const V3 d = Sub(b, a);
+    const float l = Len(d);
+    float s = 0.0f;
+    for (int i = 0; i < 12 && s < l - 1e-3f; ++i) {
+        const float e = std::fmin(l, s + 2.9f);
+        const V3 p = Add(a, Mul(d, s / l)), q = Add(a, Mul(d, e / l));
+        const float fp[3] = { p.x, p.y, p.z }, fq[3] = { q.x, q.y, q.z };
+        float hit[3], nrm[3];
+        void* owner = nullptr;
+        if (!PhysWorldRayOwner(player, fp, fq, hit, nrm, &owner)) { s = e; continue; }
+        if (!owner || (owner != own && !BodyGrabIsAi(owner))) { return false; }
+        s = std::fmax(s, Len(Sub(ToV(hit), a))) + 0.05f;
+    }
+    return true;
+}
+struct { const void* obj = nullptr; ULONGLONG blow = 0; } g_ledgeAsked;   // once a kick and thing
+// The kick takes o: does it stand near a ledge the kick goes to? Then it is knocked off, and this is the whole kick for it.
+bool OffLedge(uintptr_t player, void* o, const Thing& x, V3 feet, V3 look, int state, ULONGLONG now)
+{
+    if (!KickLedge || x.item || x.limb || !x.known || !(Len(look) > 0.5f) || Len(x.vel) > 1.0f || (g_ledgeAsked.obj == o && g_ledgeAsked.blow == g_blow)) { return false; }
+    g_ledgeAsked = { o, g_blow };
+    const V3 mid = { 0.5f * (x.p.wmn[0] + x.p.wmx[0]), 0.5f * (x.p.wmn[1] + x.p.wmx[1]), 0.5f * (x.p.wmn[2] + x.p.wmx[2]) };
+    const V3 half = { 0.5f * (x.p.wmx[0] - x.p.wmn[0]), 0.5f * (x.p.wmx[1] - x.p.wmn[1]), 0.5f * (x.p.wmx[2] - x.p.wmn[2]) }, d = Norm(V3{ look.x, 0.0f, look.z });
+    if (Len(Sub(mid, x.middle)) > 0.5f + Len(half)) { return false; }   // the box is not where the thing is
+    const double t0 = Clock();
+    const auto down = [&](float px, float pz, float y0, float y1) { return RayDown(player, o, px, pz, y0, y1); };
+    const ledge::Way w = ledge::Look(mid, half, d, x.m, down, [&](V3 a, V3 b) { return RayClear(player, o, a, b); });
+    ledge::Plan plan;
+    ledge::Foe foe[32];
+    void* who[32];
+    int n = 0;
+    if (w.on) {
+        for (int i = 0; i < g_nSeen; ++i) {
+            const Seen& s = g_seen[i];
+            float p[3];
+            if (!BodyGrabObjectAlive(s.ai, s.id) || BodyGrabAiDead(s.ai) != 0 || !HandCollisionWorldPos(s.ai, p) || !PushGrabIsEnemy(s.ai, reinterpret_cast<void*>(player))) { continue; }
+            const double dt = Clock() - s.t;
+            V3 v = dt > 0.06 ? Mul(Sub(ToV(p), s.at), static_cast<float>(1.0 / dt)) : V3{};
+            if (Len(v) > 6.0f) { v = {}; }
+            who[n] = s.ai;
+            foe[n++] = { ToV(p), v };
+        }
+        const V3 over = Add(mid, Mul(d, std::fmax(w.edge, w.rim) + 0.3f));
+        plan = ledge::Send(w, mid, half.y, d, x.m, foe, n, [&](int i) { const V3 f = foe[i].feet; return RayClear(player, o, over, { f.x, f.y + 1.6f, f.z }); });
+    }
+    const float ms = static_cast<float>((Clock() - t0) * 1000.0);
+    static unsigned s_lines = 0;
+    if (!plan.on) {
+        const char* where = "";
+        if (w.edge < 0.0f && s_lines < 150) {
+            const V3 side = ledge::Side(d);
+            where = ledge::DropThere(mid, half, Mul(d, -1.0f), down) ? "the drop is behind the kick" : ledge::DropThere(mid, half, side, down) || ledge::DropThere(mid, half, Mul(side, -1.0f), down) ? "the drop is beside the kick" : "";
+        }
+        if ((w.edge >= 0.0f || where[0]) && s_lines < 150) {   // within 3 m of a drop
+            ++s_lines;
+            LOG("[KICK] NO LEDGE (%s): '%s' (%.1f kg), the edge %.2f m from its middle, the drop %.1f m, a kerb of %.2f m | %.2f ms", where[0] ? where : w.on ? plan.why : w.why, x.p.mesh, x.m, w.edge, w.drop, w.kerb, ms);
+        }
+        return false;
+    }
+    const V3 dv = x.runs ? Sub(plan.v, x.vel) : plan.v, way = Norm(dv);
+    const float dir[3] = { way.x, way.y, way.z };
+    const bool ok = HeavyPropKicked(o, nullptr, dir, x.m * Len(dv));
+    kick::Note(g_hits, o, now);
+    ++g_made;
+    if (s_lines < 150) {
+        ++s_lines;
+        char on[160];
+        if (plan.foe >= 0) { std::snprintf(on, sizeof(on), "onto enemy %p, %.1f m below", who[plan.foe], mid.y - foe[plan.foe].feet.y); }
+        else { std::snprintf(on, sizeof(on), "nobody below it can fall on (%d below, %d outside its arc, %d hidden)", plan.below, plan.wide, plan.hidden); }
+        LOG("[KICK] LEDGE: '%s' (%.1f kg), the edge %.2f m ahead, the drop %.1f m%s, a kerb of %.2f m -> knocked off at %.1f m/s, %.1f up | %s | the player %.2f m from it, %s, %.2f ms%s", x.p.mesh, x.m,
+            std::fmax(0.0f, w.edge - w.rim), w.drop, w.drop >= ledge::kDeepM ? " or more" : "", w.kerb, plan.mps, plan.v.y, on, Len(Sub(mid, feet)), StateName(state), ms, ok ? "" : " *** REFUSED ***");
+    }
+    return true;
+}
+
 void KickThing(uintptr_t player, const Blow& k, void* o, ULONGLONG now)
 {
     Thing x;
@@ -497,6 +618,7 @@ void KickThing(uintptr_t player, const Blow& k, void* o, ULONGLONG now)
     if (Dot(Sub(x.middle, k.b.knee), k.facing) < -0.35f) { return; }   // behind the player: the leg drawing back
     const float hits = kick::Speed(k.state, k.tracker, kick::Into(t, x.middle));
     if (!(hits > 0.0f) || !(x.m > 0.05f) || x.m > 600.0f) { return; }
+    if (!Coming(o) && OffLedge(player, o, x, k.feet, k.look, k.state, now)) { return; }
     Send(player, k, o, x, t, hits, false, now);
 }
 
@@ -598,6 +720,83 @@ void* WindowNow(V3 feet, ULONGLONG now, Thing* x)
     return g_win.obj;
 }
 
+// KK1: V1.3's frozen chair "did not come": the game starts the physics of a single body only (HeavyPropKicked), and its config was none - a hand met another
+// chair of that kind (13:16:33, "neither a single body nor a ragdoll"). Such a one is left alone, and the kick takes the next thing.
+// Round 22, 5: what such a thing is, and whether it changes. Test 20's rattan chair had kind 0 at 16:54:46 and 47 and woke by itself at 49.4 (kind 4): something
+// of the game gives it its physics later, and nothing says what. LOG ONLY: no start is forced, the kind is the game's.
+struct NoWake { void* obj = nullptr; int id = -1; unsigned pend = 0; ULONGLONG at = 0; char mesh[64] = ""; } g_noWake[4];
+void NoWakeNote(void* o, const Thing& x, unsigned pend, ULONGLONG now)
+{
+    int id = -1;
+    if (!BodyGrabObjectId(o, &id)) { return; }
+    NoWake* w = &g_noWake[0];
+    for (NoWake& n : g_noWake) { if (n.obj == o && n.id == id) { return; } if (n.at < w->at) { w = &n; } }
+    *w = NoWake{ o, id, pend, now };
+    std::snprintf(w->mesh, sizeof(w->mesh), "%s", x.known ? x.p.mesh : "?");
+}
+void NoWakeWatch(ULONGLONG now)
+{
+    static ULONGLONG s_at = 0;
+    static unsigned s_lines = 0;
+    if (now - s_at < 100) { return; }
+    s_at = now;
+    for (NoWake& n : g_noWake) {
+        if (!n.obj) { continue; }
+        unsigned pend = 0;
+        bool runs = false;
+        const bool alive = BodyGrabObjectAlive(n.obj, n.id), read = alive && BodyGrabPhysProbe(n.obj, &pend, &runs) == 1;
+        const bool other = read && (runs || pend != n.pend), over = now - n.at > 60000;
+        if (alive && !other && !over) { continue; }
+        // [PROBE: KICK] gate=kick_props  site=HEADSET  log-only=yes
+        if (s_lines++ < 40) {
+            LOG("[KICK] CANNOT WAKE, AFTER %.1f s: '%s' %p %s (kind %u -> %u, %s)", (now - n.at) / 1000.0f, n.mesh, n.obj, !alive ? "is gone" : other ? "HAS CHANGED: the game gave it its physics" : "is still the same",
+                n.pend, pend, runs ? "it runs" : "it does not run");
+        }
+        n = NoWake{};
+    }
+}
+bool CanWake(void* o, const Thing& x)
+{
+    unsigned pend = 0;
+    bool runs = false;
+    if (x.runs || x.item) { return true; }
+    const int r = BodyGrabPhysProbe(o, &pend, &runs);
+    if (r == 1 && (runs || pend == 4)) { return true; }
+    static unsigned s_said = 0;
+    if (r == 1) { NoWakeNote(o, x, pend, GetTickCount64()); }
+    if (!g_mag.stuck++ && s_said++ < 30) {
+        char cls[96] = "";
+        BodyClassName(o, cls, sizeof(cls));
+        LOG("[KICK] CANNOT WAKE %s '%s' %p (%.1f kg): %s, kind %u - the kick leaves it", cls[0] ? cls : "(class not read)", x.known ? x.p.mesh : "?", o, x.m, r == 1 ? "its physics is no single body" : r == 0 ? "it has no physics" : "it could not be read", pend);
+    }
+    return false;
+}
+// KK1: a pot, a brick, a bucket that is still part of the level: a kick makes it a prop as a hand's squeeze does. It is in the index a moment later, and this
+// same kick takes it then.
+void LevelTake(uintptr_t player, V3 feet, V3 f, ULONGLONG now)
+{
+    if (g_mag.swapped || g_mag.levelLooks >= 3 || now - g_mag.levelAt < 50 || now - g_blow > 350) { return; }
+    ++g_mag.levelLooks;
+    g_mag.levelAt = now;
+    for (const float up : { 0.15f, 0.45f }) {
+        const V3 at = Add(feet, Add(Mul(f, 0.45f), { 0.0f, up, 0.0f }));
+        const float p[3] = { at.x, at.y, at.z };
+        PropLevelHit h;
+        if (!PropIndexLevelAt(player, p, &h, 0.45f, true) || !h.simple || h.dyn < 0 || !kick::Zone(feet, f, ToV(h.point)).on) { continue; }
+        const char* why = "";
+        static int s_nothing;
+        bool ok = PropIndexLevelKickable(player, p, h, kick::kMagnetKg, &why);
+        if (ok && !Reaches(player, feet, &s_nothing, ToV(h.point))) { ok = false; why = "something stands before it"; }
+        if (ok) { ok = PropIndexSwapStatic(player, h, &why); }
+        static unsigned s_lines = 0;
+        if ((ok || why[0]) && s_lines < 80) {
+            ++s_lines;
+            LOG("[KICK] LEVEL: '%s' (simple object #%d) at the foot, %llu ms into the kick: %s%s", h.mesh, h.id, now - g_blow, ok ? "NOW A PROP, the kick takes it" : "left where it is: ", ok ? "" : why);
+        }
+        if (ok) { g_mag.swapped = true; PropIndexStackTaken(h); return; }
+    }
+}
+
 void MagnetTake(uintptr_t player, V3 feet, V3 facing, int state, int side, ULONGLONG now)
 {
     const V3 f = Norm(V3{ facing.x, 0.0f, facing.z });
@@ -611,6 +810,8 @@ void MagnetTake(uintptr_t player, V3 feet, V3 facing, int state, int side, ULONG
     Thing it;
     kick::InZone where;
     unsigned saw = 0, held = 0, wall = 0, heavy = 0;
+    void* heavyOne = nullptr;
+    Thing heavyIt;
     char viaWin[120] = "";
     {
         Thing wx;
@@ -645,9 +846,15 @@ void MagnetTake(uintptr_t player, V3 feet, V3 facing, int state, int side, ULONG
             continue;
         }
         ++saw;
-        if (x.m > kick::kMagnetKg || !(x.m > 0.05f)) { ++heavy; continue; }
+        if (x.m > kick::kMagnetKg || !(x.m > 0.05f)) {
+            ++heavy;
+            // KK2: a barrel that stands right at the edge
+            if (!heavyOne && x.m <= ledge::kMostKg && !x.item && !HeldNow(o, x.middle, x.charge) && !kick::Had(g_hits, o, g_blow, now, 400) && Reaches(player, feet, o, p)) { heavyOne = o; heavyIt = x; }
+            continue;
+        }
         if (kick::Had(g_hits, o, g_blow, now, 400)) { continue; }
         if (HeldNow(o, x.middle, x.charge)) { ++held; continue; }
+        if (!CanWake(o, x)) { continue; }
         const V3 d = Sub(p, feet);
         const kick::Pick me = { x.charge > 0 ? kick::kCharge : x.item ? kick::kItem : kick::kProp, std::sqrt(d.x * d.x + d.z * d.z) };
         if (!kick::Better(me, best)) { continue; }
@@ -662,7 +869,10 @@ void MagnetTake(uintptr_t player, V3 feet, V3 facing, int state, int side, ULONG
     g_mag.wall = std::max(g_mag.wall, wall);
     g_mag.heavy = std::max(g_mag.heavy, heavy);
     int id = -1;
+    if (!take && heavyOne && CanWake(heavyOne, heavyIt) && OffLedge(player, heavyOne, heavyIt, feet, LookWay(f), state, now)) { g_mag.done = true; return; }
+    if (!take) { LevelTake(player, feet, f, now); }
     if (!take || !BodyGrabObjectId(take, &id)) { return; }
+    if (OffLedge(player, take, it, feet, LookWay(f), state, now)) { g_mag.done = true; return; }
     const bool fromWin = take == g_win.obj;
     if (fromWin) { g_win = Window{}; }
     g_mag.done = true;
@@ -782,6 +992,15 @@ bool KickAimFrom(uintptr_t player, const float* from, float mps, float* out, cha
     return true;
 }
 
+long PropKickedMs(const void* obj)
+{
+    if (!PropKick || !obj) { return -1; }
+    if (Coming(obj)) { return 0; }
+    uint64_t at = 0;
+    for (int i = 0; i < kick::Hits::kN; ++i) { if (g_hits.obj[i] == obj && g_hits.at[i] > at) { at = g_hits.at[i]; } }
+    const uint64_t since = GetTickCount64() - at;
+    return at && since < 60000 ? static_cast<long>(since) : -1;
+}
 bool PropKickedJust(const void* obj) { return PropKick && obj && (Coming(obj) || kick::Had(g_hits, obj, kick::kNoBlow, GetTickCount64(), 700)); }
 
 void PropKickTick(uintptr_t player)
@@ -792,6 +1011,7 @@ void PropKickTick(uintptr_t player)
     if (!PropKick || !player || !RigLegsRead(&legs) || !HandCollisionWorldPos(reinterpret_cast<void*>(player), feet)) { g_foot[0].on = g_foot[1].on = false; g_state = -99; return; }
     const ULONGLONG now = GetTickCount64();
     const double t = Clock();
+    NoWakeWatch(now);
     WatchTick(player, now);
     WindowTick(player, now);
     const int was = g_state, state = legs.state;

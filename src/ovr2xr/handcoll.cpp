@@ -216,6 +216,9 @@ struct Tracked {
     double lastVisS;
 };
 Tracked g_t[kMaxTracked] = {};
+struct HeavyWas { void* ai; int id; };
+HeavyWas g_heavyWas[12] = {};   // the last heavy ones tracked
+int g_heavyAt = 0;
 int g_nt = 0;
 
 struct Watch { bool on; double untilS; Tracked t; };
@@ -482,12 +485,29 @@ bool Resolve()
     return true;
 }
 
+// gamedll's size in memory, from its header (0 = not loaded)
+uintptr_t GdSize()
+{
+    static uintptr_t s_size = 0;
+    if (!s_size && g_gd) {
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(g_gd);
+        s_size = reinterpret_cast<const IMAGE_NT_HEADERS64*>(g_gd + static_cast<uintptr_t>(dos->e_lfanew))->OptionalHeader.SizeOfImage;
+    }
+    return s_size;
+}
+
 // HumanAI test + alive + no ragdoll. why = the first failed test (nullptr = passed).
 const char* LiveCheck(void* ai, uintptr_t* vtOut)
 {
     uintptr_t vt = 0, s37 = 0;
     if (!ReadPtr(reinterpret_cast<uintptr_t>(ai), &vt) || !vt) { return "vftable unreadable"; }
     if (vtOut) { *vtOut = vt; }
+    if (!hc::VtableIn(vt, g_gd, GdSize())) {   // round 22: not a gamedll object at all - it was read through, and faulted
+        static unsigned s_not = 0;
+        // [PROBE: HANDCOLL] gate=hand_collision  site=FLAT  log-only=yes
+        if (s_not++ < 5) { LOG("handcoll: [HANDCOLL] NOT A GAME OBJECT %p in the level query: its first word %llX is no vftable of gamedll - left unread", ai, static_cast<unsigned long long>(vt)); }
+        return "no vftable of gamedll";
+    }
     if (!ReadPtr(vt + 8 * kIsDeadSlot, &s37)) { return "vftable unreadable"; }
     if (s37 != g_gd + g_rIsDead) { return "not a HumanAI (slot 37 is not IsDead)"; }
     bool dead = false;
@@ -795,6 +815,12 @@ void Query(void* player, double now)
         t.dist = cand[ci].d >= 1.0e29f ? -1.0f : cand[ci].d;
         t.minXZ = -1.0f;
         t.heavy = cand[ci].heavy;
+        if (t.heavy) {
+            HeavyWas* to = nullptr;
+            for (HeavyWas& w : g_heavyWas) { if (w.ai == obj) { to = &w; } }
+            if (!to) { to = &g_heavyWas[g_heavyAt]; g_heavyAt = (g_heavyAt + 1) % 12; }
+            *to = HeavyWas{ obj, id };
+        }
         GapSample(player, t);
         ++g_nt;
         Pose(&t);
@@ -1264,10 +1290,20 @@ bool HandCollisionBoneWorld(void* ai, int id, int bone, float m12[12])
     }
     return false;
 }
+bool HandCollisionHeadWorld(void* ai, float m12[12])
+{
+    int e = -1;
+    if (!HandCollision || g_resolved != 1 || !ai || !m12 || GetCurrentThreadId() != g_tickThread) { return false; }
+    if ((!CallElemId(ai, "head", &e) || e < 0) && !AltElemId(ai, "head", &e)) { return false; }
+    return CallWorld(ai, e, m12) && Finite3(&m12[0]) && Finite3(&m12[4]) && Finite3(&m12[8]);
+}
 int HandCollisionHeavyOf(void* ai)
 {
     if (!ai || GetCurrentThreadId() != g_tickThread) { return -1; }
     for (int i = 0; i < g_nt; ++i) { if (g_t[i].ai == ai) { return g_t[i].heavy ? 1 : 0; } }
+    // SK1: one that is not tracked just now (test 22: a goon in its hit reaction counts as a ragdoll and is let go of) is still as heavy as it was
+    int id = 0;
+    for (const HeavyWas& w : g_heavyWas) { if (w.ai == ai) { return HandCollisionObjectId(ai, &id) && id == w.id ? 1 : -1; } }
     return -1;
 }
 bool HandCollisionWorldPos(void* obj, float out[3])

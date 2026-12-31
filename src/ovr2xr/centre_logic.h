@@ -84,6 +84,12 @@ inline void ComposeBasePos(float baseYawDeg, const float basePos[3], float headX
 // Seated, no floor, not located, or the headset-back-on centre: height kept exactly as before.
 constexpr float kStandEyeM = 1.38f;
 
+// HT1 (Jay 2026-12-30: "it's too tall, and I am unable to reach the ground"): the game's eye stands kGameEyeM over its floor while the reported head is at
+// y 0 (measured by [CROUCHPOSE], test 25: 1.665). So the origin goes that high over the player's own floor, and both floors are one. offset: the slider, + = taller.
+constexpr float kGameEyeM = 1.665f;
+inline float HeightOffsetM(float cm) { return cm != cm ? 0.0f : (cm < -40.0f ? -40.0f : cm > 30.0f ? 30.0f : cm) * 0.01f; }
+// how far the origin rises: headY = the head over the origin now, eyeFloor = the head over the floor
+inline float HeightRise(float headY, float eyeFloor, float offsetM) { return headY - eyeFloor + kGameEyeM - offsetM; }
 inline bool HeightDue(Reason r, bool floorOk, float eyeAboveFloorM)
 {
     return r == Reason::SessionStart && floorOk && eyeAboveFloorM > kStandEyeM;

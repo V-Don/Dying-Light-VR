@@ -1,5 +1,6 @@
 // weaponflight_logic_test.cpp - F2: how long a flight lasts, the sweep between two updates, the mass behind a blow of a free thing, how it comes off.
 #include "../ovr2xr/weaponflight_logic.h"
+#include "../ovr2xr/physdmg_logic.h"
 #include <cstdio>
 #include <initializer_list>
 using namespace wflight;
@@ -103,6 +104,89 @@ int main()
         ClingVel(a, b, b, 0.01f, v);
         CHECK(std::fabs(Len(v) - kClingMaxMps) < 1e-3f);
         CHECK(!Shorten(2.4f) && Shorten(2.6f));
+    }
+    // PP3: a pot in the way. at 0..: the weapon flies along -z, the pot stands 1 m on; at the meeting the engine throws it back
+    for (float hz : { 30.0f, 72.0f, 120.0f }) {
+        for (float mps : { 5.0f, 12.0f, 20.0f }) {
+            for (int kind = 0; kind < 3; ++kind) {         // 0 the pot breaks in the collision, 1 two updates later, 2 never
+                const float dt = 1.0f / hz, mn[3] = { -0.15f, 1.3f, -1.3f }, mx[3] = { 0.15f, 1.7f, -1.0f };
+                float mid[3] = { 0, 1.5f, 0 }, v[3] = { 0, 0, -mps }, out[3] = {};
+                PotMeet m;
+                int at = -1, goOn = 0, held = 0;
+                for (int i = 0; i < 120; ++i) {
+                    const unsigned long long now = 1000 + static_cast<unsigned long long>(1000.0f * i * dt);
+                    v[1] -= 9.81f * dt;
+                    if (at < 0 && mid[2] + v[2] * dt < -0.9f) { at = i; v[2] = 0.2f * mps; }
+                    const bool gone = kind < 2 && at >= 0 && i >= at + 2 * kind;
+                    const Pot p = PotStep(m, !gone && PotAhead(mid, v, dt, 0.4f, mn, mx), gone, v, dt, 1.4f, now, out);
+                    if (p == Pot::GoOn) { ++goOn; for (int k = 0; k < 3; ++k) { v[k] = out[k]; } }
+                    held += p == Pot::Held;
+                    if (held) { break; }
+                    for (int k = 0; k < 3; ++k) { mid[k] += v[k] * dt; }
+                }
+                CHECK(at >= 0 && goOn == (kind < 2 ? 1 : 0) && held == (kind == 2 ? 1 : 0));
+                CHECK(kind == 2 || (v[2] <= -0.59f * mps && v[2] >= -mps && mid[2] < -1.3f));   // on, past the pot, never faster than it came
+            }
+        }
+    }
+    {   // left alone: no pot, a pot another thing broke, one it flies past
+        const float v[3] = { 0, 0, -10.0f }, dt = 0.0139f, mn[3] = { 2, 1, -1 }, mx[3] = { 3, 2, 0 }, mid[3] = { 0, 1.5f, 0 };
+        float out[3];
+        PotMeet m;
+        CHECK(!PotAhead(mid, v, dt, 0.4f, mn, mx) && PotStep(m, false, false, v, dt, 1.0f, 0, out) == Pot::No && !m.on);
+        PotStep(m, true, false, v, dt, 1.0f, 0, out);
+        CHECK(m.on && PotStep(m, true, true, v, dt, 1.0f, 14, out) == Pot::No && !m.on);
+        const float fall[3] = { 0, -9.81f * dt, -10.0f };
+        CHECK(!Knocked(v, fall, dt));
+        CHECK(BreaksPot(1.4f, 5.0f, 3.5f) && BreaksPot(0.16f, 12.0f, 3.5f) && !BreaksPot(0.16f, 5.0f, 3.5f) && !BreaksPot(6.5f, 3.0f, 3.5f));
+        m = PotMeet{};                                                  // met, broken by us and given back within one update
+        const float off[3] = { 0, 0, 2.0f };
+        PotStep(m, true, false, v, dt, 1.4f, 0, out);
+        CHECK(PotStep(m, true, false, off, dt, 1.4f, 14, out) == Pot::No && m.met && PotStep(m, false, true, off, dt, 1.4f, 14, out) == Pot::GoOn && out[2] < -9.0f);
+        CHECK(PotKeep(0.16f, 5.0f) == kPotKeep && PotKeep(5.0f, 20.0f) > 0.99f);
+    }
+    {   // BT2: a batted knife comes round to its way, from any way it lay, and stays there
+        CHECK(TurnsOf("wn_throwing_knife_b") == Turns::Point && TurnsOf("wn_shuriken_a") == Turns::Disc && TurnsOf("wn_throwing_axe_c") == Turns::Over);
+        CHECK(TurnsOf("wn_petard_a") == Turns::No && TurnsOf("wn_long_knife_b") == Turns::No && TurnsOf(nullptr) == Turns::No);
+        const float v[3] = { 3.0f, 2.0f, -14.0f };
+        const float starts[][3] = { { 0, 0, 1 }, { 0, 1, 0 }, { 0, -1, 0 }, { -3, -2, 14 }, { 1, 0, 0 }, { 3, 2, -14 }, { 0.2f, 0.9f, 0.1f } };
+        for (const auto& s0 : starts) {
+            for (const float dt : { 1.0f / 45, 1.0f / 72, 1.0f / 120 }) {
+                float a[3] = { s0[0], s0[1], s0[2] };
+                const float l0 = Len(a);
+                for (float& x : a) { x /= l0; }
+                for (float t = 0; t < 0.35f; t += dt) {
+                    float w[3];
+                    PointSpin(a, v, w);
+                    const float r = Len(w);
+                    CHECK(std::isfinite(r) && r <= kTurnRadS + 0.01f);
+                    if (r < 1e-5f) { continue; }
+                    const float u[3] = { w[0] / r, w[1] / r, w[2] / r }, c = std::cos(r * dt), s = std::sin(r * dt), ua = Dot(u, a);
+                    const float x[3] = { u[1] * a[2] - u[2] * a[1], u[2] * a[0] - u[0] * a[2], u[0] * a[1] - u[1] * a[0] };
+                    for (int k = 0; k < 3; ++k) { a[k] = a[k] * c + x[k] * s + u[k] * ua * (1.0f - c); }
+                }
+                CHECK(Dot(a, v) / (Len(a) * Len(v)) > 0.996f);          // under 5 degrees off after a third of a second
+            }
+        }
+        float w[3];
+        OverSpin(v, w);                                                  // the top of it goes the way it flies: w x up
+        CHECK(-w[2] * v[0] + w[0] * v[2] > 0.0f && std::fabs(Len(w) - kOverRadS) < 0.01f);
+        const float star[4][3] = { { 0.05f, 0, 0 }, { -0.05f, 0, 0 }, { 0, 0, 0.05f }, { 0, 0, -0.05f } }, r[4] = { 0.01f, 0.01f, 0.01f, 0.01f };
+        CHECK(ThinAxis(star, r, 4) == 1);
+        // with what they go in, and what that is worth against the reference hit (100 % = the middle one of the player's weapons)
+        CHECK(BitesOf(Turns::Disc, 0.0f, 0.0f, 0.05f) == Bites::Point && BitesOf(Turns::Point, 0.9f, 0.2f, 0.2f) == Bites::Point && BitesOf(Turns::Point, 0.1f, 0.2f, 0.2f) == Bites::No);
+        CHECK(BitesOf(Turns::Over, 0.0f, 0.2f, 0.25f) == Bites::Edge && BitesOf(Turns::Over, 0.0f, -0.05f, 0.25f) == Bites::No && BitesOf(Turns::No, 1.0f, 1.0f, 0.0f) == Bites::No);
+        const physdmg::StrikeCfg cfg;
+        const auto worth = [&](int type, float kg) {
+            physdmg::Strike s;
+            s.speed = s.into = 16.0f;
+            s.align = 1.0f;
+            physdmg::Rescore(s, type, kg, cfg);
+            return 100.0f * physdmg::GameDamageOf(s.damage, 1.0f, cfg);
+        };
+        std::printf("BT2: batted at 16 m/s, of a middle weapon hit: star %.0f %% (blunt %.0f), knife %.0f %% (blunt %.0f), axe head %.0f %%\n", worth(physdmg::kPoint, 0.08f), worth(physdmg::kBlunt, 0.08f),
+                    worth(physdmg::kPoint, 0.15f), worth(physdmg::kBlunt, 0.15f), worth(physdmg::kEdge, 0.55f));
+        CHECK(worth(physdmg::kPoint, 0.08f) > 1.5f * worth(physdmg::kBlunt, 0.08f) && worth(physdmg::kPoint, 0.15f) > 50.0f);
     }
     std::printf("weaponflight: %d checks, %d failed\n", g_n, g_fail);
     return g_fail ? 1 : 0;

@@ -29,6 +29,7 @@ void PushGrabTick();
 // feature took first (holster, two-hand, loot) - never a grab. withholdL1 / withholdR1 come back true from the press that starts a
 // grab to its end, for that hand only (left grip = L1, right grip = R1). Off / not READY: both false at one bool test.
 void PushGrabPoll(bool vrGrip, bool leftOwned, bool rightOwned, bool& withholdL1, bool& withholdR1);
+bool PushGrabKickPoll(bool down);   // KN1, pad thread, last of all: true = the kick press is the knee to a held head, withhold it
 // Any thread: this hand (body grab's index: 0 = LEFT, 1 = RIGHT) is grabbing a live enemy (the press seen, not ended).
 bool PushGrabHandActive(int bodyGrabHand);
 // Any thread: 1 = single player, 0 = co-op, -1 = unreadable (the grab's own session test; used by pumpsound's co-op fallback).
@@ -53,11 +54,22 @@ bool PushGrabShove(void* ai, void* player, const float origin[3], bool hard, con
 bool PushGrabIsEnemy(void* ai, void* player);   // PHYSICS K1: is this AI an enemy of the player (the game's own test)? Game thread. False when it cannot be asked
 bool PushGrabRagdollVel(void* ai, const float vel[3]);
 bool PushGrabHandPin(int side, float pos[3], float rot[9], int* mode);
+float PushGrabHeadPin(int side);   // MZ2: > 0 = this hand (0 right) lies on a head (kPinHead), so far (0 .. 1). Any thread
+bool PushGrabMagnet(int hand);   // MZ1: this hand (0 right) is being drawn to a head: what the drawn hand does is no blow. Game thread
 
 // M5 (weaponbody.cpp): the body of the gun in `hand` (0 right) is against a live enemy: the open hand's shove, by the gun's own speed and weight.
 // fresh = this touch just began, else a second shove waits push_rearm_s. dir = the way that point moves (world); said = the log's words. False =
 // nothing sent (said empty: too slow or too soon). Never a shot, never damage. Game thread.
 float PushGrabArmMps(int hand);   // how fast the arm itself moves this hand (the body's own way through the world is not in it); 0 = not known
 bool PushGrabGunBash(int hand, void* ai, void* player, bool fresh, const float at[3], const float dir[3], float into, float handInto, float kg, char* said, int n);
+
+// H (takedown_logic.h): the takedown by hand. PushGrabTakedownStab: stabstick.cpp, as a blade of `hand` (0 right) went into ai's bone; true = it was held by the
+// other hand and the kill was sent. PushGrabUnaware: the game's own test says this enemy can be taken from behind now - a hand on it does not shove it.
+extern bool TakedownByHand;   // takedown_by_hand - DEFAULT ON (needs the game's takedown skill)
+// with = the weapon's name (log), at = where, outW = the blade's way out (both world)
+bool PushGrabTakedownStab(int hand, void* ai, const char* bone, const char* with, const float at[3], const float outW[3]);
+// EX1: `hand` (0 right) holds this enemy since it could be taken: which takedown::Can that was. 0 = it does not. Game thread
+int PushGrabHeldCan(int hand, void* ai);
+bool PushGrabUnaware(void* ai, void* player, bool* gameTest = nullptr);   // *gameTest = its answer before TK1 (has it noticed the player) is asked
 
 }  // namespace dlvr

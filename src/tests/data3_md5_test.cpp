@@ -19,12 +19,15 @@ static void match_is_ours()
 }
 static void case_is_ignored()
 {
-    CHECK(Data3Verdict(true, "C06ECFE43BD7A5631015C93AFAE4CE0E") == kData3Ours);
+    CHECK(Data3Verdict(true, "515F97AD56ED11CF9D811FC00261B08B") == kData3Ours);
 }
 static void other_md5_is_not_ours()
 {
     CHECK(Data3Verdict(true, "00000000000000000000000000000000") == kData3NotOurs);
-    CHECK(Data3Verdict(true, "c06ecfe43bd7a5631015c93afae4ce0") == kData3NotOurs);   // one hex digit short
+    CHECK(Data3Verdict(true, "515f97adc356e98f112a64d8b2e5884") == kData3NotOurs);   // one hex digit short
+    CHECK(Data3Verdict(true, "1007e7bb823fe3a14d65426d616c0540") == kData3NotOurs);  // the previous pin (local test 20)
+    CHECK(Data3Verdict(true, "8fd6c1d1ac8abda39d63df75886bf861") == kData3NotOurs);  // the previous pin (local test 18)
+    CHECK(Data3Verdict(true, "dd47da34edefeea3565d450f19d9642d") == kData3NotOurs);  // the previous pin (local test 19)
     CHECK(Data3Verdict(true, "645c51cc6e04cc5103f15a6b1e933028") == kData3NotOurs);  // the previous pin (local tests 16 and 17)
     CHECK(Data3Verdict(true, "082ae5090b13de122fafa2e5905dfad7") == kData3NotOurs);  // the original mod's own 1.2.7 pak
     CHECK(Data3Verdict(true, "5afafe8404322a53c255127b1ed5230a") == kData3NotOurs);  // the previous pin (tests 43 - 47, without the shopping cart)

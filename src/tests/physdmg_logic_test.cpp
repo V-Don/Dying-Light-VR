@@ -340,6 +340,11 @@ int main()
         const float dGame = GameDamageOf(s.energy * c.perJCut, 96.0f, StrikeCfg{});
         CHECK(dGame > 150.0f && dGame < 200.0f);             // 1.86x the reference: (10.9 / 8)^2
     }
+    {   // G: the swing's own line and the contact are one blow
+        CHECK(SwingMayHit(true, false, 0, 5000) && SwingMayHit(true, false, 4000, 5000) && !SwingMayHit(true, false, 4900, 5000));
+        CHECK(!SwingMayHit(false, false, 0, 5000) && !SwingMayHit(true, true, 0, 5000));
+        CHECK(!ContactSpent(true, 0, 5000) && ContactSpent(true, 4900, 5000) && !ContactSpent(true, 4600, 5000) && !ContactSpent(false, 4900, 5000));
+    }
     std::printf("%s %d checks, %d failures\n", g_fail ? "FAILED" : "PASSED", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

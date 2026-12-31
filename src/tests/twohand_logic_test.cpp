@@ -139,6 +139,28 @@ static void hands_together_wrist_aims_alone()
     const GunOut b = GunTargets(P(rq, { 0, 0, 0 }), P(kId, { 0.03f, -0.02f, -0.03f }), &g, 1.0f);   // 4 cm apart
     CHECK(b.heldDir && SameRot(b.r, rq) && Near(b.share, 0.0f));
 }
+// GP1: the hand closed beside the receiver. Nothing turns at the grab, wherever it is; once it is at the handguard its line pulls as always.
+static void grabbed_off_the_handguard()
+{
+    const V3 at[] = { { 0.05f, 0, 0 }, { 0.09f, 0.02f, 0 }, { 0.15f, 0, 0.02f }, { 0, -0.12f, 0.03f }, { 0, 0, 0 } };
+    for (const V3& p : at) {
+        GunLatch g{};
+        CHECK(LatchGunByAim(P(kId, { 0, 0, 0 }), P(kId, p), { 0, 0, -1 }, &g));
+        CHECK(SameRot(GunTargets(P(kId, { 0, 0, 0 }), P(kId, p), &g, 1.0f).r, kId));
+    }
+    GunLatch g{};
+    CHECK(!LatchGunByAim(P(kId, { 0, 0, 0 }), P(kId, { 0, 0, 0 }), { 0, 0, 0 }, &g));
+    CHECK(LatchGunByAim(P(kId, { 0, 0, 0 }), P(kId, { 0.05f, 0, 0 }), { 0, 0, -1 }, &g));
+    const float n = std::sqrt(0.1f * 0.1f + 0.4f * 0.4f);
+    CHECK(NearV(QRotate(GunTargets(P(kId, { 0, 0, 0 }), P(kId, { 0, 0.1f, -0.4f }), &g, 1.0f).r, { 0, 0, -1 }), { 0, 0.1f / n, -0.4f / n }));
+    float was = 0.0f;   // the hand swung round from the side to the front: no jump on the way
+    for (int i = 0; i <= 180; ++i) {
+        const float a = 1.5708f * (1.0f - i / 180.0f);
+        const float now = GunTargets(P(kId, { 0, 0, 0 }), P(kId, { 0.3f * std::sin(a), 0, -0.3f * std::cos(a) }), &g, 1.0f).swingDeg;
+        CHECK(std::fabs(now - was) < 3.0f);
+        was = now;
+    }
+}
 static void latch_refuses_hands_together()
 {
     GunLatch g{};
@@ -1147,6 +1169,7 @@ int main()
     right_roll_rolls_the_gun();
     hands_together_wrist_aims_alone();
     latch_refuses_hands_together();
+    grabbed_off_the_handguard();
     no_flip_when_the_line_passes_the_wrist_up();
     share_turns_the_gun_part_way();
     hands_coming_together_fade_without_a_snap();

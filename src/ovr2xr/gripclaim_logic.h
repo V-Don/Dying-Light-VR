@@ -57,8 +57,12 @@ constexpr float kWeaponBiasM = 0.04f;   // = handpass::kSlotNearerM (HP3)
 
 // Does place claim a beat place claim b? A body place beats a weapon only when it is kWeaponBiasM nearer (strictly: a tie is the weapon's,
 // as handpass::KeepsPress); otherwise the nearer, and equal distances go by Who order.
+// WT3: ... and a place on the player's own body beats a prop however near that is (the pad poll asks those places first, ovr2xr.cpp).
+inline bool OnBody(int who) { return who >= kEdit && who <= kChest; }
 inline bool Beats(const Claim& a, const Claim& b)
 {
+    if (a.who == kProp && OnBody(b.who)) { return false; }
+    if (OnBody(a.who) && b.who == kProp) { return true; }
     const bool wa = Weapon(a.who), wb = Weapon(b.who);
     if (!wa && wb) { return a.m + kWeaponBiasM < b.m; }
     if (wa && !wb) { return !(b.m + kWeaponBiasM < a.m); }

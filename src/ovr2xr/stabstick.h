@@ -70,7 +70,15 @@ bool WeaponDropSpin(void* obj, const float w[3]);
 // L1 (d): the one aim help (throwaim_logic.h) over the living enemies in sight. v (m/s) is turned when one is in the cone: true, and `said`
 // names it. Watch = per update while a hand moves fast: remembers where the enemies were, so a walking one is led. Game thread.
 void ThrowAimWatch(uintptr_t player, const float from[3], const float v[3]);
-bool ThrowAimHelp(uintptr_t player, const float from[3], float v[3], char* said, size_t n);
+// WT1 (round 20): the ONE call for everything thrown. own = the thrown object (null: it is not in the world yet): it hides nobody, nor does a prop in a hand.
+//   kThrowProp  a prop: only the player's enemies count, and whoever stands in between hides them. The wall is looked for all the way for everything (WT5).
+//   kThrowAsk   nothing is thrown, a picture asks: also remembers where the enemies are. A prop's hand that moves as for a throw without a picture asks
+//               too (every 100 ms or so), else a walking enemy is not led. v is turned as the let-go would turn it: give a copy.
+// said may be null. info: who, and where he will be hit. True = v was turned.
+enum : unsigned { kThrowProp = 1u, kThrowAsk = 2u };
+struct ThrowAimInfo { void* ai = nullptr; float at[3] = {}; bool head = false; float offDeg = 0.0f, timeS = 0.0f; int ahead = 0, hidden = 0, rays = 0; };
+bool ThrowAimHelp(uintptr_t player, const float from[3], float v[3], char* said, size_t n, const void* own = nullptr, unsigned flags = 0, ThrowAimInfo* info = nullptr);
+bool StabStickGameLodged(void* obj);    // a weapon the game's own throw put into a body, not taken hold of yet
 bool StabStickFree(void* obj);          // lets a stuck weapon go where it is (the gravity gloves). False = not stuck, or it stays in
 bool StabStickHolds(const void* obj);   // a weapon stuck in a body (never struck / grabbed by the live-object scan)
 

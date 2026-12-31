@@ -110,6 +110,55 @@ inline constexpr const char* kPsSamples[] = {
     "hit_blunt_heavy_02",   // 105 flesh_heavy, 681 ms, all_in_maps_persistant
     "hit_blunt_heavy_03",   // 106 flesh_heavy, 1176 ms, all_in_maps_persistant
     "hit_blunt_heavy_04",   // 107 flesh_heavy, 984 ms, all_in_maps_persistant
+    "hit_metal_post_00",   // 108 metal_by_metal, 683 ms, all_in_maps_3
+    "hit_metal_post_01",   // 109 metal_by_metal, 739 ms, all_in_maps_3
+    "hit_metal_post_heavy_00",   // 110 metal_by_metal, 556 ms, all_in_maps_3
+    "hit_metal_post_heavy_01",   // 111 metal_by_metal, 537 ms, all_in_maps_3
+    "canister_metal_collision_ground_00",   // 112 metal_by_metal, 1049 ms, all_in_maps_1
+    "canister_metal_collision_ground_01",   // 113 metal_by_metal, 1041 ms, all_in_maps_1
+    "canister_metal_collision_ground_00",   // 114 metal_by_wood, 1049 ms, all_in_maps_1
+    "canister_metal_collision_ground_01",   // 115 metal_by_wood, 1041 ms, all_in_maps_1
+    "hit_mailbox_00",   // 116 metal_by_wood, 1038 ms, all_in_maps_3
+    "hit_mailbox_01",   // 117 metal_by_wood, 734 ms, all_in_maps_3
+    "sharp_metal_00",   // 118 metal_by_blade, 894 ms, all_in_maps_persistant
+    "sharp_metal_01",   // 119 metal_by_blade, 843 ms, all_in_maps_persistant
+    "sharp_metal_02",   // 120 metal_by_blade, 822 ms, all_in_maps_persistant
+    "npc_pounding_door_metal_00",   // 121 metal_by_fist, 392 ms, all_in_maps_1
+    "npc_pounding_door_metal_01",   // 122 metal_by_fist, 376 ms, all_in_maps_1
+    "npc_pounding_door_metal_02",   // 123 metal_by_fist, 452 ms, all_in_maps_1
+    "ricmetal_00",   // 124 metal_by_bullet, 688 ms, all_in_maps_persistant
+    "ricmetal_01",   // 125 metal_by_bullet, 493 ms, all_in_maps_persistant
+    "ricmetal_02",   // 126 metal_by_bullet, 632 ms, all_in_maps_persistant
+    "ricmetal_03",   // 127 metal_by_bullet, 519 ms, all_in_maps_persistant
+    "ricmetal_04",   // 128 metal_by_bullet, 427 ms, all_in_maps_persistant
+    "hit_traffic_cone_heavy_00",   // 129 plastic_by_hard, 693 ms, all_in_maps_3
+    "hit_traffic_cone_heavy_01",   // 130 plastic_by_hard, 888 ms, all_in_maps_3
+    "hit_traffic_cone_heavy_02",   // 131 plastic_by_hard, 818 ms, all_in_maps_3
+    "canister_plastic_collision_ground_00",   // 132 plastic_by_hard, 734 ms, all_in_maps_1
+    "canister_plastic_collision_ground_01",   // 133 plastic_by_hard, 812 ms, all_in_maps_1
+    "canister_plastic_collision_ground_02",   // 134 plastic_by_hard, 571 ms, all_in_maps_1
+    "hit_traffic_cone_00",   // 135 plastic_by_fist, 594 ms, all_in_maps_3
+    "hit_traffic_cone_01",   // 136 plastic_by_fist, 745 ms, all_in_maps_3
+    "hit_traffic_cone_02",   // 137 plastic_by_fist, 636 ms, all_in_maps_3
+    "canister_plastic_collision_ground_00",   // 138 plastic_by_fist, 734 ms, all_in_maps_1
+    "canister_plastic_collision_ground_01",   // 139 plastic_by_fist, 812 ms, all_in_maps_1
+    "canister_plastic_collision_ground_02",   // 140 plastic_by_fist, 571 ms, all_in_maps_1
+    "open_wicker_basket",   // 141 wicker, 897 ms, all_in_maps_persistant
+    "hay_cube_collision_ground_00",   // 142 wicker, 679 ms, all_in_maps_3
+    "hay_cube_collision_ground_01",   // 143 wicker, 489 ms, all_in_maps_3
+    "hay_cube_collision_ground_02",   // 144 wicker, 651 ms, all_in_maps_3
+    "open_wicker_basket",   // 145 wicker_by_hard, 897 ms, all_in_maps_persistant
+    "blunt_wood_00",   // 146 wicker_by_hard, 767 ms, all_in_maps_persistant
+    "blunt_wood_01",   // 147 wicker_by_hard, 1001 ms, all_in_maps_persistant
+    "blunt_wood_02",   // 148 wicker_by_hard, 821 ms, all_in_maps_persistant
+    "sharp_wood_00",   // 149 wicker_by_blade, 743 ms, all_in_maps_persistant
+    "sharp_wood_01",   // 150 wicker_by_blade, 518 ms, all_in_maps_persistant
+    "sharp_wood_02",   // 151 wicker_by_blade, 1027 ms, all_in_maps_persistant
+    "sharp_wood_03",   // 152 wicker_by_blade, 583 ms, all_in_maps_persistant
+    "ricwood_00",   // 153 wicker_by_bullet, 829 ms, all_in_maps_persistant
+    "ricwood_01",   // 154 wicker_by_bullet, 371 ms, all_in_maps_persistant
+    "ricwood_02",   // 155 wicker_by_bullet, 665 ms, all_in_maps_persistant
+    "ricwood_03",   // 156 wicker_by_bullet, 735 ms, all_in_maps_persistant
 };
 
 inline constexpr SetRow kPsSets[] = {   // the first sample, how many
@@ -139,6 +188,17 @@ inline constexpr SetRow kPsSets[] = {   // the first sample, how many
     { 95, 3 },   // 23 thud
     { 98, 5 },   // 24 flesh_light
     { 103, 5 },   // 25 flesh_heavy
+    { 108, 6 },   // 26 metal_by_metal
+    { 114, 4 },   // 27 metal_by_wood
+    { 118, 3 },   // 28 metal_by_blade
+    { 121, 3 },   // 29 metal_by_fist
+    { 124, 5 },   // 30 metal_by_bullet
+    { 129, 6 },   // 31 plastic_by_hard
+    { 135, 6 },   // 32 plastic_by_fist
+    { 141, 4 },   // 33 wicker
+    { 145, 4 },   // 34 wicker_by_hard
+    { 149, 4 },   // 35 wicker_by_blade
+    { 153, 4 },   // 36 wicker_by_bullet
 };
 
 inline constexpr ClassRow kPsClasses[] = {   // set against the world, flesh, rolling; loudness, kg as recorded, heard by enemies, too soft to thump
@@ -168,9 +228,17 @@ inline constexpr ClassRow kPsClasses[] = {   // set against the world, flesh, ro
     { "produce", { 21, 21, 19 }, 0.7f, 6.0f, 0.4f, false },
     { "body", { 22, 22, 19 }, 0.7f, 75.0f, 0.4f, false },
     { "paper", { 19, 19, 19 }, 0.12f, 1.0f, 0.0f, true },
+    { "wicker", { 33, 33, 33 }, 0.65f, 4.0f, 0.45f, false },
 };
 
 inline constexpr int kPsFleshLight = 24, kPsFleshHeavy = 25;   // sets
+
+// what a STRUCK thing sounds like, by striker: metal, wood, blade, fist, bullet. A class that is not here: its set against the world
+inline constexpr StrikeRow kPsStrikes[] = {
+    { 3, { 26, 27, 28, 29, 30 } },   // metal_bucket: metal_by_metal, metal_by_wood, metal_by_blade, metal_by_fist, metal_by_bullet
+    { 4, { 31, 31, 31, 32, 3 } },   // plastic_bucket: plastic_by_hard, plastic_by_hard, plastic_by_hard, plastic_by_fist, can_plastic
+    { 26, { 34, 34, 35, 33, 36 } },   // wicker: wicker_by_hard, wicker_by_hard, wicker_by_blade, wicker, wicker_by_bullet
+};
 
 // a material word in a name nothing knows (propcat::MatFromWords)
 inline constexpr WordRow kPsWords[] = {
@@ -202,6 +270,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "barrel_wood_lying", 5 },
     { "stadium_trash_bin", 15 },
     { "museum_rock_plate", 10 },
+    { "office_paper_roll", 25 },
     { "slums_train_cart", 17 },
     { "dvd_movie_closed", 14 },
     { "dlc_wl_chipboard", 5 },
@@ -223,6 +292,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "dlc_wl_mailbox", 15 },
     { "roof_6x6_destr", 5 },
     { "park_trash_bin", 15 },
+    { "road_barrier_d", 16 },
     { "crate_a_destr", 5 },
     { "car_parts_box", 8 },
     { "bunk_a_pillow", 8 },
@@ -280,10 +350,13 @@ inline constexpr NameRow kPsTokens[] = {
     { "drinking_glass", 12 },
     { "detector_small", 4 },
     { "cabinet_shelve", 5 },
+    { "road_barricade", 4 },
+    { "coffee_machine", 15 },
+    { "washing_powder", 8 },
     { "car_suitcases", 4 },
     { "plastic_crate", 4 },
     { "cardboard_box", 8 },
-    { "wicker_basket", 5 },
+    { "wicker_basket", 26 },
     { "water_barrier", 2 },
     { "concrete_pipe", 10 },
     { "concrete_tube", 10 },
@@ -376,6 +449,8 @@ inline constexpr NameRow kPsTokens[] = {
     { "carton_stack", 8 },
     { "roof_glazing", 12 },
     { "awning_large", 16 },
+    { "pistil_hotel", 16 },
+    { "welded_water", 14 },
     { "barrel_fire", 1 },
     { "fire_barrel", 1 },
     { "oxygen_tank", 18 },
@@ -433,6 +508,8 @@ inline constexpr NameRow kPsTokens[] = {
     { "statue_king", 10 },
     { "king_broken", 10 },
     { "hotel_crate", 19 },
+    { "knife_stand", 5 },
+    { "salt_cellar", 15 },
     { "oil_barrel", 1 },
     { "barrel_red", 1 },
     { "gas_barrel", 1 },
@@ -490,6 +567,8 @@ inline constexpr NameRow kPsTokens[] = {
     { "fence_rail", 5 },
     { "fence_long", 5 },
     { "lamp_large", 16 },
+    { "paper_roll", 25 },
+    { "wl_bollard", 16 },
     { "jerry_can", 3 },
     { "paint_can", 3 },
     { "tools_box", 15 },
@@ -537,6 +616,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "toy_train", 6 },
     { "toy_trike", 5 },
     { "metal_pot", 15 },
+    { "snack_box", 8 },
     { "gas_tank", 18 },
     { "fuel_can", 3 },
     { "beer_can", 3 },
@@ -589,6 +669,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "lcd_tv", 4 },
     { "tv_lcd", 4 },
     { "tv_led", 4 },
+    { "bowl_a", 4 },
     { "atm_a", 17 },
     { "extinguisher", 3 },
     { "refrigerator", 15 },
@@ -605,6 +686,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "typewriter", 15 },
     { "binoculars", 4 },
     { "corrugated", 15 },
+    { "microscope", 16 },
     { "tntbarrel", 1 },
     { "acetylene", 18 },
     { "cardboard", 8 },
@@ -621,6 +703,8 @@ inline constexpr NameRow kPsTokens[] = {
     { "statuette", 10 },
     { "tarpaulin", 4 },
     { "chipboard", 5 },
+    { "flowerpot", 10 },
+    { "chemicals", 14 },
     { "canister", 3 },
     { "jerrycan", 3 },
     { "suitcase", 4 },
@@ -678,6 +762,8 @@ inline constexpr NameRow kPsTokens[] = {
     { "exhaust", 15 },
     { "muffler", 15 },
     { "trinket", 25 },
+    { "growler", 13 },
+    { "printer", 4 },
     { "barrel", 1 },
     { "oxygen", 18 },
     { "gascan", 4 },
@@ -688,7 +774,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "duffel", 21 },
     { "carton", 8 },
     { "cement", 22 },
-    { "basket", 5 },
+    { "basket", 26 },
     { "cinder", 10 },
     { "bricks", 10 },
     { "jersey", 10 },
@@ -728,6 +814,8 @@ inline constexpr NameRow kPsTokens[] = {
     { "carafe", 13 },
     { "fruits", 23 },
     { "server", 15 },
+    { "hotdog", 21 },
+    { "pouffa", 21 },
     { "jerry", 3 },
     { "paint", 3 },
     { "crate", 5 },
@@ -789,6 +877,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "boot", 15 },
     { "hood", 15 },
     { "flag", 21 },
+    { "vise", 16 },
     { "lpg", 18 },
     { "can", 3 },
     { "jar", 13 },
@@ -808,6 +897,7 @@ inline constexpr NameRow kPsTokens[] = {
     { "dvd", 14 },
     { "jug", 13 },
     { "keg", 5 },
+    { "fax", 4 },
     { "tv", 12 },
     { "pc", 15 },
 };
@@ -846,27 +936,27 @@ inline constexpr NameRow kPsMeshes[] = {
     { "barrel_trap_a", 1 },
     { "barricade_concrete_block_a", 10 },
     { "barrier_wooden_a", 5 },
-    { "basket_a", 5 },
+    { "basket_a", 26 },
     { "basket_a_fruits", 23 },
-    { "basket_a_medi", 5 },
+    { "basket_a_medi", 26 },
     { "basket_a_medi_fruits", 23 },
     { "basket_a_seeds_a", 23 },
     { "basket_a_seeds_b", 23 },
-    { "basket_aa", 5 },
-    { "basket_b", 5 },
-    { "basket_b_anm", 5 },
+    { "basket_aa", 26 },
+    { "basket_b", 26 },
+    { "basket_b_anm", 26 },
     { "basket_b_fruits", 23 },
-    { "basket_b_medi", 5 },
+    { "basket_b_medi", 26 },
     { "basket_b_medi_fruits", 23 },
     { "basket_b_seeds_a", 23 },
-    { "basket_bb", 5 },
-    { "basket_c", 5 },
-    { "basket_c_anm", 5 },
+    { "basket_bb", 26 },
+    { "basket_c", 26 },
+    { "basket_c_anm", 26 },
     { "basket_c_fruits", 23 },
-    { "basket_c_medi", 5 },
+    { "basket_c_medi", 26 },
     { "basket_c_medi_fruits", 23 },
-    { "basket_cc", 5 },
-    { "basket_d", 5 },
+    { "basket_cc", 26 },
+    { "basket_d", 26 },
     { "bathroom_rug_a", 21 },
     { "bathroom_rug_b", 21 },
     { "battery_a", 4 },
@@ -887,6 +977,8 @@ inline constexpr NameRow kPsMeshes[] = {
     { "bike_lock", 16 },
     { "binder_a", 25 },
     { "binoculars", 4 },
+    { "blood_bowl_a", 4 },
+    { "blood_bowl_a_blood", 4 },
     { "boardgame_a", 14 },
     { "body_bag_a", 24 },
     { "book_a", 25 },
@@ -915,11 +1007,14 @@ inline constexpr NameRow kPsMeshes[] = {
     { "bottle_e", 13 },
     { "bottle_e_explosive", 13 },
     { "bottle_medi_a", 13 },
-    { "bottle_trash_a", 13 },
-    { "bottle_trash_b", 13 },
-    { "bottle_trash_c", 13 },
-    { "bottle_trash_d", 13 },
+    { "bottle_trash_a", 12 },
+    { "bottle_trash_b", 12 },
+    { "bottle_trash_c", 12 },
+    { "bottle_trash_d", 12 },
     { "bottom_furniture_chair_office_a", 7 },
+    { "bowl_a", 4 },
+    { "bowl_b", 3 },
+    { "bowl_c", 12 },
     { "box_plastic", 4 },
     { "box_plastic_closed", 4 },
     { "box_plastic_closed_ho", 4 },
@@ -997,6 +1092,11 @@ inline constexpr NameRow kPsMeshes[] = {
     { "chair_folding_a", 7 },
     { "chair_rattan_a", 6 },
     { "checkerboard", 6 },
+    { "chemicals_a", 14 },
+    { "chemicals_b", 14 },
+    { "chemicals_c", 14 },
+    { "chemicals_d", 14 },
+    { "chemicals_e", 14 },
     { "chiv_bucket", 5 },
     { "chivalry_helmet", 4 },
     { "circuit_box_a_no_switch", 15 },
@@ -1015,8 +1115,9 @@ inline constexpr NameRow kPsMeshes[] = {
     { "cleaning_cart_a", 4 },
     { "cleansing_infos_plates", 12 },
     { "cleansing_sign_metal", 15 },
-    { "clipboard", 25 },
+    { "clipboard", 6 },
     { "coffee_can_a", 3 },
+    { "coffee_machine_a", 15 },
     { "cola_can", 3 },
     { "cola_can_use", 3 },
     { "collectable_can_a", 3 },
@@ -1027,6 +1128,13 @@ inline constexpr NameRow kPsMeshes[] = {
     { "concrete_tube", 10 },
     { "construction_helmet", 4 },
     { "corrugated_pipe_a", 15 },
+    { "cosmetics_a", 3 },
+    { "cosmetics_b", 14 },
+    { "cosmetics_c", 14 },
+    { "cosmetics_d", 14 },
+    { "cosmetics_e", 14 },
+    { "cosmetics_f", 14 },
+    { "cosmetics_g", 12 },
     { "crate_a", 5 },
     { "crate_b", 5 },
     { "crate_b_medi_dmg", 5 },
@@ -1043,6 +1151,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "cup_c", 12 },
     { "cup_coffee_a", 25 },
     { "cup_cola_a", 25 },
+    { "deckchair_a", 6 },
     { "destro_car", 17 },
     { "di_beach_ball_a", 14 },
     { "dlc_bucket_a", 5 },
@@ -1091,6 +1200,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "dlc_pipe_flang_wrench", 16 },
     { "dlc_planks_blocade_a", 5 },
     { "dlc_planks_blocade_underwater_a", 5 },
+    { "dlc_road_barricade", 4 },
     { "dlc_silo_small_cone_a", 9 },
     { "dlc_stadium_crate", 5 },
     { "dlc_stadium_crate_fill", 5 },
@@ -1103,6 +1213,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "dlc_wl_barrel_b", 2 },
     { "dlc_wl_barrel_c", 1 },
     { "dlc_wl_barrel_toxic_a", 2 },
+    { "dlc_wl_bollard_a", 16 },
     { "dlc_wl_bucket_a", 3 },
     { "dlc_wl_canister_ho", 4 },
     { "dlc_wl_chipboard_a", 5 },
@@ -1140,6 +1251,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "emergency_sign", 15 },
     { "emergency_sign_b", 15 },
     { "engine_trash_a", 16 },
+    { "fax_a", 4 },
     { "fence_old_a", 5 },
     { "fence_old_cracked_a", 5 },
     { "files_a", 25 },
@@ -1157,6 +1269,12 @@ inline constexpr NameRow kPsMeshes[] = {
     { "fire_extinguisher", 3 },
     { "fire_extinguisher_holder", 3 },
     { "fire_pot", 3 },
+    { "flowerpot_a", 5 },
+    { "flowerpot_a_flowers_b", 5 },
+    { "flowerpot_a_flowers_c", 5 },
+    { "flowerpot_b", 5 },
+    { "flowerpot_b_flowers_a", 5 },
+    { "flowerpot_b_flowers_b", 5 },
     { "freezer_a", 15 },
     { "freezer_b", 15 },
     { "fridge_a", 15 },
@@ -1167,6 +1285,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "fridge_c_closed", 15 },
     { "fridge_d", 15 },
     { "fridge_e", 15 },
+    { "fruit_box", 5 },
     { "fuel_can", 3 },
     { "fuel_can_ho", 3 },
     { "furniture_bed_mattress_a", 22 },
@@ -1222,10 +1341,12 @@ inline constexpr NameRow kPsMeshes[] = {
     { "glass_b", 12 },
     { "glass_breakable", 12 },
     { "glass_breakable_black", 12 },
-    { "glass_microscope_slide_a_cutscene", 12 },
+    { "glass_microscope_slide_a_cutscene", 16 },
     { "globe_a", 3 },
+    { "growler", 13 },
     { "guide_book_a", 25 },
     { "guitar", 6 },
+    { "gutter_bowl_a", 4 },
     { "halogen_lamp_a", 16 },
     { "halogen_lamp_b", 16 },
     { "hangar_b_roof_b_glass_a", 12 },
@@ -1248,6 +1369,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "hookah_a", 3 },
     { "hospital_bed_a", 19 },
     { "hot_dog_cart_a", 19 },
+    { "hotdog_b", 21 },
     { "hotel_bed_lamp", 16 },
     { "hotel_chair", 6 },
     { "hotel_crate_a", 19 },
@@ -1264,6 +1386,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "int_fan_a", 4 },
     { "int_fan_b", 4 },
     { "int_lamp_b", 16 },
+    { "int_microwave_a", 15 },
     { "intr_hotel_carpet", 21 },
     { "intr_office_wall_aa", 5 },
     { "intr_office_wall_ab", 5 },
@@ -1282,9 +1405,10 @@ inline constexpr NameRow kPsMeshes[] = {
     { "kitchen_pot_a", 3 },
     { "kitchen_pot_b", 3 },
     { "kitchen_pot_c", 3 },
-    { "lab_bottle_a", 13 },
-    { "lab_bottle_b", 13 },
-    { "lab_dish_a", 12 },
+    { "knife_stand_a", 5 },
+    { "lab_bottle_a", 12 },
+    { "lab_bottle_b", 12 },
+    { "lab_dish_a", 3 },
     { "lab_fridge_a", 15 },
     { "lab_fridge_b", 15 },
     { "lab_furniture_shelf_a", 15 },
@@ -1328,9 +1452,14 @@ inline constexpr NameRow kPsMeshes[] = {
     { "log_a", 5 },
     { "log_dummy", 5 },
     { "log_long_a", 5 },
+    { "loot_batteries_a", 16 },
+    { "loot_bleach_a", 4 },
+    { "loot_metal_scraps", 16 },
+    { "loot_nails_a", 16 },
     { "loot_ok_bottle_d", 13 },
     { "loot_ok_can_a", 3 },
     { "loot_ok_pipe_a", 16 },
+    { "loot_sugar_a", 8 },
     { "magazine_shelf_a", 25 },
     { "magazine_stacks_a", 25 },
     { "manhole_a", 16 },
@@ -1351,6 +1480,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "medi_wheelbarrow_a_crate", 19 },
     { "metal_pot_a", 15 },
     { "metal_pot_b", 15 },
+    { "microscope_a", 16 },
     { "military_box_a", 15 },
     { "military_box_a_anm", 15 },
     { "military_box_b", 15 },
@@ -1394,6 +1524,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "office_lamp_big", 16 },
     { "office_locker_a", 15 },
     { "office_locker_drawer_a", 15 },
+    { "office_paper_roll_a", 25 },
     { "office_trash_bin", 4 },
     { "opened_can", 3 },
     { "operation_table_a", 19 },
@@ -1460,19 +1591,22 @@ inline constexpr NameRow kPsMeshes[] = {
     { "photo_frame_c", 12 },
     { "photograph_a", 25 },
     { "pipe_hole", 16 },
+    { "pistil_hotel_a", 16 },
+    { "plant_a", 4 },
+    { "plant_b", 4 },
     { "plastic_bottle_a", 14 },
     { "plate_b", 12 },
     { "plate_c", 12 },
-    { "plate_tray_a", 12 },
+    { "plate_tray_a", 3 },
     { "police_helmet_a", 4 },
     { "post_box_a", 15 },
     { "pot_ficus_a", 10 },
-    { "pot_ficus_single_a", 10 },
+    { "pot_ficus_single_a", 5 },
     { "pot_flower_a", 10 },
     { "pot_flower_b", 10 },
     { "pot_flower_in_a", 10 },
     { "pot_palm_a", 10 },
-    { "pot_palm_single_a", 10 },
+    { "pot_palm_single_a", 5 },
     { "pottery_a", 10 },
     { "pottery_b", 10 },
     { "pottery_c", 10 },
@@ -1481,6 +1615,8 @@ inline constexpr NameRow kPsMeshes[] = {
     { "pottery_g", 10 },
     { "pottery_h", 10 },
     { "pottery_i", 10 },
+    { "pouffa_a", 21 },
+    { "printer_a", 4 },
     { "prison_shelf_a", 15 },
     { "pumpkin", 23 },
     { "pumpkin_hat", 23 },
@@ -1496,15 +1632,20 @@ inline constexpr NameRow kPsMeshes[] = {
     { "ritual_table", 20 },
     { "ritual_table_bow", 20 },
     { "ritual_table_bow_cover", 20 },
+    { "road_barrier_d", 16 },
     { "road_sign_noentry", 16 },
     { "road_sign_noleftturn", 16 },
     { "road_sign_norightturn", 16 },
     { "road_sign_stop", 16 },
+    { "roof_bush_a", 10 },
+    { "roof_bush_b", 10 },
     { "roof_cor_0303_ot_t_historic_barrier", 5 },
     { "roof_cut_0303_ot_t_historic_barrier", 5 },
     { "roof_sqr_0606_destr_b", 5 },
     { "roof_str_0303_ot_t_historic_barrier", 5 },
     { "rope_barrel_a", 21 },
+    { "salt_cellar_a", 15 },
+    { "salt_cellar_b", 15 },
     { "sand_bag_a", 22 },
     { "sand_bag_a_medi", 22 },
     { "sand_bag_b", 22 },
@@ -1512,6 +1653,8 @@ inline constexpr NameRow kPsMeshes[] = {
     { "sand_bag_c", 22 },
     { "sauce_a", 14 },
     { "sauce_b", 14 },
+    { "sauce_c", 12 },
+    { "saucer_a", 12 },
     { "scafold_tarpaulin_a", 4 },
     { "school_bench", 20 },
     { "school_chair_a", 6 },
@@ -1522,6 +1665,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "server_c", 15 },
     { "shoe_b", 21 },
     { "shoping_cart_b", 19 },
+    { "shortglass", 12 },
     { "sign_rectangular", 15 },
     { "signboard_market_a", 15 },
     { "signboard_pizza_logo_a", 15 },
@@ -1568,6 +1712,8 @@ inline constexpr NameRow kPsMeshes[] = {
     { "slums_table_b", 20 },
     { "slums_table_c", 20 },
     { "slums_train_cart_a", 17 },
+    { "snack_box_a", 8 },
+    { "snack_box_b", 8 },
     { "soccerball_a", 21 },
     { "speaker_a", 5 },
     { "speaker_b", 5 },
@@ -1598,6 +1744,7 @@ inline constexpr NameRow kPsMeshes[] = {
     { "studio_lamp_c", 16 },
     { "studio_lamp_flare_a", 16 },
     { "studio_table", 20 },
+    { "sugar_bowl_a", 12 },
     { "sun_blinds_a", 16 },
     { "sun_blinds_a_no_frame", 16 },
     { "sun_blinds_b", 16 },
@@ -1646,10 +1793,11 @@ inline constexpr NameRow kPsMeshes[] = {
     { "table_colonial_thin", 20 },
     { "table_octagon", 20 },
     { "table_quest_paper_a", 25 },
-    { "tea_pot_a", 3 },
+    { "tea_pot_a", 12 },
     { "teddy_bear_a", 14 },
     { "teddy_bear_toy", 14 },
     { "teddy_bear_toy_star", 25 },
+    { "tin_basin_a", 3 },
     { "tire_a", 9 },
     { "tire_b", 9 },
     { "to_carton_box_a", 8 },
@@ -1666,6 +1814,8 @@ inline constexpr NameRow kPsMeshes[] = {
     { "tools_box_plug_antazin_vial_cutscene", 15 },
     { "top_furniture_chair_office_a", 7 },
     { "toy_box", 5 },
+    { "toy_car_a", 6 },
+    { "toy_car_b", 6 },
     { "toy_lama", 5 },
     { "toy_sword", 14 },
     { "toy_train", 6 },
@@ -1698,22 +1848,27 @@ inline constexpr NameRow kPsMeshes[] = {
     { "tv_lcd_a", 4 },
     { "tv_led", 4 },
     { "tv_led_hang", 4 },
-    { "tv_old", 12 },
+    { "tv_old", 20 },
     { "vase_a", 10 },
     { "vending_machine_a", 15 },
     { "ventilation_hood_a", 15 },
     { "ventilation_hood_pipe_a", 16 },
+    { "vise_a", 16 },
+    { "vise_b", 16 },
     { "wall_str_06_l0_dd_a_glass", 12 },
     { "warehouse_shelf_a", 15 },
     { "warehouse_truss_a_plates", 12 },
     { "warning_sign", 15 },
     { "washbasin_pipe_a", 16 },
+    { "washing_powder_a", 8 },
     { "wasteland_scarecrow", 5 },
     { "wasteland_silos_ladder", 15 },
     { "water_bottle_a", 14 },
     { "water_dispenser_a", 2 },
     { "water_dispenser_bottle_a", 2 },
+    { "water_tank_barricade_a", 15 },
     { "watering_can_a", 3 },
+    { "welded_water_a", 14 },
     { "wheel_rim_a", 3 },
     { "wheelbarrow", 19 },
     { "wheelbarrow_a", 19 },

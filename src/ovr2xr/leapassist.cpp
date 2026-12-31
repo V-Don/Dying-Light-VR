@@ -51,6 +51,8 @@ ULONGLONG g_onAt = 0, g_settleAt = 0;
 LARGE_INTEGER g_qpc{}, g_qpf{};
 unsigned g_lines = 0;
 volatile LONG g_airPub = 0;           // 1 = the player is in the air (LeapHandPoint)
+volatile LONG g_airReal = 0;          // 1 = .. and the body really goes up or down (LeapAirborne)
+leap::Airborne g_airborne;
 
 using CountFn = unsigned(__fastcall*)(void*);
 using NameFn = const char*(__fastcall*)(void*, unsigned);
@@ -205,6 +207,14 @@ bool LeapWalk(uintptr_t player, const float in[3], float out[3], bool moveCtl)
     g_airFrames = air ? g_airFrames + 1 : 0;
     const bool climb = ClimbActive();
     InterlockedExchange(&g_airPub, air && !climb ? 1 : 0);
+    InterlockedExchange(&g_airReal, g_airborne.Step(air && !climb, g_vel.y, now) ? 1 : 0);
+    static int s_airN = 0;
+    static ULONGLONG s_airSaid = 0;
+    if (g_airborne.last && !g_airborne.told && s_airN < 40 && now - s_airSaid > 5000) {
+        ++s_airN;
+        s_airSaid = now;
+        LOG("[LEAP] the walk said IN THE AIR for %llu ms, the body went %.2f m/s up or down at most: no jump, the gloves stay on", g_airborne.last, g_airborne.most);
+    }
     if (climb || !moveCtl) { End(player, climb ? "a hand took hold" : "something else moves the player"); return false; }
 
     if (g_settling) {                                            // landed: stopped, drawn onto the middle, then free
@@ -269,6 +279,7 @@ bool LeapWalk(uintptr_t player, const float in[3], float out[3], bool moveCtl)
 }
 
 bool LeapInAir() { return g_airPub != 0; }
+bool LeapAirborne() { return g_airPub != 0 && g_airReal != 0; }
 
 bool LeapHandPoint(uintptr_t player, const float hand[3], int step, float out[3])
 {

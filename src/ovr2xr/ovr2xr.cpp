@@ -93,6 +93,7 @@
 #include "reload.h"     // manual reload (plan 2026-11-01-manual-reload-pistol): the manual_reload setting
 #include "reload_logic.h"   // rifle plan Task 5: TwoHandPressRefused (the reload / two-handed press arbitration; pure, no tables)
 #include "handcoll.h"   // live-enemy hand collision (plan 2026-10-30-live-enemy-hand-collision): the hand_collision* settings
+#include "signkill.h"   // SG1: takedown_signs
 #include "pushgrab.h"   // open-hand push and grab (plan 2026-10-31-open-hand-push-and-grab): the enemy_push_grab / push_* settings
 #include "coopnet.h"    // co-op arm-pose channel (plan 2026-11-13-coop-arm-pose-channel): the coop_pose setting
 #include "dlgview.h"    // DlgViewActive - test 37: B skips dialogues
@@ -470,6 +471,7 @@ struct Session {
     float appFloorY = 0.0f;
     bool floorOk = false;
     unsigned floorTick = 0;
+    float heightApplied = 0.0f;   // HT1: the part of height_offset_cm that is in appBasePos, metres
     XrSessionState state = XR_SESSION_STATE_UNKNOWN;
 
     bool running = false;
@@ -1260,6 +1262,7 @@ float HeadNeckPivotZmm = -84.0f;
 //      only; standing still and leaning are never touched. 0 = off. tree=LOADBEARING while > 0 (it recreates appSpace, as the centre
 //      does). HEADSET only (a tracked head + the left stick). Was Tier C - ask Jay at ship time; Tier A since 2026-10-28 (Jay verified, run B1). Compiled 0.3.
 float RoomscaleBleedMps = 0.3f;
+float HeightOffsetCm = 0.0f;   // height_offset_cm (HT1, Jay 2026-12-30: "Let's provide an ingame option to adjust height")
 
 // [NECKPIVOT] accounting - ovr_GetTrackingState runs under the frame lock, so plain counters.
 struct NeckPivotStats {
@@ -1896,6 +1899,8 @@ const Setting kSettings[] = {
     S_FLOAT_LOCKED("roomscale_bleed_mps", RoomscaleBleedMps, 0.0f, 1.0f, "Drift correction while walking (m/s)", "VR Comfort",
             "While you walk with the stick, slowly moves your view back over your character if your real steps have taken you "
             "off it. Standing still and leaning are never touched. 0 = off. Live."),
+    S_FLOAT("height_offset_cm", HeightOffsetCm, -40.0f, 30.0f, "Your height", "VR Comfort",
+            "Centimetres. Minus makes you shorter, so your hands reach the ground more easily. 0 puts the game's floor at your own floor. Live."),
     S_BOOL("physical_crouch_enable", dlvr::PhysicalCrouchEnable, "Physical crouch", "VR Comfort",
            "Crouch for real and your character crouches. A crouch with the button still works as before. Needs the mod's Data3 "
            "(it adds the crouch input this uses). Takes effect at the next launch."),
@@ -2407,6 +2412,8 @@ const Setting kSettings[] = {
            "A grenade or weapon lying frozen on the ground is woken before a kick sends it. DEFAULT ON."),
     S_BOOL("kick_window", dlvr::KickWindow, "Kick what you just dropped", "VR Comfort",
            "A grenade or weapon you let go of without a throw is the kick's target for 2 s, anywhere near your feet. DEFAULT ON."),
+    S_BOOL("pallet_blocks", dlvr::PalletBlocks, "Take blocks off pallets", "VR Comfort",
+           "Squeeze on a loose concrete block on top of a pallet: a separate block comes into the hand, six from a pallet. DEFAULT OFF until proven."),
     S_BOOL("prop_stack_loose", dlvr::PropStackLoose, "Blocks fall when you take the one below", "VR Comfort",
            "Take a concrete block out of a stack and the blocks that stood on it fall. DEFAULT ON."),
     S_BOOL("prop_swap_calm", dlvr::PropSwapCalm, "Props stay calm when their shape changes", "VR Comfort",
@@ -2435,6 +2442,20 @@ const Setting kSettings[] = {
            "R5: a loose shopping cart stands on its wheels, held by our joint in the engine's solver. DEFAULT ON."),
     S_BOOL("prop_calm_hold", dlvr::PropCalmHold, "Calm two-handed holds", "VR Comfort",
            "K2: two hands on a prop hold their places and one turn about the line between them; no tremble. DEFAULT ON."),
+    S_BOOL("takedown_by_hand", dlvr::TakedownByHand, "Takedown by hand", "VR Comfort",
+           "With the takedown skill: from behind, close a hand on an unaware enemy's neck, shoulder or chest, then stab it in the chest with the other hand. DEFAULT ON."),
+    S_BOOL("takedown_signs", dlvr::TakedownSigns, "Takedown by a move of both hands", "VR Comfort",
+           "Near an enemy that can be taken down, a ring stands on each side of its head. Hold a hand in each, then copy the move the arcs show. DEFAULT ON."),
+    S_BOOL("prop_firm_hold", dlvr::PropFirmHold, "Firm hold on props", "VR Comfort",
+           "What a hand can lift it holds without swinging at the wrist. Its weight shows as a slower arm and a slower walk. DEFAULT ON."),
+    S_BOOL("prop_batting", dlvr::PropBatting, "Bat tossed props", "VR Comfort",
+           "Toss a prop of up to 5 kg up and hit it with a bat, axe, pipe or hammer: it flies at the enemy you look at. DEFAULT ON."),
+    S_BOOL("kick_ledge", dlvr::KickLedge, "Kick props off ledges", "VR Comfort",
+           "A prop near a ledge is knocked over the edge and falls toward an enemy below. It never flies to the next roof. DEFAULT ON."),
+    S_BOOL("melee_sure_hit", dlvr::MeleeSureHit, "Swings hit as in the original", "VR Comfort",
+           "The game's own swing line hits too, not only where the weapon's shape touches. One damage a blow. DEFAULT ON."),
+    S_BOOL("prop_throw_arc", dlvr::PropThrowArc, "Prop throwing arc", "VR Comfort",
+           "Hold a prop above your head: an arc shows where it would land, and a zombie near that place draws it a little."),
     S_BOOL("player_backstop", dlvr::PlayerBackstop, "The body pushes held props off", "VR Comfort",
            "K3: a held prop leans on the player's body instead of going through it. Needs player_body_solid. DEFAULT ON."),
     S_BOOL("prop_big_push", dlvr::PropBigPush, "Physics: push big crates", "VR Comfort",
@@ -2482,7 +2503,7 @@ const Setting kSettings[] = {
     S_BOOL("foot_trackers", dlvr::FootTrackers, "Foot trackers kick", "VR Comfort",
            "With SteamVR trackers set to the left / right foot roles, your real legs kick and sweep enemies."),
     S_BOOL("gun_return_holster", dlvr::GunReturnHolster, "Dropped guns return to the holster", "VR Comfort",
-           "On: a gun you let go of (anywhere but a holster) goes back to the holster it came from, else a free one, else the satchel. "
+           "On: a gun you let go of (anywhere but a holster) goes back to the holster it came from, else into the backpack. "
            "Off (default): it drops to the ground as before."),
     S_BOOL("reload_catch_mags", dlvr::ReloadCatchMags, "Catchable magazines", "VR Comfort",
            "A dropped mag falls in the world: catch it (left grip) mid-air or pick it up, and seat it again with its rounds. "
@@ -2834,6 +2855,8 @@ const Setting kSettings[] = {
     S_BOOL("parry_enable", dlvr::ParryEnable, "Physical block and parry (human enemies)", "Controller Bindings",
            "Meet a human enemy's weapon or arm with your weapon (or hand) as they swing: a block takes most of the damage away, a timed "
            "parry - your weapon moving into theirs just before the hit - cancels it and staggers them. Both cost stamina. DEFAULT ON."),
+    S_FLOAT("parry_easy", dlvr::ParryEasy, 1.0f, 10.0f, "Parrying: hard to easy", "Controller Bindings",
+            "1 = hard, 10 = easy: how near your weapon or hand must come to the enemy's arm, and how early. 3 is how it was before test 29. Live."),
     S_FLOAT("parry_block_damage", dlvr::ParryBlockDamage, 0.0f, 1.0f, "Block: share of the damage taken", "Controller Bindings",
             "0.25 = a blocked hit does a quarter of its damage. 0 = blocks take nothing."),
     S_FLOAT("parry_block_window", dlvr::ParryBlockWindow, 0.1f, 1.0f, "Block window (s)", "Controller Bindings",
@@ -7048,9 +7071,9 @@ const Setting kSettings[] = {
            "puts that swing back on the VIEW only: looking down carries your eyes forward and down over your chest, "
            "as a real head does. Does nothing while the neck pivot is off. Works live if this or the slider above "
            "is on at launch. On by default."),
-    S_FLOAT("cam_eye_lookdown_mm", CamEyeLookDownMm, 0.0f, 150.0f,
+    S_FLOAT("cam_eye_lookdown_fwd_mm", CamEyeLookDownMm, 0.0f, 200.0f,
             "Camera: forward when you look down (mm)", "Camera hook",
-            "Looking down carries the view this far forward (from 25 to 70 degrees down) so the chest does not hide the belt and the leg holsters. Your hands move with the view. 70 by default."),
+            "Looking down carries the view this far forward (from 20 to 55 degrees down) so the chest does not hide the belt and the leg holsters. Your hands move with the view. 130 by default."),
     S_FLOAT("cam_eye_up_mm", CamEyeUpMm, 0.0f, 150.0f,
             "Camera: raise the view (mm)", "Camera hook",
             "Fix test (INV-347). Lifts the view straight up by this many millimetres, all the time, so that when "
@@ -8762,7 +8785,10 @@ static void ApplyCentre(Session* s)
     const float eyeFloor = floorOk ? fl.pose.position.y : -1.0f;
     const bool height = ::dlvr::centre::HeightDue(c.pending, floorOk, eyeFloor);
     if (height) {
-        out[1] = base[1] + loc.pose.position.y;   // the raw head height, as ovr_RecenterTrackingOrigin composes it
+        // HT1: the game's floor at the player's own. It was the head's height at this moment (as ovr_RecenterTrackingOrigin composes it): the game's eye then
+        // stood 1.665 m over its floor whatever the player's did, and test 25 read 1.498 m here with the head bent - 17 cm too tall for the whole session.
+        s->heightApplied = ::dlvr::centre::HeightOffsetM(HeightOffsetCm);
+        out[1] = base[1] + ::dlvr::centre::HeightRise(loc.pose.position.y, eyeFloor, s->heightApplied);
     }
     XrResult cr = XR_SUCCESS;
     const bool ok = ShiftAppSpaceTo(s, XrVector3f{ out[0], out[1], out[2] }, &cr);
@@ -8773,7 +8799,7 @@ static void ApplyCentre(Session* s)
             s->floorTick = 0;              // appFloorY changed with the origin - re-locate it at the next locate
         }
     }
-    const char* heightWhy = height    ? "HEIGHT SET to the head (standing)"
+    const char* heightWhy = height    ? "HEIGHT SET: the game's floor is yours (standing)"
                             : !atStart ? "height kept (headset back on)"
                             : !floorOk ? "height kept (no floor located)"
                                        : "height kept (seated: eye not above 1.38 m)";
@@ -8787,6 +8813,21 @@ static void ApplyCentre(Session* s)
         static_cast<double>(now - c.armedAt) / 1.0e6, s->centreAbsorbWait, s->centreUntracked,
         ok ? "OK" : "FAILED - kept the old one", static_cast<int>(cr));
     ::dlvr::centre::Done(c);
+}
+
+// HT1: the height slider, live. The view, the hands and the holsters all hang on appSpace, so its origin moves and nothing else does.
+// COST: a compare a frame; while the slider moves one create + destroy.
+static void ApplyHeight(Session* s)
+{
+    const float want = ::dlvr::centre::HeightOffsetM(HeightOffsetCm), d = want - s->heightApplied;
+    if (std::fabs(d) < 0.002f || s->absorb.has || s->centre.pending != ::dlvr::centre::Reason::None) { return; }
+    XrResult cr = XR_SUCCESS;
+    if (!ShiftAppSpaceTo(s, XrVector3f{ s->appBasePos.x, s->appBasePos.y - d, s->appBasePos.z }, &cr, false)) { return; }
+    s->heightApplied = want;
+    s->floorTick = 0;
+    ::dlvr::PhysCrouchNoteShift(d);
+    static int s_lines = 0;
+    if (s_lines++ < 60) { LOG("[HEIGHT] height_offset_cm %.0f: the view %+.0f mm, %+.0f mm in all", static_cast<double>(HeightOffsetCm), 1000.0 * d, 1000.0 * want); }
 }
 
 // [LOADBEARING: BLEED] roomscale-off drift bleed (spec 2026-10-26-roomscale-physical-crouch-design §2.2, plan Task 6): while the left
@@ -9052,6 +9093,7 @@ bool BeginFrameIfNeeded(Session* s)
     if (s->centre.pending != ::dlvr::centre::Reason::None) {
         ApplyCentre(s);
     }
+    ApplyHeight(s);
     // Drift bleed while walking (roomscale_bleed_mps): after the centre, before the frame's first locate.
     ApplyBleed(s);
     // Roomscale (roomscale_enable): after the bleed (which stands aside while it is on). Off: one bool test.
@@ -11488,7 +11530,7 @@ ovr_SubmitFrame(ovrSession session, long long frameIndex,
     XrCompositionLayerProjection proj{ XR_TYPE_COMPOSITION_LAYER_PROJECTION };
     XrCompositionLayerQuad overlayQuad{ XR_TYPE_COMPOSITION_LAYER_QUAD };
     XrCompositionLayerQuad grappleQuad{ XR_TYPE_COMPOSITION_LAYER_QUAD };   // grapple_reticle_3d
-    XrCompositionLayerQuad gloveArcQuad[4] = {};                             // gravity_glove_arc (Jay 2026-12-18)
+    XrCompositionLayerQuad gloveArcQuad[8] = {};                             // gravity_glove_arc (Jay 2026-12-18)
     XrCompositionLayerQuad capHudQuad{ XR_TYPE_COMPOSITION_LAYER_QUAD };     // the screenshot / video pop-up (Jay 2026-12-18)
     XrCompositionLayerQuad darkQuad{ XR_TYPE_COMPOSITION_LAYER_QUAD };      // PHYSICS N3: a bucket over the player's head
     XrCompositionLayerQuad sphereQuad{ XR_TYPE_COMPOSITION_LAYER_QUAD };    // the holster sphere (place-by-hand Task 4)
@@ -12468,7 +12510,7 @@ ovr_SubmitFrame(ovrSession session, long long frameIndex,
     // calibration panel's slot). COST nothing pointed at: two seqlock reads.
     {
         const int room = static_cast<int>(kLayerCap) - 1 - static_cast<int>(submitted);
-        const int na = OverlayRenderGloveArcs(s->appSpace, room > 4 ? 4 : room, gloveArcQuad);
+        const int na = OverlayRenderGloveArcs(s->appSpace, room > 8 ? 8 : room, gloveArcQuad);
         for (int k = 0; k < na; ++k) { layers[submitted++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&gloveArcQuad[k]); }
     }
     if (submitted < static_cast<uint32_t>(kLayerCap - 1) && OverlayRenderCaptureHud(s->viewSpace, &capHudQuad)) {
@@ -14436,6 +14478,7 @@ extern "C" __declspec(dllexport) void dlvr_FilterScePad(void* pData)
     if (g_vrMove) {
         float lx = 0.0f, ly = 0.0f;
         if (dlvr::GetControllerStick(dlvr::kLeftHand, lx, ly)) {
+            if (!gameMenu) { const float carry = dlvr::HoldWalkScale(); lx *= carry; ly *= carry; }   // E: a heavy prop in the hands slows the walk (prop_firm_hold)
             // ---- CAMERA / BODY DECOUPLING (2026-09-05) ----------------------
             //
             // The problem: turning your head while running curves where the
@@ -14980,7 +15023,7 @@ extern "C" __declspec(dllexport) void dlvr_FilterScePad(void* pData)
     const bool twoHandSuppressR1 = thSR && twoHandHolds;
     // The off-hand shaft grip (offhand.cpp, two-hand test 5): the empty right hand gripping a LEFT-held two-handed weapon's shaft is
     // that grip, not R1. After the right holsters (a press a holster took is never a grab). off_hand_grip=0 -> false.
-    const bool offHandR = dlvr::OffHandPoll(g_vrGrip, holsterOwnsR || twoHandSuppressR1);
+    const bool offHandR = dlvr::OffHandPoll(g_vrGrip, holsterOwnsR || twoHandSuppressR1) || twoHandSuppressR1;   // GP1: every later owner sees the right hand taken
     // Loot by hand (spec 2026-10-23-loot-by-hand-design): AFTER the holsters and the two-handed hold, which own the grip first. A
     // grip held on a body (settling / searching / dragging) is the loot or the grab, not L1 / R1. loot_by_hand=0 AND body_grab=0 ->
     // both false at one bool test (untangle 2026-12-04, trace 20261204_1405: the machine runs for body grab alone too).
@@ -15018,15 +15061,15 @@ extern "C" __declspec(dllexport) void dlvr_FilterScePad(void* pData)
                        pgSuppressL1, pgSuppressR1);
     // test vest-25: the physical layer's prop grab - after every owner above; a claimed press is withheld like the enemy grab's
     dlvr::PhysWorldGripPoll(holsterOwnsL || twoHandSuppressL1 || lootSuppressL1 || reloadSuppressL1 || lidSuppressL1 || pgSuppressL1,
-                            holsterOwnsR || offHandR || lootSuppressR1 || camoSuppressR1 || lidSuppressR1 || pgSuppressR1,
+                            holsterOwnsR || offHandR || lootSuppressR1 || reloadSuppressR1 || camoSuppressR1 || lidSuppressR1 || pgSuppressR1,
                             pgSuppressL1, pgSuppressR1);
     // Round C: the heavy-object hold (heavyprop.cpp) - after the light prop's; a claimed press is withheld the same way
     dlvr::HeavyPropGripPoll(holsterOwnsL || twoHandSuppressL1 || lootSuppressL1 || reloadSuppressL1 || lidSuppressL1 || pgSuppressL1,
-                            holsterOwnsR || offHandR || lootSuppressR1 || camoSuppressR1 || lidSuppressR1 || pgSuppressR1,
+                            holsterOwnsR || offHandR || lootSuppressR1 || reloadSuppressR1 || camoSuppressR1 || lidSuppressR1 || pgSuppressR1,
                             pgSuppressL1, pgSuppressR1);
     // Round D: grab the weapon anywhere - the empty hand on the other hand's melee weapon (after the two-hand / off-hand / prop owners)
     dlvr::RegripPoll(holsterOwnsL || twoHandSuppressL1 || lootSuppressL1 || reloadSuppressL1 || lidSuppressL1 || pgSuppressL1,
-                     holsterOwnsR || offHandR || lootSuppressR1 || camoSuppressR1 || lidSuppressR1 || pgSuppressR1,
+                     holsterOwnsR || offHandR || lootSuppressR1 || reloadSuppressR1 || camoSuppressR1 || lidSuppressR1 || pgSuppressR1,
                      pgSuppressL1, pgSuppressR1);
     // An early squeeze can wait briefly for a falling/jumping ledge contact, but only after
     // every contextual consumer has had its opportunity to own this exact press.
@@ -15280,7 +15323,7 @@ extern "C" __declspec(dllexport) void dlvr_FilterScePad(void* pData)
     }
     // Manual reload (reload.cpp Task 5): the held pistol does not fire while a reload step is live (spec goal 8). Same place in the
     // chain as the body grab's R2 zero - AFTER every R2 rule, BEFORE the mod-menu block. COST: one bool test + two volatile reads.
-    if (dlvr::ReloadWithholdsR2()) {
+    if (dlvr::ReloadWithholdsR2() && !dlvr::ReloadLeftSlotGun()) {   // LH1: a gun in the left slot has its own trigger (leftfire.cpp)
         p[0x09] = 0;
     }
     // M4 (handpass.cpp): a gun the right hand holds by its fore-end does not fire. COST: one volatile load.
@@ -15385,6 +15428,7 @@ extern "C" __declspec(dllexport) void dlvr_FilterScePad(void* pData)
         auto* buttons = reinterpret_cast<uint32_t*>(p);
         if (s_holdL3) { *buttons &= ~0x2u; }
         if (s_holdR3) { *buttons &= ~0x4u; }
+        if (dlvr::PushGrabKickPoll((*buttons & 0x4u) != 0)) { *buttons &= ~0x4u; }   // KN1: a held head within the knee's reach. COST: one load
     }
     // FAST TRAVEL X (trace docs/traces/20261206_1704_fast_travel.md, spec 6.5 VERDICT: the map's Track Quest is pad X = Square): while a
     // secured safe zone is focused on the map with fast_travel on (and after a hold fires, until left X is let go) Square does not reach the

@@ -35,6 +35,7 @@ def main():
     game = sys.argv[sys.argv.index("--game") + 1] if "--game" in sys.argv else "D:/Steam/steamapps/common/Dying Light"
     scripts, maps = {}, {}
     for pak in sorted(glob.glob(os.path.join(game, "DW", "Data*.pak"))):
+        if os.path.basename(pak).lower() == G.OUR_PAK: continue
         with zipfile.ZipFile(pak) as z:
             for n in z.namelist():
                 l = n.lower()

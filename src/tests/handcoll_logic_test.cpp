@@ -23,6 +23,7 @@ using dlvr::handcoll::PoseShape;
 using dlvr::handcoll::ScaleToBone;
 using dlvr::handcoll::ShapeKind;
 using dlvr::handcoll::StopTarget;
+using dlvr::handcoll::VtableIn;
 using dlvr::handcoll::WorldShape;
 
 static bool Near(float a, float b, float eps = 1e-4f) { return std::fabs(a - b) <= eps; }
@@ -378,8 +379,18 @@ static void admit_unknown_distance_is_farthest()
     CHECK(r == 1);
 }
 
+// round 22: test 20 read through these (the caught faults of 16:46:29)
+static void garbage_is_no_vtable()
+{
+    const unsigned long long gd = 0x7FFB9CD10000ull, size = 0x2A00000ull;
+    CHECK(VtableIn(gd + 0x1671E80, gd, size) && VtableIn(gd, gd, size));
+    CHECK(!VtableIn(0x900080005FE8D7FEull, gd, size) && !VtableIn(0, gd, size) && !VtableIn(0x25FAA1CF0B0ull, gd, size));
+    CHECK(!VtableIn(gd + size, gd, size) && !VtableIn(gd - 8, gd, size) && !VtableIn(gd + 0x1671E84, gd, size) && !VtableIn(gd + 8, 0, size) && !VtableIn(gd + 8, gd, 0));
+}
+
 int main()
 {
+    garbage_is_no_vtable();
     admit_fills_free_slot();
     admit_replaces_farthest_when_nearer();
     admit_refuses_when_farther_than_all();

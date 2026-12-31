@@ -11,6 +11,7 @@
 #include "vest.h"
 #include "holsterkeep.h"
 
+#include "bodyfit.h"     // BF1: the player's own torso
 #include "bodygrab.h"    // BodyGrabObjectsNear (the UV lamp probe)
 #include "boneblend.h"   // BowItemElemId, BowItemElemWorld, ItemMeshName
 #include "camhook.h"     // BoneProbeCapturedModel
@@ -19,6 +20,9 @@
 #include "handcarry.h"
 #include "headpose.h"
 #include "handpass.h"    // HandPassKeepsPress - WEAPONS HP3
+#include "heavyprop.h"   // HeavyPropHandOnProp - WT3
+#include "physworld.h"   // PhysHandTaken
+#include "reload.h"      // ReloadAmmoPouch (LH3)
 #include "holster.h"     // VestHandLocal, HolsterHipTapMs
 #include "lidhand.h"     // LidInvList, LidHandCarrying
 #include "neareyes.h"
@@ -141,6 +145,7 @@ struct HandVis {
 };
 HandVis g_handVis[2];
 
+constexpr int kStarType = 40;
 enum HandState { kIdle = 0, kHolding, kThrowing, kConsuming, kCarryTaking };
 struct HandCtl {
     int state = kIdle;
@@ -536,13 +541,20 @@ void Norm3(float v[3])
 // THE TORSO LIMIT (Jay: "I do not want the user to accidently stick a holster inside the body model ... slightly reactive to the
 // model"): the torso as an elliptic cylinder about the chest bone (half-width 0.17, front 0.17 / back 0.06), a slot kept between just
 // outside it and 15 cm off it, between 40 cm below and 20 cm above the chest bone. true = it moved the slot.
+// BF1: the torso is the player's own once the calibration measured it (g_torso); the drawn body stays as it is.
+bodyfit::Torso g_torso;
+float g_beltPouchY = -0.40f;
+bool g_torsoRead = false;
 bool LimitToBody(float o[3])
 {
     bool moved = false;
-    const float yLo = -0.55f, yHi = 0.20f;   // down to the hip (the waist pouch)
+    if (!g_torsoRead) { g_torso = BodyFitTorso(&g_beltPouchY); g_torsoRead = true; }
+    const float yLo = g_torso.loY, yHi = 0.20f;   // down to the hip (the waist pouch)
     if (o[1] < yLo) { o[1] = yLo; moved = true; }
     if (o[1] > yHi) { o[1] = yHi; moved = true; }
-    const float ax = 0.17f, az = 0.115f, z0 = 0.055f;
+    float ax, az;
+    const float z0 = bodyfit::kZ0;
+    bodyfit::HalfAxes(g_torso, o[1], &ax, &az);
     float u = o[0] / ax, v = (o[2] - z0) / az;
     const float r = std::sqrt(u * u + v * v);
     const float rMin = 1.1f, rMax = 2.0f;
@@ -926,9 +938,11 @@ void HandMesh(void* vis, int h, char* out, size_t n)
     if (vis && Rd(reinterpret_cast<uintptr_t>(vis) + (h ? 0x1028 : 0x1020), model) && model) { ItemMeshName(model, out, n); }
 }
 
+void* g_visNow = nullptr;   // game tick: this update's visuals, for a draw
 void Learn(int id, const char* mesh, const char* how)
 {
     if (id < 0 || !mesh || !mesh[0] || ContainsI(mesh, "fists") || ContainsI(mesh, "player")) { return; }
+    if (ContainsI(mesh, "meat_hook")) { LOG("[VEST] item ID %d: the grappling hook's model is not its own (%s) - not learned", id, how); return; }   // the hook never goes on the vest
     const char* had = LearnedMesh(id);
     if (had && strcmp(had, mesh) == 0) { return; }
     int i = 0;
@@ -1064,6 +1078,7 @@ bool ArmThrow(int h, uintptr_t entry, int id, const char* mesh, void* body, uint
     InterlockedExchangePointer(&g_throwEntryV, reinterpret_cast<void*>(entry));
     c.state = kThrowing;
     c.sawBusy = false;
+    HandMesh(g_visNow, 0, c.meshBefore[0], sizeof(c.meshBefore[0]));   // the game readies it on its RIGHT-hand rig, whichever hand drew it
     c.countBefore = countBefore;
     c.t0 = GetTickCount64();
     InterlockedExchange(&g_busyV[h], 1);
@@ -1900,6 +1915,7 @@ bool VestPadOwns(int hand, bool blocked)
                 u.lampM = ud;
                 u.reachM = UvLampReach;
                 u.temple = h == 1 && HolsterHeadOwnsL2();
+                u.templeM = h == 1 ? HolsterHeadDist() : -1.0f;
                 u.gripDown = down[h];
                 u.slotM = g_nearDistV[h];
                 u.inSlot = VestZoneOf(h) >= 0;
@@ -1912,7 +1928,7 @@ bool VestPadOwns(int hand, bool blocked)
                 static int s_miss[2] = {};
                 if (take == uvlamp::Take::Yes || s_miss[h]++ < 40) {
                     LOG("[UVLAMP] TRIGGER %s hand %.3f m from the lamp (reach %.2f%s): %s", h ? "LEFT" : "RIGHT", static_cast<double>(ud),
-                        static_cast<double>(UvLampReach), h ? " + 0.03 to spare" : "", uvlamp::Why(take));
+                        static_cast<double>(UvLampReach), h ? " + 0.09 to spare" : "", uvlamp::Why(take));
                 }
             }
         } else if (want && !tDown[h]) {
@@ -1937,6 +1953,7 @@ bool VestPadOwns(int hand, bool blocked)
             if (z >= 0 && (static_cast<int>(InterlockedCompareExchange(&g_nearV[h], 0, 0)) != z || nd < 0.0f || nd > SlotReach(z) * 1.5f || SlotIsKit(z))) { z = -1; }
             grace = z >= 0;
         }
+        if (z >= 0 && VestAmmoPouchNear(h) && VestAmmoPouchDist(h) < g_nearDistV[h]) { z = -1; }   // LH3: the ammo pouch is nearer
         // WEAPONS HP3: an empty hand on the other hand's weapon keeps its press unless it is clearly nearer to the slot
         const bool weapons = !blocked && !busy && z >= 0 && empty && HandPassKeepsPress(h, g_nearDistV[h], kSlotNames[z]);
         float t = 0.0f;
@@ -1948,6 +1965,11 @@ bool VestPadOwns(int hand, bool blocked)
             InterlockedExchange(&g_evt[h].trig, t >= 0.5f ? 1 : 0);
             InterlockedIncrement(&g_evt[h].seq);
             owned[h] = true;
+            static volatile LONG s_props = 0;   // WT3: the squeeze is the body's, never the prop's
+            if ((HeavyPropHandOnProp(h) || PhysHandTaken(1 - h)) && InterlockedIncrement(&s_props) <= 100) {
+                LOG("[GRIP] %s press at the %s vest slot with %s: the press is the vest's", h ? "LEFT" : "RIGHT", kSlotNames[z],
+                    HeavyPropHandOnProp(h) ? "a prop under the hand" : "a prop in the other hand");
+            }
         }
         // [VEST] PRESS: every press near a slot says what it did - test 14 had no line for a refused press.
         const float nd = g_nearDistV[h];
@@ -2003,7 +2025,12 @@ void VestPadL2Final(unsigned char* p, bool gameMenu)
 bool UvLampNear(int h)
 {
     const float d = h >= 0 && h <= 1 ? g_uvDistV[h] : -1.0f;
-    return UvLampEnable && InterlockedCompareExchange(&g_uvOwnedV, 0, 0) && d >= 0.0f && d <= UvLampReach + 0.09f;
+    return UvLampEnable && InterlockedCompareExchange(&g_uvOwnedV, 0, 0) && d >= 0.0f && d <= UvLampReach + uvlamp::kForgiveM + 0.03f;
+}
+bool UvLampFirst(float templeM)
+{
+    const float d = g_uvDistV[1];
+    return InterlockedCompareExchange(&g_uvWantV[1], 0, 0) != 0 || (UvLampNear(1) && d <= UvLampReach + uvlamp::kForgiveM && uvlamp::LampFirst(d, templeM));
 }
 int UvLampHeldBy() { return static_cast<int>(InterlockedCompareExchange(&g_uvHeldV, 0, 0)); }
 
@@ -2087,6 +2114,7 @@ void VestGameTick(uintptr_t player, void* vis)
         return;
     }
     wasOn = true;
+    g_visNow = vis;
     void* level = nullptr;
     if (!player || !PromptModelPlayerLevel(reinterpret_cast<void*>(player), &level)) { return; }
     if (player != g_player || level != g_level) {
@@ -2129,6 +2157,10 @@ void VestGameTick(uintptr_t player, void* vis)
                 s.type = v.type;
                 s.kind = v.kind;
                 strncpy_s(s.mesh, v.mesh, _TRUNCATE);
+                if (ContainsI(s.mesh, "meat_hook")) {   // saved by tests up to 26
+                    strncpy_s(s.mesh, v.type == kStarType ? "wn_shuriken_b_hq.msh" : DefaultMesh(v.kind), _TRUNCATE);
+                    LOG("[VEST] %s slot: item ID %d had the grappling hook's picture - repaired: %s", kSlotNames[z], v.id, s.mesh);
+                }
                 s.want = true;
                 InterlockedExchange(&g_slotIdV[z], v.id);
                 LOG("[VEST] %s slot: item ID %d (%s) kept from the last session", kSlotNames[z], v.id, KindName(v.kind));
@@ -2593,7 +2625,8 @@ void VestGameTick(uintptr_t player, void* vis)
                 c.sawBusy = true;
                 char m[128];
                 HandMesh(vis, 0, m, sizeof(m));
-                if (m[0] && !ContainsI(m, "fists")) { Learn(s.id, m, "readied in the hand"); }
+                // test 26, 13:29: 3 ms after the draw the grappling hook was still in that rig, and it became the star's picture
+                if (m[0] && !ContainsI(m, "fists") && strcmp(m, c.meshBefore[0]) != 0) { Learn(s.id, m, "readied in the hand"); }
             }
             if (c.sawBusy && !busy && c.inertDrop) {
                 // Test vest-23: NOT activated - the item leaves the hand as an inert world item with the hand's motion (a toss, a drop
@@ -2843,6 +2876,82 @@ bool WLimit(int i, float p[3])
     return moved;
 }
 
+// BF1: the calibration's hands (from the head) -> the chest bone and the thighs, by the very map the arms are drawn with, and the holsters go there. Once per
+// calibration, when the player stands about still and looks the way the body faces; the mean of 40 looks. By hand they can still be moved afterwards.
+void BodyFitTick(void* body)
+{
+    static bodyfit::Rest s_sum;
+    static int s_n = 0;
+    static float s_at[3] = {};
+    static ULONGLONG s_said = 0;
+    bodyfit::Rest r;
+    if (HolsterEditMode || !BodyFitWaiting(&r)) { s_n = 0; return; }
+    float F[12], T[2][12], anchor[3], head[3], cby = 1.0f, sby = 0.0f;
+    XrPosef hp{};
+    if (!WFrame(body, 0, F) || !WFrame(body, 2, T[1]) || !WFrame(body, 3, T[0]) || !RigTrackingFrameRead(anchor, &cby, &sby, head, nullptr) || !GetHeadPose(hp)) { s_n = 0; return; }
+    float fwd[3] = { F[2], 0.0f, F[10] };   // the body's forward, level
+    Norm3(fwd);
+    const XrQuaternionf& q = hp.orientation;
+    const float lx = -2.0f * (q.x * q.z + q.y * q.w), ly = -2.0f * (q.y * q.z - q.x * q.w), lz = -(1.0f - 2.0f * (q.x * q.x + q.y * q.y));   // the look, in the room
+    float look[3] = { lx * cby + lz * sby, 0.0f, -lx * sby + lz * cby };   // ... in the game, level
+    Norm3(look);
+    const float d[3] = { F[3] - s_at[0], F[7] - s_at[1], F[11] - s_at[2] };
+    const bool calm = Dot3(look, fwd) > 0.95f && std::fabs(ly) < 0.45f && F[5] > 0.85f && Dot3(d, d) < 0.01f * 0.01f;
+    for (int k = 0; k < 3; ++k) { s_at[k] = F[k * 4 + 3]; }
+    if (!calm) {
+        s_n = 0;
+        if (GetTickCount64() - s_said > 30000) { s_said = GetTickCount64(); LOG("[BODYFIT] waits to place the holsters: stand still and look straight ahead (look against body %.2f, up %.2f)", Dot3(look, fwd), F[5]); }
+        return;
+    }
+    if (s_n == 0) { s_sum = bodyfit::Rest{}; }
+    for (int p = 0; p < bodyfit::kPoses; ++p) {
+        for (int h = 0; h < 2 && r.ok[p]; ++h) {
+            const bodyfit::V& a = r.p[p][h];   // right, up, behind; the look's right is (-z, x) of it
+            const float w[3] = { anchor[0] - look[0] * a.z - look[2] * a.x, anchor[1] + a.y, anchor[2] - look[2] * a.z + look[0] * a.x };
+            float l[3];
+            ToLocal(p == bodyfit::kThighs ? T[h] : F, w, l);
+            bodyfit::V& s = s_sum.p[p][h];
+            s = { s.x + l[0], s.y + l[1], s.z + l[2] };
+        }
+    }
+    if (++s_n < 40) { return; }
+    for (int p = 0; p < bodyfit::kPoses; ++p) {
+        s_sum.ok[p] = r.ok[p];
+        for (bodyfit::V& s : s_sum.p[p]) { s = { s.x / 40.0f, s.y / 40.0f, s.z / 40.0f }; }
+    }
+    s_n = 0;
+    g_torso = bodyfit::TorsoOf(s_sum);
+    g_torsoRead = true;
+    const bodyfit::Spots to = bodyfit::Place(s_sum, g_torso);
+    g_beltPouchY = to.pouchY;
+    // [PROBE: BODYFIT] gate=none (the calibration)  site=HEADSET  log-only=no
+    LOG("[BODYFIT] the player's torso: %.0f mm further out than the drawn one at the chest, %.0f mm at the belly, %.0f mm at each side; belt at %.2f",
+        1000.0f * bodyfit::kRestR * (g_torso.chestAz - bodyfit::kAz), 1000.0f * bodyfit::kRestR * (g_torso.bellyAz - bodyfit::kAz), 1000.0f * bodyfit::kRestR * (g_torso.waistAx - bodyfit::kAx), g_beltPouchY);
+    for (int i = 0; i < kSlots; ++i) {
+        if (!to.vest[i].set) { continue; }
+        float o[3] = { to.vest[i].at.x, to.vest[i].at.y, to.vest[i].at.z }, was[3];
+        SlotOff(i, was);
+        const bool pushed = LimitToBody(o);
+        for (int k = 0; k < 3; ++k) { VestSlotOff[i][k] = o[k] - kDefaultOff[i][k]; }
+        LOG("[BODYFIT] %s: %.3f %.3f %.3f -> %.3f %.3f %.3f%s", kSlotNames[i], was[0], was[1], was[2], o[0], o[1], o[2], pushed ? " (the torso limit)" : "");
+    }
+    for (int i = 0; i < 4; ++i) {   // left, right shoulder; left, right thigh
+        if (i < 2 ? !to.shoulder[i].set : !s_sum.ok[bodyfit::kThighs]) { continue; }
+        const bodyfit::V t = i < 2 ? to.shoulder[i].at : s_sum.p[bodyfit::kThighs][i == 2 ? 1 : 0];
+        float o[3] = { t.x, t.y, t.z };
+        const bool pushed = WLimit(i, o);
+        LOG("[BODYFIT] %s: %.3f %.3f %.3f -> %.3f %.3f %.3f%s", kWName[i], WeaponSlotPos[i][0], WeaponSlotPos[i][1], WeaponSlotPos[i][2], o[0], o[1], o[2], pushed ? " (the limit)" : "");
+        for (int k = 0; k < 3; ++k) { WeaponSlotPos[i][k] = o[k]; }
+    }
+    if (to.lamp.set) {
+        const float o[3] = { to.lamp.at.x, to.lamp.at.y, to.lamp.at.z };
+        for (int k = 0; k < 3; ++k) { UvLampOff[k] = o[k] - kUvLampDefault[k]; }
+        LOG("[BODYFIT] the UV lamp: %.3f %.3f %.3f", o[0], o[1], o[2]);
+    }
+    InterlockedIncrement(&g_wVersion);
+    BodyFitPlaced(g_torso, g_beltPouchY);
+}
+
 bool WPos(void* body, int i, const float F[12], float p[3])
 {
     int va = -1, vb = -1;
@@ -2982,6 +3091,88 @@ void ShowQuiver(void* body, uintptr_t player)
     if (!m.carry.active) {
         void* copy = static_cast<char*>(m.vis.object) - 40;
         if (!HandCarryTakeWorld(m.carry, copy, body, WBone(qs), rel)) { return; }
+    } else {
+        HandCarrySetWorldLocal(m.carry, rel);
+    }
+    if (!m.shown) { m.shown = PromptModelSetVisible(m.vis, true); }
+}
+
+// LH3: the ammo pouch. One of the game's own ammunition boxes on the chest bone, in the vest's frame.
+Marker g_pouch;
+char g_pouchMesh[64] = {};
+volatile LONG g_pouchHeldV = 0;
+volatile float g_pouchDistV[2] = { -1.0f, -1.0f };
+volatile LONG64 g_pouchMs = 0;
+constexpr float kPouchReachM = 0.13f;
+// by the hand that reloads: right, left. Right / up / forward; BF1: at the player's own belt, in front of their own belly
+void PouchOff(int hand, float o[3])
+{
+    o[0] = hand ? -0.03f : 0.11f;
+    o[1] = g_torso.on ? g_beltPouchY : -0.40f;
+    o[2] = std::fmax(hand ? 0.20f : 0.19f, g_torso.on ? bodyfit::Front(g_torso, o[0], o[1]) + 0.01f : 0.0f);
+}
+
+void AmmoPouch(void* body, uintptr_t player, const float hp[2][3], const bool hOk[2])
+{
+    static bool s_down[2] = { true, true }, s_near = false;
+    int hand = 1;
+    const int kind = ReloadAmmoPouch(&hand);
+    static const char* const kMesh[4] = { "", "loot_ok_ammo_short.msh", "loot_ok_ammo_long.msh", "ammo_gauge.msh" };
+    float F[12], S[12], Si[12];
+    const bool ok = kind > 0 && kind < 4 && !HolsterEditMode && WFrame(body, 0, F) && ElemW(body, g_spine, S) && Inv34(S, Si);
+    float d = -1.0f, off[3];
+    PouchOff(hand, off);
+    if (ok && hOk[hand]) {
+        float w[3];
+        ToWorld(F, off, w);
+        const float v[3] = { hp[hand][0] - w[0], hp[hand][1] - w[1], hp[hand][2] - w[2] };
+        d = std::sqrt(Dot3(v, v));
+    }
+    g_pouchDistV[hand] = d;
+    g_pouchDistV[1 - hand] = -1.0f;
+    for (int h = 0; h < 2; ++h) {
+        const bool was = s_down[h];
+        s_down[h] = was ? Squeeze(h) >= 0.35f : Squeeze(h) >= 0.5f;
+        if (h != hand) { continue; }
+        if (!s_down[h] || !ok) { InterlockedExchange(&g_pouchHeldV, 0); }
+        else if (!was && d >= 0.0f && d <= kPouchReachM) {
+            InterlockedExchange(&g_pouchHeldV, 1);
+            static int s_lines = 0;
+            if (s_lines++ < 200) { LOG("[POUCH] %s hand closes on the ammo pouch, %.3f m from it", h ? "LEFT" : "RIGHT", static_cast<double>(d)); }
+        }
+    }
+    const bool in = d >= 0.0f && d <= kPouchReachM;
+    if (in && !s_near) { Pulse(hand, 0.25f, 15); }
+    s_near = in;
+    InterlockedExchange64(&g_pouchMs, static_cast<LONG64>(GetTickCount64()));
+    Marker& m = g_pouch;
+    if (!ok) {
+        if (m.shown && m.vis.object && PromptModelAlive(m.vis)) { PromptModelSetVisible(m.vis, false); }
+        m.shown = false;
+        return;
+    }
+    if (m.vis.object && (!PromptModelAlive(m.vis) || strcmp(g_pouchMesh, kMesh[kind]) != 0)) {
+        if (PromptModelAlive(m.vis)) { PromptModelSetVisible(m.vis, false); }
+        HandCarryForget(m.carry, "ammo pouch model changed");
+        m = Marker{};
+    }
+    if (!m.vis.object) {
+        static ULONGLONG s_try = 0;
+        if (GetTickCount64() - s_try < 1000) { return; }
+        s_try = GetTickCount64();
+        const bool made = PromptModelCreate(reinterpret_cast<void*>(player), kMesh[kind], m.vis);
+        LOG("[POUCH] the ammo pouch (%s) %s, for the %s hand", kMesh[kind], made ? "is on the belt" : "*** COULD NOT BE MADE ***", hand ? "LEFT" : "RIGHT");
+        if (!made) { return; }
+        strncpy_s(g_pouchMesh, kMesh[kind], _TRUNCATE);
+    }
+    // test 26: it was as big as the belly and its print stood on its head: smaller, turned half round about the way it faces
+    constexpr float kS = 0.55f;
+    float L[12] = { -kS, 0, 0, off[0], 0, -kS, 0, off[1], 0, 0, kS, off[2] }, W[12], rel[12];
+    Mul34(F, L, W);
+    if (Det3(W) < 0.0f) { W[0] = -W[0]; W[4] = -W[4]; W[8] = -W[8]; }   // never a mirrored model
+    Mul34(Si, W, rel);
+    if (!m.carry.active) {
+        if (!HandCarryTakeWorld(m.carry, static_cast<char*>(m.vis.object) - 40, body, g_spine, rel)) { return; }
     } else {
         HandCarrySetWorldLocal(m.carry, rel);
     }
@@ -3139,6 +3330,25 @@ bool WeaponSlotHangAt(int i, void* body, uintptr_t model, int hand, int itemType
     }
     const bool melee = itemType >= 10 && itemType <= 17;
     float a[3] = { HL[melee ? 1 : 2], HL[melee ? 5 : 6], HL[melee ? 9 : 10] };
+    const char* line = melee ? "melee - the holder +Y" : "not melee - the holder +Z";
+    // test 26: a pistol sits turned in the LEFT hand, so the holder's +Z was no barrel and it hung sideways (97 - 103 deg off). The barrel says it.
+    if (!melee) {
+        float E[12];
+        uintptr_t it = 0;
+        int id = -1, bore = -1;
+        const char* why = "?";
+        if (HeldItemBarrelHelper(hand ? 1 : 0, E, &it, &id, nullptr, &bore, &why) && it && (!model || it == model) && BowItemElemWorld(it, id, E)) {
+            const int c = bore == 2 ? 2 : 0;
+            const float s = bore == 2 ? 1.0f : -1.0f, w[3] = { s * E[c], s * E[4 + c], s * E[8 + c] };
+            if (std::sqrt(Dot3(w, w)) > 0.5f) {
+                for (int k = 0; k < 3; ++k) { a[k] = F[k] * w[0] + F[4 + k] * w[1] + F[8 + k] * w[2]; }   // F^T w
+                line = "a gun - its own barrel";
+            }
+        } else if (mOk) {   // the model's own +Z is its bore
+            for (int k = 0; k < 3; ++k) { a[k] = HL[k * 4] * hg.mhm[2] + HL[k * 4 + 1] * hg.mhm[6] + HL[k * 4 + 2] * hg.mhm[10]; }
+            line = "a gun - its model's +Z";
+        }
+    }
     Norm3(a);
     float t[3], R[9];
     HangTarget(i, t);
@@ -3147,9 +3357,8 @@ bool WeaponSlotHangAt(int i, void* body, uintptr_t model, int hand, int itemType
         for (int c = 0; c < 3; ++c) { hg.rot[r * 3 + c] = R[r * 3] * HL[c] + R[r * 3 + 1] * HL[4 + c] + R[r * 3 + 2] * HL[8 + c]; }
     }
     hg.ok = true;
-    LOG("[WEAPON-SLOT] %s HANG: item type %d (%s - the %s axis), as held it pointed %.2f %.2f %.2f, turned %.0f deg to hang %.2f %.2f "
-        "%.2f (frame axes); model offset from the hand %s (%.3f %.3f %.3f)", kWName[i], itemType, melee ? "melee" : "not melee",
-        melee ? "holder +Y" : "holder +Z", a[0], a[1], a[2], std::acos(Dot3(a, t) > 1.0f ? 1.0f : (Dot3(a, t) < -1.0f ? -1.0f : Dot3(a, t))) * 57.29578f,
+    LOG("[WEAPON-SLOT] %s HANG: item type %d, %s hand (%s), as held it pointed %.2f %.2f %.2f, turned %.0f deg to hang %.2f %.2f "
+        "%.2f (frame axes); model offset from the hand %s (%.3f %.3f %.3f)", kWName[i], itemType, hand ? "LEFT" : "RIGHT", line, a[0], a[1], a[2], std::acos(Dot3(a, t) > 1.0f ? 1.0f : (Dot3(a, t) < -1.0f ? -1.0f : Dot3(a, t))) * 57.29578f,
         t[0], t[1], t[2], mOk ? "read" : "NOT read - identity", hg.mhm[3], hg.mhm[7], hg.mhm[11]);
     return true;
 }
@@ -3227,6 +3436,8 @@ void BodyHolsterTick(uintptr_t player, void* vis)
         for (Marker& m : g_wMarker) { if (m.carry.active) { HandCarryForget(m.carry, "weapon slot player or level changed"); } m = Marker{}; }
         if (g_quiver.carry.active) { HandCarryForget(g_quiver.carry, "quiver: player or level changed"); }
         g_quiver = Marker{};
+        if (g_pouch.carry.active) { HandCarryForget(g_pouch.carry, "ammo pouch: player or level changed"); }
+        g_pouch = Marker{};
         g_wPlayer = player;
         g_wLevel = level;
         InterlockedIncrement(&g_wVersion);
@@ -3235,6 +3446,7 @@ void BodyHolsterTick(uintptr_t player, void* vis)
     if (!body || !Bones(body)) { return; }
     BodyAxes(body);
     Calves(body);
+    BodyFitTick(body);   // BF1. COST: one interlocked read when nothing waits
     const ULONGLONG now = GetTickCount64();
     constexpr int kW = weaponholster::kSlots;
     float F[kW][12], c[kW][3];
@@ -3322,6 +3534,18 @@ void BodyHolsterTick(uintptr_t player, void* vis)
         ShowWMarker(i, body, player, want);
     }
     ShowQuiver(body, player);
+    AmmoPouch(body, player, hp, hOk);
+}
+
+bool VestAmmoPouchHeld()
+{
+    return InterlockedCompareExchange(&g_pouchHeldV, 0, 0) != 0 && GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_pouchMs, 0, 0)) < 250;
+}
+float VestAmmoPouchDist(int hand) { return g_pouchDistV[hand ? 1 : 0]; }
+bool VestAmmoPouchNear(int hand)
+{
+    const float d = g_pouchDistV[hand ? 1 : 0];
+    return d >= 0.0f && d <= kPouchReachM && GetTickCount64() - static_cast<ULONGLONG>(InterlockedCompareExchange64(&g_pouchMs, 0, 0)) < 250;
 }
 
 }  // namespace dlvr

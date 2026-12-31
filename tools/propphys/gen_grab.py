@@ -36,6 +36,28 @@ ZONES = {
     "fuel_can": [("bars",), ("wall", "-x"), ("wall", "+x")], "bottle_e": BOTTLE(0.85, 0.35), "water_dispenser_bottle_a": BOTTLE(0.93, 0.15),
     "water_bottle_a": BOTTLE(0.93, 0.5), "ot_office_table_c": FLAT,
     # i4: with their fitting shapes (gen_shapes.py). road_sign_stop has no row: its post is a bar, held anywhere (shape_props.inc, gripM)
+    # PP1 / AP3 (round 20): every new prop has one
+    "vase_a": [("ring", "wall", 0.5)], "mc_vase_b": [("ring", "wall", 0.5)], "mc_vase_a": [("wall", s) for s in SIDES],
+    # AP3 batch 1
+    "tv_old": BOX, "monitor_b": BOX, "computer_a": BOX, "speaker_a": BOX, "vise_b": BOX, "int_microwave_a": BOX, "printer_a": BOX, "coffee_machine_a": BOX, "welded_water_a": BOX, "hookah_a": [("without", 0), ("ring", "wall", 0.1)],
+    "books_d": BOX, "kitchen_pot_a": OPEN, "kitchen_pot_b": OPEN, "kitchen_pot_c": FLAT, "fruit_box": OPEN, "pouffa_a": [("ring", "wall", 0.5)], "fax_a": BOX,
+    # AP3 batch 2
+    "lamp_workbench_a": BOX, "hotel_bed_lamp": BOX, "kettle_a": BOX, "breadbox_a": BOX, "knife_stand_a": BOX, "watering_can_a": BOX, "microscope_a": BOX, "washing_powder_a": BOX,
+    "road_barrier_d": [("ring", "handle", 0.6)], "salt_cellar_a": BOX, "coffee_can_a": [("ring", "wall", 0.5)], "cup_a": [("without", 1), ("ring", "wall", 0.5)], "cup_c": [("without", 0), ("ring", "wall", 0.5)], "bowl_a": DRUM[:1],
+# LP1 (round 22): the pots, without their leaves
+    "pot_palm_a": [("only", (0, 1)), ("ring", "wall", 0.5), ("ring", "edge", "bottom")], "roof_bush_a": [("only", (2,)), ("ring", "wall", 0.5), ("ring", "edge", "bottom")], "roof_bush_b": [("only", (1,)), ("ring", "wall", 0.5)],
+    "plant_a": [("only", (0,)), ("ring", "wall", 0.5)], "plant_b": [("only", (0,)), ("ring", "wall", 0.5)],
+# LP2 (round 22)
+    "bowl_b": DRUM[:1], "bowl_c": [("ring", "wall", 0.6)], "saucer_a": [("ring", "wall", 0.7)], "sugar_bowl_a": [("ring", "wall", 0.3)], "tea_pot_a": [("only", (0,)), ("ring", "wall", 0.5)], "dlc_kitchen_pot_a": OPEN, "plate_tray_a": FLAT,
+    "tin_basin_a": [("only", (0,))] + DRUM[:1], "chair_folding_a": BACK("-z"), "barrel_plastic_a": DRUM, "water_tank_barricade_a": [("ring", "wall", 0.5), ("ring", "edge", "bottom")],
+# LP3 (round 22)
+    "book_a": FLAT, "book_b": FLAT, "book_c": FLAT, "photo_frame_a": BOX, "photo_frame_b": BOX, "phone_a": BOX, "phone_b": FLAT, "clipboard": FLAT, "speaker_b": BOX, "construction_helmet": BOX, "lab_dish_a": OPEN,
+    "toy_car_a": BOX, "toy_car_b": BOX, "toy_train": BOX, "toy_train_cart": BOX, "deckchair_a": BOX,
+# LP4 (round 22)
+    **{m: [("ring", "wall", 0.4)] for m in "cosmetics_a cosmetics_d cosmetics_e cosmetics_f cosmetics_g sauce_c shortglass glass_b can_a can_b cup_coffee_a loot_sugar_a loot_bleach_a".split()}, "opened_can": [("only", (0,)), ("ring", "wall", 0.4)],
+    **{m: BOX for m in "cosmetics_b cosmetics_c can_c loot_nails_a loot_batteries_a loot_metal_scraps".split()},
+# LP5 (round 24)
+    **{m: [("ring", "wall", 0.4)] for m in "plate_b plate_c glass_a cola_can lab_bottle_b".split()}, **{m: BOX for m in "lab_bottle_a photo_frame_c bottle_trash_a bottle_trash_b bottle_trash_c bottle_trash_d".split()},
     "furniture_chair_aluminium_a": BACK("-z"), "cafe_table_a": [("ring", "lip", 0.978)], "tire_b": [("tyre", k) for k in (0, 1, 2)],
 }
 TEST = ("bucket_b", "barrel_a", "carton_box_a", "tire_a")
@@ -309,6 +331,9 @@ def zones_of(V, T, spec):
     if spec[0][0] == "without":         # a bucket's wire handle, its connected piece number n: never a zone (Jay: a bucket is held by its body)
         v = {tuple(p) for p in MG.pieces(V, T)[spec[0][1]][0]}
         T, spec = [t for t in T if not all(tuple(V[i]) in v for i in t)], spec[1:]
+    if spec[0][0] == "only":            # LP1: a pot without its leaves: these connected pieces and nothing else
+        v = {tuple(p) for k in spec[0][1] for p in MG.pieces(V, T)[k][0]}
+        T, spec = [t for t in T if all(tuple(V[i]) in v for i in t)], spec[1:]
     m = Mesh(V, T)
     for s in spec:
         if s[0] == "ring": r = ring(m, s[1], s[2])
@@ -329,16 +354,21 @@ def zones_of(V, T, spec):
         r["off"] = worst
     return out, none
 
+def _one(a):
+    """([zones], [places that are not there], what is wrong or None) of one mesh"""
+    try: return zones_of(*MG.drawn_or_hull(a[0])[:2], a[1]) + (None,)      # LP2: a drawn mesh that does not read (barrel_plastic_a): its collision shape
+    except ValueError as e: return [], [], str(e)
+
 def main():
     game = sys.argv[sys.argv.index("--game") + 1] if "--game" in sys.argv else "D:/Steam/steamapps/common/Dying Light"
     parts = MG.read_parts(game, set(ZONES))
     f = lambda v: ("%.3f" % (v + 0.0)).replace("-0.000", "0.000") + "f"
     fs = lambda v: ", ".join(f(x) for x in v)
     rows, bad = [], []
-    for m, spec in ZONES.items():
-        V, T, _ = MG.drawn(parts[m])
-        try: r, none = zones_of(V, T, spec)
-        except ValueError as e: bad.append("%s: %s" % (m, e)); continue
+    import multiprocessing
+    with multiprocessing.Pool(3) as pool: got = pool.map(_one, [(parts[m], spec) for m, spec in ZONES.items()], 1)
+    for m, (r, none, e) in zip(ZONES, got):
+        if e: bad.append("%s: %s" % (m, e)); continue
         if not r: bad.append("%s: no zone" % m)
         rows.append((m, r))
         if none: print("%-26s has no %s" % (m, ", ".join(none)))

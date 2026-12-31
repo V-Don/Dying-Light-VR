@@ -670,8 +670,31 @@ def twins(parts, meshes):
         out[m] = first.setdefault(k, m)
     return out
 
+def measured(jobs):
+    """{mesh: one(job)}. A job is measured once for the same mesh, boxes, line of shape_spec.py and code: the answer is kept in the temp folder under
+    the hash of all of them, so a change of any one is measured again. --fresh measures everything"""
+    import hashlib, multiprocessing, pickle, re, tempfile
+    import shape_spec as SP
+    d = os.path.join(tempfile.gettempdir(), "dlvr_shapes"); os.makedirs(d, exist_ok=True)
+    code = hashlib.sha256()
+    for n in ("gen_shapes.py", "gen_grab.py", "mesh_geom.py", "gen_container.py"):
+        with open(os.path.join(HERE, n), "rb") as f: code.update(re.sub(rb"(?s)\n(?:ZONES|NOT_OPEN) = \{.*?\}\n", b"\n", f.read()))     # where a mesh is held, or what is no container, is no matter here
+    key = lambda j: hashlib.sha256(code.digest() + pickle.dumps((j[0], sorted(j[1].items()), repr(j[2]), repr(SHAPES.get(j[0])), repr(SP.SPEC.get(j[0]))), 4)).hexdigest()
+    res, todo = {}, {}
+    for j in jobs:
+        f = os.path.join(d, key(j))
+        if "--fresh" not in sys.argv and os.path.isfile(f):
+            with open(f, "rb") as q: res[j[0]] = pickle.load(q)
+        else: todo[j[0]] = (j, f)
+    if todo:
+        with multiprocessing.Pool(max(1, (os.cpu_count() or 2) // 2)) as pool:
+            for r in pool.imap_unordered(one, [j for j, _ in todo.values()]):
+                f = todo[r[0]][1]; res[r[0]] = r
+                with open(f + ".part", "wb") as q: pickle.dump(r, q, 4)
+                os.replace(f + ".part", f)
+    return res
+
 def main():
-    import multiprocessing
     import shape_spec as SP
     game = sys.argv[sys.argv.index("--game") + 1] if "--game" in sys.argv else "D:/Steam/steamapps/common/Dying Light"
     only = sys.argv[sys.argv.index("--only") + 1:] if "--only" in sys.argv else None       # to try a line: nothing is written
@@ -685,7 +708,7 @@ def main():
     tw = twins(parts, [x for k, v in same.items() for x in (v, k)])
     wrong = [k for k, v in same.items() if tw[k] != v]
     if wrong: raise SystemExit("not the same mesh as shape_spec.py says: " + ", ".join(wrong))
-    with multiprocessing.Pool(max(1, (os.cpu_count() or 2) - 1)) as pool: res = {r[0]: r for r in pool.imap_unordered(one, [(m, parts[m], have.get(m)) for m in names])}
+    res = measured([(m, parts[m], have.get(m)) for m in names])
     f = lambda v: ("%.3f" % (v + 0.0)).replace("-0.000", "0.000") + "f"
     fq = lambda v: ("%.4f" % (v + 0.0)).replace("-0.0000", "0.0000") + "f"
     rows, rings, opens, sums, bad = [], [], [], [], []

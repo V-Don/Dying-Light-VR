@@ -17,9 +17,11 @@
 #include "letgo_logic.h"   // a hand does not strike what it just let go of
 #include "rtticam.h"
 #include "bodygrab.h"
+#include "assassin.h"
 #include "stabstick.h"   // stab-and-stick (test vest-23)
 #include "physworld.h"   // the HIGGS-style physical layer (test vest-25)
 #include "heavyprop.h"   // HeavyPropTick - Round C
+#include "heldkeep_logic.h"
 #include "heldkeep.h"     // HeldKeepOwn, HeldKeepTick, HeldKeepExpect
 #include "gravglove.h"   // GravGloveHas
 #include "handpass.h"    // M3: a weapon just let go
@@ -364,6 +366,7 @@ struct WeaponRef {
 struct WeaponSlot {
     WeaponRef ref;
     PromptModel visual;
+    char shown[128] = {};    // the mesh the visual was made with: another weapon gets another model (SwapWeaponVisual)
     NearEyes eyes;           // M6: not drawn while the view would cut it open
     HandCarry carry;
     ULONGLONG externalRetryMs = 0;
@@ -422,6 +425,7 @@ void* g_weaponLevel = nullptr;
 // hands_stay_empty: the last player choice (D-pad / wheel, pad thread), our own last selection, the right hand last tick.
 volatile LONG64 g_userSwitchMs = 0;
 ULONGLONG g_ownSelectMs = 0;
+uintptr_t g_ownRight = 0;             // what we last put in the right hand (the fists: we emptied it)
 ULONGLONG g_levelStartMs = 0;
 ULONGLONG g_emptyRetryMs = 0;
 uintptr_t g_lastRight = 0;
@@ -527,8 +531,13 @@ uintptr_t g_leftDrawItem = 0;
 ULONGLONG g_leftDrawMs = 0;
 int g_leftDrawChecks = 0;
 
+heldkeep::Other g_other;       // what the other hand held as this one let go
+int g_otherType = -1;
+bool g_otherGiving = false;
+
 bool SelectWeapon(uintptr_t player, uintptr_t item, int hand)
 {
+    if (hand == g_other.hand && !g_otherGiving) { g_other = heldkeep::Other{}; }   // we chose for that hand ourselves
     const HMODULE gd = GetModuleHandleA("gamedll_x64_rwdi.dll");
     const uintptr_t fn = reinterpret_cast<uintptr_t>(gd) + kSetSelectedRva;
     if (!gd || !EntryOk(fn, kSetSelectedEntry, sizeof(kSetSelectedEntry))) { return false; }
@@ -539,7 +548,40 @@ bool SelectWeapon(uintptr_t player, uintptr_t item, int hand)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     const bool ok = SelectedItem(player, hand) == item;
     if (ok) { HeldKeepOwn(hand, item); }
+    if (ok && hand == 0) { g_ownRight = item; }
     return ok;
+}
+
+void OtherNote(uintptr_t player, int letGo)
+{
+    const uintptr_t item = SelectedItem(player, 1 - letGo);
+    g_other = { 1 - letGo, item, static_cast<double>(GetTickCount64()) + heldkeep::kOtherMs };
+    g_otherType = item ? ItemType(item) : -1;
+}
+bool OtherOwned(uintptr_t item)   // an entry that has left the bag is never given to the game again
+{
+    static uintptr_t e[512];
+    static int id[512], cnt[512];
+    const int c = LidInvList(e, id, cnt, 512);
+    for (int k = 0; k < c; ++k) { if (e[k] == item) { return true; } }
+    return false;
+}
+void OtherKeep(uintptr_t player)   // right after the let-go, and each update for a moment
+{
+    if (g_other.hand < 0) { return; }
+    const ULONGLONG now = GetTickCount64();
+    const uintptr_t is = SelectedItem(player, g_other.hand);
+    const bool his = is != g_other.item && g_other.item && OtherOwned(g_other.item) && ItemType(g_other.item) == g_otherType, chose = now - static_cast<ULONGLONG>(g_userSwitchMs) < kUserSwitchMs;
+    if (static_cast<double>(now) > g_other.until || chose) { g_other = heldkeep::Other{}; return; }
+    if (!heldkeep::GiveBack(g_other, is, his, chose, static_cast<double>(now))) { return; }
+    const int type = is ? ItemType(is) : -1;
+    bool patched = false;
+    g_otherGiving = true;
+    const bool ok = g_other.hand ? SelectLeftAnyPair(player, g_other.item, &patched) : SelectWeapon(player, g_other.item, 0);
+    g_otherGiving = false;
+    LOG("[HANDS] as the %s hand let go, the game changed the %s hand from item %p (type %d) to %p (type %d) by itself -> %s", g_other.hand ? "RIGHT" : "LEFT", g_other.hand ? "LEFT" : "RIGHT",
+        reinterpret_cast<void*>(g_other.item), g_otherType, reinterpret_cast<void*>(is), type, ok ? "GIVEN BACK" : "*** the game refused to give it back ***");
+    if (!ok) { g_other = heldkeep::Other{}; }
 }
 
 void ForgetWeaponVisual(WeaponSlot& slot)
@@ -556,6 +598,44 @@ void ForgetWeaponVisual(WeaponSlot& slot)
         HandCarryForget(slot.carry, "weapon holster visual no longer exists");
         LOG("[WEAPON-HOLSTER] visual is no longer available for cleanup");
     }
+}
+
+// The slot's model for this mesh. V1.3 changed the mesh of the model it had: a shotgun's model stayed on the leg with the cleaver in the slot. Now every mesh
+// has a model of its own; one that is not needed is hidden and kept for the next weapon of that mesh (the game gives us no way to delete it).
+struct SpareVisual { PromptModel model; char mesh[128] = {}; };
+SpareVisual g_spareVisual[32];
+void RetireWeaponVisual(WeaponSlot& slot, const char* why)
+{
+    if (slot.visual.object && PromptModelAlive(slot.visual)) {
+        const bool hid = PromptModelSetVisible(slot.visual, false);
+        SpareVisual* to = nullptr;
+        for (SpareVisual& s : g_spareVisual) { if (!s.model.object || !PromptModelAlive(s.model)) { to = &s; break; } }
+        if (to && slot.shown[0]) { to->model = slot.visual; strncpy_s(to->mesh, slot.shown, _TRUNCATE); }
+        LOG("[WEAPON-HOLSTER] VISUAL %p '%s' taken off (%s): %s", slot.visual.object, slot.shown, why, hid ? "hidden" : "*** it could not be hidden ***");
+    }
+    slot.visual = {};
+    slot.shown[0] = 0;
+}
+bool SwapWeaponVisual(WeaponSlot& slot, uintptr_t player, const char* mesh, const char* where)
+{
+    if (slot.visual.object && !PromptModelAlive(slot.visual)) { slot.visual = {}; slot.shown[0] = 0; }
+    if (slot.visual.object && _stricmp(slot.shown, mesh) != 0) { ForgetWeaponVisual(slot); RetireWeaponVisual(slot, "another weapon comes here"); }
+    if (!slot.visual.object) {
+        void* level = nullptr;
+        PromptModelPlayerLevel(reinterpret_cast<void*>(player), &level);
+        bool reused = false;
+        for (SpareVisual& s : g_spareVisual) {
+            if (!s.model.object || s.model.level != level || _stricmp(s.mesh, mesh) != 0 || !PromptModelAlive(s.model)) { continue; }
+            slot.visual = s.model;
+            s = SpareVisual{};
+            reused = true;
+            break;
+        }
+        if (!reused && !PromptModelCreate(reinterpret_cast<void*>(player), mesh, slot.visual)) { slot.visual = {}; return false; }
+        strncpy_s(slot.shown, mesh, _TRUNCATE);
+        LOG("[WEAPON-HOLSTER] VISUAL %p '%s' for the %s (%s)", slot.visual.object, mesh, where, reused ? "a kept one" : "new");
+    }
+    return PromptModelSetMesh(slot.visual, mesh);
 }
 
 // ---- AKIMBO GATES (two-hand plan 2026-12-11) ----
@@ -872,18 +952,18 @@ void BatTick(uintptr_t player)
 // k = 1.5 x the weight ratio (striker / struck, a hand counts as light). Resting, rolling or flying: the same rule; an item moving with
 // the hand (just tossed) is not struck. Stuck blades and a charge held by a hand are skipped. COST: nothing while the hands are still; else one
 // radius query per moving hand per update.
-constexpr uintptr_t kLiveVt[] = { 0x153F4E0 /*DroppedItem*/, 0x1793AC0 /*Grenade*/, 0x17971D8 /*MolotovCocktail*/, 0x1796438 /*Mine*/,
-                                  0x1798A18 /*ProximityGrenade*/, 0x1797A20 /*PoisonBomb*/, 0x1790DB8 /*DeveloperGrenade*/,
-                                  0x1792720 /*Flare*/, 0x179E468 /*ThrowableObject*/ };
 uintptr_t g_gdBase = 0;
-// 0 = not a live object, 1 = a world item, 2 = a thrown charge (a live projectile: its own fuse / impact runs)
-int LiveKind(uintptr_t obj)
+batmag::LiveClass LiveClassOf(uintptr_t obj)
 {
     if (!g_gdBase) { g_gdBase = reinterpret_cast<uintptr_t>(GetModuleHandleA("gamedll_x64_rwdi.dll")); }
     uintptr_t vt = 0;
-    if (!g_gdBase || !Rd(obj, vt)) { return 0; }
-    for (size_t i = 0; i < sizeof(kLiveVt) / sizeof(kLiveVt[0]); ++i) { if (vt == g_gdBase + kLiveVt[i]) { return i == 0 ? 1 : 2; } }
-    return 0;
+    return g_gdBase && Rd(obj, vt) ? batmag::LiveClassOf(vt - g_gdBase) : batmag::LiveClass::No;
+}
+// 0 = not a live object, 1 = a world item, 2 = a thrown charge (a live projectile: its own fuse / impact runs)
+int LiveKind(uintptr_t obj)
+{
+    const batmag::LiveClass c = LiveClassOf(obj);
+    return c == batmag::LiveClass::No ? 0 : c == batmag::LiveClass::World ? 1 : 2;
 }
 // a world item's ItemType ([[obj+1128]+448](obj+1128), DroppedItem::CalculateFlightParams' read), -1 unreadable
 int DroppedType(uintptr_t obj)
@@ -911,7 +991,7 @@ void GameThrowAimTick(uintptr_t player, ULONGLONG now)
         if (v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < throwaim::kMinMps * throwaim::kMinMps) { continue; }   // the game has not launched it yet
         const float p[3] = { M[3], M[7], M[11] };
         char said[200];
-        const bool turned = ThrowAimHelp(player, p, v, said, sizeof(said));
+        const bool turned = ThrowAimHelp(player, p, v, said, sizeof(said), o);
         const bool ok = turned && LidObjSetVel(o, v);
         LOG("[TOSS] the game's throw %p in the air at %.1f m/s%s%s", o, sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), said,
             turned && !ok ? " *** velocity NOT set ***" : "");
@@ -1065,10 +1145,10 @@ int BatMeets(uintptr_t player, int h, uintptr_t o, int type, const batmag::Line&
         _snprintf_s(det, detN, _TRUNCATE, "met, but the aim or the velocity could not be set");
         return 0;
     }
-    WeaponFlightNote(reinterpret_cast<void*>(o), xray::kKicked, false, 1);
+    WeaponFlightNote(reinterpret_cast<void*>(o), xray::kKicked, false, 2);   // 2 = batted: a knife flies point first, stars and axes spin (BT2)
     ImpactNoteTouch(reinterpret_cast<void*>(o));
     LOG("[BAT] BATTED by the %s hand's swing at %.1f m/s: %s %p (type %d), %.2f m from the weapon at %.0f%% of it, it moved at %.1f m/s -> leaves at %.1f m/s%s", h ? "LEFT" : "RIGHT",
-        batmag::Len(c), ThrowableCharge(reinterpret_cast<void*>(o)) > 0 ? "a LIVE charge" : "a throwable", reinterpret_cast<void*>(o), type, n.d, n.t * 100.0f,
+        batmag::Len(c), LiveClassOf(o) == batmag::LiveClass::Firecracker ? "a lit firecracker" : LiveKind(o) == 2 ? "a LIVE charge" : "a throwable", reinterpret_cast<void*>(o), type, n.d, n.t * 100.0f,
         sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), leaves, said);
     return 1;
 }
@@ -1113,6 +1193,22 @@ void BatTryNote(int h, uintptr_t o, int type, float d, float speed, ULONGLONG no
         strncpy_s(t.det, det ? det : "", _TRUNCATE);
     }
 }
+// BT2: one second after a weapon is drawn: is batting on, and does this one bat? Said once for each answer; the family is WeaponBats' own line.
+void BatSay(int h, uintptr_t held, bool weapon, int type, bool tipRead, ULONGLONG now)
+{
+    static uintptr_t s_held[2] = {};
+    static ULONGLONG s_at[2] = {};
+    static bool s_said[3] = {};
+    if (s_held[h] != held) { s_held[h] = held; s_at[h] = now; return; }
+    if (!weapon || !s_at[h] || now - s_at[h] < 1000) { return; }
+    if (!tipRead && now - s_at[h] < 10000) { return; }   // put away for a moment (test 22: on a zipline, 4 s): asked again
+    s_at[h] = 0;
+    const int k = static_cast<int>(batmag::SayOf(type, tipRead, WeaponBats(h) == 1));
+    if (s_said[k]) { return; }
+    s_said[k] = true;
+    LOG("[BAT] batting is %s | the %s hand's weapon (type %d) %s", BatHit && BatMagnet ? "ON" : "OFF", h ? "LEFT" : "RIGHT", type,
+        k == 2 ? "*** has no tip that can be read: it bats nothing ***" : k ? "BATS: toss a throwable up and hit it" : "is no thing to bat with (knives, blades, guns)");
+}
 void LiveTick(uintptr_t player, uintptr_t fists, const bool empty[2])
 {
     const ULONGLONG now = GetTickCount64();
@@ -1143,11 +1239,13 @@ void LiveTick(uintptr_t player, uintptr_t fists, const bool empty[2])
             int id = -1;
             const char* why = "?";
             if (!HeldItemElementWorld(h, "DTrailStart1", T, &model, &id, &why) && !HeldItemElementWorld(h, "barrel", T, &model, &id, &why)) {
+                BatSay(h, held, true, ItemType(held), false, now);
                 g_tipPrevOk[h] = false;
                 continue;
             }
             tip[0] = T[3]; tip[1] = T[7]; tip[2] = T[11];
         }
+        BatSay(h, held, weapon, weapon ? ItemType(held) : -1, true, now);
         float tipV[3] = { 0.0f, 0.0f, 0.0f };
         const float dt = g_tipPrevOk[h] ? static_cast<float>(now - g_tipPrevMs[h]) / 1000.0f : 0.0f;
         const bool tipVOk = dt > 0.004f && dt < 0.1f;
@@ -1259,11 +1357,13 @@ bool StabHand(uintptr_t player, int hand, uintptr_t fists, int type, bool fromLo
     float W[12];
     if (!RigDrawnHolderRead(hand, W)) { return false; }
     WeaponDropPose(hand, W);   // the pose it is drawn in (L1 (c)); the hand's socket only when that is not known
+    OtherNote(player, hand);
     const bool away = hand ? SelectWeapon(player, 0, 1) : SelectWeapon(player, fists, 0);
     if (!away) { LOG("[STAB] %s hand: the game would not empty the hand - not stuck", hand ? "LEFT" : "RIGHT"); return false; }
     const float v0[3] = { 0.0f, 0.0f, 0.0f };
     char what[400];
     void* dropped = LidTossEntry(reinterpret_cast<void*>(player), reinterpret_cast<void*>(held), 1, W, v0, what, sizeof(what));
+    OtherKeep(player);
     LOG("[STAB] %s hand let go of %s INSIDE body %p (bone %s): %s", hand ? "LEFT" : "RIGHT", pick.mesh, pick.body, pick.bone, what);
     if (!dropped) {
         if (hand) { SelectWeapon(player, held, 1); } else { SelectWeapon(player, held, 0); }
@@ -1335,6 +1435,7 @@ bool TossHand(uintptr_t player, int hand, uintptr_t fists)
     if (sp > cap) { for (float& x : v) { x *= cap / sp; } }
     // back to the inventory first (the drop takes an inventory entry; the selection must not keep pointing at it)
     const bool sharp = StabStickHeldSharp(hand, type);   // read while it is still in the hand
+    OtherNote(player, hand);
     const bool away = hand ? SelectWeapon(player, 0, 1) : SelectWeapon(player, fists, 0);
     if (!away) {
         LOG("[TOSS] %s hand: the game would not empty the hand - the game's drop instead", hand ? "LEFT" : "RIGHT");
@@ -1342,6 +1443,7 @@ bool TossHand(uintptr_t player, int hand, uintptr_t fists)
     }
     char what[400];
     void* dropped = LidTossEntry(reinterpret_cast<void*>(player), reinterpret_cast<void*>(held), 1, W, v, what, sizeof(what));
+    OtherKeep(player);
     LOG("[TOSS] %s hand let go of item %p (type %d, weight class %d x%.2f): hand %.2f m/s%s%s%s | %s | spin %.1f rad/s%s -> %s", hand ? "LEFT" : "RIGHT",
         reinterpret_cast<void*>(held), type, cls, wf, sqrtf(hv[0] * hv[0] + hv[1] * hv[1] + hv[2] * hv[2]),
         haveV ? "" : " (NO samples)", aimBuf, gazeWhy, drawnPose ? "in the pose it was drawn in" : "at the hand's socket (its drawn pose is not known)",
@@ -1374,6 +1476,7 @@ bool DropHand(uintptr_t player, int hand, const char* why)
     }
     int canDrop = -1;
     bool faulted = false;
+    OtherNote(player, hand);
     __try {
         canDrop = reinterpret_cast<char(__fastcall*)(void*, int)>(can)(reinterpret_cast<void*>(player), hand) ? 1 : 0;
         if (canDrop) {
@@ -1381,7 +1484,8 @@ bool DropHand(uintptr_t player, int hand, const char* why)
                                                                               static_cast<unsigned int>(hand), 0);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { faulted = true; }
-    if (canDrop == 1) { HeldKeepOwn(hand, 0); }
+    if (canDrop == 1) { HeldKeepOwn(hand, 0); OtherKeep(player); }
+    if (canDrop == 1 && hand == 0 && Rd(player + kFistsOff, g_ownRight)) { g_ownSelectMs = GetTickCount64(); }   // emptied by us, as a throw is
     LOG("[GRIP-HOLD] %s hand DROP (%s): CanDropItem %d -> %s", hand ? "LEFT" : "RIGHT", why, canDrop,
         faulted ? "*** FAULTED ***" : canDrop == 1 ? "PullOutWeapon called (the game's throw-away)" : "the game refused the drop");
     return !faulted && canDrop == 1;
@@ -1512,15 +1616,13 @@ void WeaponHolsterAction(uintptr_t player, uintptr_t vis, int index, int hand)
         LOG("[WEAPON-HOLSTER] %s REFUSED: the body frame is not ready yet", kWeaponSlotNames[index]);
         return;
     }
-    if (slot.visual.object && !PromptModelAlive(slot.visual)) { slot.visual = {}; }
-    if ((!slot.visual.object && !PromptModelCreate(reinterpret_cast<void*>(player), mesh, slot.visual)) ||
-        !PromptModelSetMesh(slot.visual, mesh)) {
+    if (!SwapWeaponVisual(slot, player, mesh, kWeaponSlotNames[index])) {
         LOG("[WEAPON-HOLSTER] %s REFUSED: visual creation failed for %s", kWeaponSlotNames[index], mesh);
         return;
     }
     void* copy = static_cast<char*>(slot.visual.object) - 40;
     if (!HandCarryTakeWorld(slot.carry, copy, body, bone, rel)) {
-        slot.visual = {};
+        RetireWeaponVisual(slot, "it could not be attached");
         LOG("[WEAPON-HOLSTER] %s REFUSED: could not attach visual", kWeaponSlotNames[index]);
         return;
     }
@@ -1784,6 +1886,12 @@ void WeaponHolsterRequest(int slot, int hand)
     if (pending) {
         LOG("[WEAPON-HOLSTER] request refused: another interaction is pending");
     }
+    // WT3: the squeeze is the body's, never the prop's (gripclaim_logic.h OnBody)
+    static volatile LONG s_props = 0;
+    if ((HeavyPropHandOnProp(hand) || PhysHandTaken(1 - hand)) && InterlockedIncrement(&s_props) <= 100) {
+        LOG("[GRIP] %s press at %s with %s: the press is the holster's", hand ? "LEFT" : "RIGHT", slot < weaponholster::kSlots ? kWeaponSlotNames[slot] : "the satchel",
+            HeavyPropHandOnProp(hand) ? "a prop under the hand" : "a prop in the other hand");
+    }
 }
 
 void FistSwapTraceShoulder(bool pressed)
@@ -1836,6 +1944,7 @@ void FistSwapGameTick(void* vis)
         int heldType[2] = { -1, -1 };
         if (!empty[0] && r && r != f) { heldType[0] = ItemType(r); }
         if (!empty[1] && l) { heldType[1] = ItemType(l); }
+        AssassinTick(local, empty, heldType);   // first: who can be taken, before this update's blows
         StabStickTick(local, empty, heldType);
         for (int h = 0; h < 2; ++h) {
             if (!StabStickTakeWrench(h)) { continue; }
@@ -1855,7 +1964,7 @@ void FistSwapGameTick(void* vis)
         RegripTick(local);         // Round D: grab the weapon anywhere (after the weapon bodies are posed): heavy world objects - unfixed, held by the point, rolled, kicked (before the impact monitor)
         ImpactTick(local);         // Round A: props / thrown bodies hitting enemies, handled enemies slammed into the world
         if (const uintptr_t o = ThrowableTakeLaunched()) {   // F3: a thrown charge flies too; a star or a knife of the game's has the game's hit
-            if (LiveKind(o) == 2) { WeaponFlightNote(reinterpret_cast<void*>(o), xray::kThrown, ThrowableCharge(reinterpret_cast<void*>(o)) < 0, -1); }
+            if (LiveKind(o) == 2 && LiveClassOf(o) != batmag::LiveClass::Firecracker) { WeaponFlightNote(reinterpret_cast<void*>(o), xray::kThrown, ThrowableCharge(reinterpret_cast<void*>(o)) < 0, -1); }
         }
         ShotTick(local);           // shot.h: what is in the hands, for a picture asked for
         WeaponFlightTick(local);   // F2: all that flies, thrown or kicked
@@ -1920,7 +2029,10 @@ void FistSwapGameTick(void* vis)
             }
             if (g_weaponPlayer == local && g_weaponLevel == currentLevel) { ForgetWeaponVisual(slot); }
             else { HandCarryForget(slot.carry, "weapon holster player or level changed"); }
+            // a respawn keeps the level: the old model still hangs on the same body, and a second one would be put over it (V1.3 13:06:30, the shotgun on the leg)
+            if (slot.visual.object && slot.visual.level == currentLevel) { RetireWeaponVisual(slot, "a new player, the same level"); }
             slot.visual = {};
+            slot.shown[0] = 0;
             slot.ref = WeaponRef{};
             if (slot.keepId < 0 && slot.homeId >= 0) { slot.keepId = slot.homeId; }   // it was in a hand: back to the holster it came from
             slot.homeId = -1;
@@ -1998,9 +2110,7 @@ void FistSwapGameTick(void* vis)
             int bone = -1;
             float rel[12];
             if (!found || !body || !WeaponSlotRel(i, body, &bone, rel)) { continue; }   // the hang stored at the STORE is kept
-            if (slot.visual.object && !PromptModelAlive(slot.visual)) { slot.visual = {}; }
-            if ((!slot.visual.object && !PromptModelCreate(reinterpret_cast<void*>(local), slot.keepMesh, slot.visual)) ||
-                !PromptModelSetMesh(slot.visual, slot.keepMesh)) { slot.visual = {}; continue; }
+            if (!SwapWeaponVisual(slot, local, slot.keepMesh, kWeaponSlotNames[i])) { continue; }
             void* copy = static_cast<char*>(slot.visual.object) - 40;
             if (!HandCarryTakeWorld(slot.carry, copy, body, bone, rel) || !PromptModelSetVisible(slot.visual, true) ||
                 !SetWeaponRef(slot.ref, found)) {
@@ -2054,7 +2164,7 @@ void FistSwapGameTick(void* vis)
                     (!PromptModelAlive(slot.visual) || !HandCarrySetWorldLocal(slot.carry, rel))) {
                     LOG("[WEAPON-HOLSTER] %s visual adjustment FAILED", kWeaponSlotNames[i]);
                     HandCarryForget(slot.carry, "weapon holster visual adjustment failed");
-                    slot.visual = {};
+                    RetireWeaponVisual(slot, "its place could not be set");
                 }
             }
             if (slot.carry.active && slot.visual.object && PromptModelAlive(slot.visual)) {
@@ -2184,9 +2294,25 @@ void FistSwapGameTick(void* vis)
                     Rd(local + kFistsOff, f);
                     PutAway(local, h, f);
                 } else if (inZone) {
-                    LOG("[GRIP-HOLD] %s hand let go at the %s, which is FULL -> kept in the hand (grip again to hold it)",
-                        h ? "LEFT" : "RIGHT", kWeaponSlotNames[z]);
-                    PulseController(h ? kLeftHand : kRightHand, 0.9f, 25);
+                    WeaponSlot& full = g_weaponSlots[z];
+                    const bool takes = !weaponholster::PistolOnly(z) || ItemType(SelectedItem(local, h)) == weaponholster::kPistolType, room = PackFits(full.ref.item);
+                    if (weaponholster::SwapAtFull(takes, room)) {
+                        const int outId = full.keepId;
+                        const uintptr_t out = full.ref.item;
+                        ForgetWeaponVisual(full);
+                        const bool freed = SetWeaponRef(full.ref, 0);
+                        LOG("[GRIP-HOLD] %s hand let go at the %s, which held item %p (ID %d) -> %s", h ? "LEFT" : "RIGHT", kWeaponSlotNames[z], reinterpret_cast<void*>(out), outId,
+                            freed ? "SWAPPED: that one goes into the backpack, this one takes its place" : "*** its place could not be freed ***");
+                        if (freed) {
+                            full.keepId = full.homeId = -1;
+                            full.keepPending = false;
+                            WeaponHolsterAction(local, reinterpret_cast<uintptr_t>(vis), z, h);
+                        }
+                    } else {
+                        LOG("[GRIP-HOLD] %s hand let go at the %s, which is FULL (%s) -> kept in the hand (grip again to hold it)",
+                            h ? "LEFT" : "RIGHT", kWeaponSlotNames[z], !takes ? "it takes pistols only" : "no room in the backpack for what hangs there");
+                        PulseController(h ? kLeftHand : kRightHand, 0.9f, 25);
+                    }
                 } else if (TwoHandKeepsOnLetGo(h)) {
                     // test 31 (WEAPONS P2 item 2, Jay: "let go of the trigger ... still hold the weapon with my left hand"): the other hand
                     // keeps it - no drop, throw or stab. Holster / satchel / quiver above keep priority.
@@ -2209,17 +2335,16 @@ void FistSwapGameTick(void* vis)
                     const bool isGun = ty >= 0 && ty <= 37 && ((0x2501FC0000ull >> ty) & 1ull);
                     int back = -1;
                     if (GunReturnHolster && isGun) {
-                        const int last = g_lastDrawSlot[h];
                         auto fits = [&](int k) {
                             return !g_weaponSlots[k].ref.handle && k != static_cast<int>(g_quiverSlot) &&
                                    (!weaponholster::PistolOnly(k) || (ty == weaponholster::kPistolType && VestPistolSpotFree(k)));
                         };
-                        if (last >= 0 && last < weaponholster::kSlots && fits(last)) {
-                            back = last;
-                        } else {
-                            for (int k = 0; k < weaponholster::kSlots && back < 0; ++k) {
-                                if (fits(k)) { back = k; }
-                            }
+                        int homes[weaponholster::kSlots];
+                        bool open[weaponholster::kSlots];
+                        for (int k = 0; k < weaponholster::kSlots; ++k) { homes[k] = g_weaponSlots[k].homeId; open[k] = fits(k); }
+                        back = weaponholster::HomeSlot(homes, open, weaponholster::kSlots, WeaponItemId(SelectedItem(local, h)));
+                        if (back < 0 && !PackFits(SelectedItem(local, h))) {   // no room in the backpack: any free holster, before it is lost
+                            for (int k = 0; k < weaponholster::kSlots && back < 0; ++k) { if (open[k]) { back = k; } }
                         }
                     }
                     if (GunReturnHolster && isGun) {
@@ -2228,7 +2353,7 @@ void FistSwapGameTick(void* vis)
                                 kWeaponSlotNames[back]);
                             WeaponHolsterAction(local, reinterpret_cast<uintptr_t>(vis), back, h);
                         } else {
-                            LOG("[GRIP-HOLD] %s hand let go of a GUN (type %d) -> every holster is full: back to the satchel (gun_return_holster)",
+                            LOG("[GRIP-HOLD] %s hand let go of a GUN (type %d) -> it has no free holster of its own: into the backpack (gun_return_holster)",
                                 h ? "LEFT" : "RIGHT", ty);
                             PutAway(local, h, f);
                         }
@@ -2277,20 +2402,26 @@ void FistSwapGameTick(void* vis)
         // hands_stay_empty: a weapon the GAME put in the right hand with no choice by the player - at a load (the first 15 s of a level,
         // whatever was there) or from the fists (a safe-zone exit) - goes back to the fists. Our own selections and anything within
         // 1.5 s of a D-pad / wheel choice are the player's. Rate-limited to one try a second; every revert is logged.
+        if (a == 0 && !ThrowableBusy()) { OtherKeep(local); }
         if (HandsStayEmpty && a == 0 && !ThrowableBusy()) {
             uintptr_t fists = 0;
             const uintptr_t right = SelectedItem(local, 0);
             const bool haveFists = Rd(local + kFistsOff, fists) && fists && ItemType(fists) == kFistsType;
             const ULONGLONG userMs = static_cast<ULONGLONG>(g_userSwitchMs);
-            const bool chosen = now - userMs < kUserSwitchMs || now - g_ownSelectMs < kOwnSelectMs;
-            const bool loading = now - g_levelStartMs < kLevelStartGuardMs && userMs < g_levelStartMs;
-            const bool fromFists = g_lastRight == fists;
-            if (haveFists && right && right != fists && !chosen && (loading || fromFists) && now >= g_emptyRetryMs) {
+            heldkeep::RightHand rh;
+            rh.weapon = haveFists && right && right != fists;
+            rh.userChose = now - userMs < kUserSwitchMs;
+            rh.ownFresh = now - g_ownSelectMs < kOwnSelectMs;
+            rh.ownEmptied = g_ownRight == fists && FistSwapIsWeapon(right);
+            rh.loading = now - g_levelStartMs < kLevelStartGuardMs && userMs < g_levelStartMs;
+            rh.wasFists = g_lastRight == fists;
+            const heldkeep::Filled filled = heldkeep::GameFilled(rh);
+            if (filled != heldkeep::Filled::No && now >= g_emptyRetryMs) {
                 g_emptyRetryMs = now + 1000;
                 const int type = ItemType(right);
                 const bool restored = SelectWeapon(local, fists, 0);
                 LOG("[HANDS] the game put item %p (type %d) in the right hand by itself (%s, no D-pad / wheel choice) -> %s",
-                    reinterpret_cast<void*>(right), type, loading ? "level start" : "from the fists",
+                    reinterpret_cast<void*>(right), type, filled == heldkeep::Filled::AfterLetGo ? "just after the hand let go" : filled == heldkeep::Filled::AtLoad ? "level start" : "from the fists",
                     restored ? "fists restored" : "FAILED to restore the fists");
             }
             if (const uintptr_t r = SelectedItem(local, 0); r == fists || FistSwapIsWeapon(r)) { g_lastRight = r; }   // not the gap after a throw

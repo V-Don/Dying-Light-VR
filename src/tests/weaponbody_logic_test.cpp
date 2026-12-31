@@ -125,6 +125,25 @@ int main()
         while (y < held + 0.05f) { y += 0.005f; o = Step(s, At(0, y, 0), g_cap, g_nc, &sh, 1, kNo, kDt); }
         CHECK(!o.c.on && Len(o.corr) < 1e-3f);
     }
+    // PP3 / WT2: a prop holds the drawn weapon out of itself (the caller moves State.drawn back, as weaponbody.cpp does after the world's part). The
+    // enemy behind it is still touched by a swing of kCatchUpMps or more, no later than two updates after one with nothing in the way. A slower push stays
+    // on the prop while that is whole: the game's own swing line (melee_sure_hit) is what reaches the enemy then.
+    for (float v : { 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 12.0f, 20.0f }) {
+        int when[2] = { -1, -1 };
+        for (int prop = 0; prop < 2; ++prop) {
+            const Shape sh = Limb(4, -0.2f, 1.0f, -0.4f, 0.2f, 1.0f, -0.4f, 0.0685f);
+            State s{};
+            float y = 1.5f;
+            for (int i = 0; i < 400 && when[prop] < 0; ++i) {
+                const Out o = Step(s, At(0, y, 0), g_cap, g_nc, &sh, 1, kNo, kDt);
+                if (o.c.on) { when[prop] = i; }
+                if (prop && y + o.corr[1] < 1.25f) { s.drawn.p[1] = 1.25f; }   // the pot's top: the drawn blade gets no lower
+                if (y > 0.95f) { y -= v * kDt; }
+            }
+        }
+        std::printf("a prop in front at %.0f m/s: the enemy touched at update %d, without it %d\n", v, when[1], when[0]);
+        CHECK(when[0] >= 0 && (v < kCatchUpMps || (when[1] >= 0 && when[1] - when[0] <= 2)));
+    }
     // drag across the chest: it slides with the hand, it does not stick
     {
         Shape b[2] = { Ball(2, -0.10f, 1.0f, -0.45f, 0.11f), Ball(1, 0.10f, 1.0f, -0.45f, 0.11f) };

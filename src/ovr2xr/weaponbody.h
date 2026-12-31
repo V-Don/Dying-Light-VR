@@ -58,7 +58,7 @@ int WeaponBodyTakeStab(int side, WeaponStab* out);
 bool WeaponBodyBoneAt(void* ai, const float p[3], int* elem, float* skinM, char* name, int n);
 // physdmg, for a swing's hit call near these enemies. True = no hit: the weapon's contacts decide (and none waits), it is a ghost, it has left
 // the hand; or it is a bare fist (fist) that touched none of them.
-bool WeaponBodyDecides(int side, void* const* ais, int n, bool fist);
+bool WeaponBodyDecides(int side, void* const* ais, int n, bool fist, bool* never = nullptr);   // *never = the swing's own line may not hit either (melee_sure_hit)
 // physdmg: this hand's hit took health from that enemy. [WBODY] counts the hits that had no contact (L3: the aim is none).
 void WeaponBodyHit(int side, void* ai, bool fist);
 // F1, physdmg: a punch has been dealt (took = the health it cost, < 0 = not readable; how = which hit carried it): its x-ray and its [FIST] line.

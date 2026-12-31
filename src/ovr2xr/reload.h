@@ -48,6 +48,15 @@ bool ReloadStandsDown();
 // hand" below (the lock, the fingers, the pump / double-barrel animation) is the RIGHT one: an arm is the reload's when isLeft != this.
 // Any thread. COST: no left gun = one bool + one load.
 bool ReloadHandRight();
+// LH1 (Jay 2026-12-30: "I cant reload with my left hand"): a gun in the game's LEFT slot with the right hand free. Step: game thread, once an update before
+// ReloadTick (true = its model, controller and grip are the left slot's). LeftButton: pad thread, the left hand's magazine button: drops the magazine or
+// racks; false = not ours, the game's own reload is asked for. OwnsRightPress: this press of the right grip is the reload's.
+bool ReloadLeftSlotStep();
+bool ReloadLeftSlotGun();
+bool ReloadLeftButton();
+bool ReloadOwnsRightPress();
+// LH3: what the pouch on the belt shows: 0 nothing, 1 pistol rounds, 2 rifle magazines, 3 shells; *hand = the hand that reloads. Game thread.
+int ReloadAmmoPouch(int* hand);
 
 // THE PUMP SHOTGUN (plan 2026-11-04-manual-reload-pump-shotgun Task 4). Published by ReloadTick (game thread) while a manual pump is
 // driven; stale after 150 ms (a pump put away / the tail stopped -> false). Any thread.

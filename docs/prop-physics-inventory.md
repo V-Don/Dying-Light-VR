@@ -9,8 +9,8 @@ Every movable object gets its real weight, where the weight sits, its parts and 
 | pool | meshes | with a family row | share | unknown |
 |---|---:|---:|---:|---:|
 | met in play as physics props (test logs) | 28 | 28 | 100% | 0 |
-| named by one of the game's prop presets | 195 | 174 | 89% | 21 |
-| all prop-like meshes in the game's packs (upper bound) | 2153 | 921 | 43% | 1232 |
+| named by one of the game's prop presets | 195 | 187 | 96% | 8 |
+| all prop-like meshes in the game's packs (upper bound) | 2200 | 986 | 45% | 1214 |
 
 The game's data does not mark which placed meshes are movable (every mesh carries the same script marker), so coverage is counted over three pools. **The first is the truth** (the prop index met them as physics objects); it grows with every test log (`--logs`). The third over-counts: it includes static clutter that only looks like a prop.
 
@@ -20,49 +20,49 @@ materials checked against tools/physdata/materials.py: 41 shared rows identical.
 
 | map | placed prop-like meshes | with a family row |
 |---|---:|---:|
-| climb_down | 41 | 24 (59%) |
+| climb_down | 41 | 27 (66%) |
 | dying_space | 5 | 1 (20%) |
-| forest | 60 | 19 (32%) |
-| forever_foundation | 224 | 118 (53%) |
-| hellraid | 261 | 90 (34%) |
-| horror | 198 | 116 (59%) |
-| menu_lvl_new | 67 | 36 (54%) |
+| forest | 62 | 22 (35%) |
+| forever_foundation | 227 | 122 (54%) |
+| hellraid | 268 | 92 (34%) |
+| horror | 207 | 122 (59%) |
+| menu_lvl_new | 69 | 40 (58%) |
 | menu_player | 0 | 0 (0%) |
-| old_town | 859 | 414 (48%) |
-| old_town_int_hotel | 232 | 114 (49%) |
-| old_town_interior_a | 510 | 294 (58%) |
-| old_town_outposts | 180 | 122 (68%) |
-| old_town_outposts_museum | 380 | 183 (48%) |
-| old_town_outposts_radio | 173 | 125 (72%) |
-| old_town_townhall | 294 | 169 (57%) |
-| ot_cl_apartments | 242 | 131 (54%) |
-| ot_cl_hotel | 214 | 108 (50%) |
-| ot_cl_parking | 122 | 57 (47%) |
-| ot_cl_restaurant | 279 | 147 (53%) |
-| prison | 348 | 197 (57%) |
-| ride | 370 | 197 (53%) |
-| sewers_saviors | 408 | 227 (56%) |
-| slums | 717 | 360 (50%) |
-| slums_antenna | 421 | 244 (58%) |
-| slums_btz_tutorial | 531 | 274 (52%) |
-| slums_cl_flats | 201 | 124 (62%) |
-| slums_cl_hangar | 112 | 51 (46%) |
-| slums_cl_market | 182 | 96 (53%) |
-| slums_cl_parking | 187 | 87 (47%) |
-| slums_cl_sidetrack | 74 | 35 (47%) |
-| slums_cl_tunnel | 80 | 37 (46%) |
-| slums_cs | 276 | 139 (50%) |
-| slums_demolition | 231 | 126 (55%) |
-| slums_int_projmayhem | 312 | 184 (59%) |
-| slums_int_school | 269 | 140 (52%) |
-| slums_int_warehouse | 482 | 284 (59%) |
-| slums_interior | 523 | 279 (53%) |
-| slums_interior_a | 318 | 182 (57%) |
-| stadium | 254 | 102 (40%) |
-| teevee | 102 | 61 (60%) |
-| tunnel | 142 | 73 (51%) |
-| wasteland | 1254 | 597 (48%) |
-| wasteland_final | 124 | 64 (52%) |
+| old_town | 890 | 469 (53%) |
+| old_town_int_hotel | 247 | 128 (52%) |
+| old_town_interior_a | 536 | 328 (61%) |
+| old_town_outposts | 185 | 135 (73%) |
+| old_town_outposts_museum | 386 | 189 (49%) |
+| old_town_outposts_radio | 175 | 133 (76%) |
+| old_town_townhall | 308 | 192 (62%) |
+| ot_cl_apartments | 258 | 153 (59%) |
+| ot_cl_hotel | 222 | 114 (51%) |
+| ot_cl_parking | 124 | 58 (47%) |
+| ot_cl_restaurant | 290 | 162 (56%) |
+| prison | 355 | 209 (59%) |
+| ride | 381 | 211 (55%) |
+| sewers_saviors | 420 | 249 (59%) |
+| slums | 739 | 390 (53%) |
+| slums_antenna | 430 | 255 (59%) |
+| slums_btz_tutorial | 550 | 299 (54%) |
+| slums_cl_flats | 215 | 143 (67%) |
+| slums_cl_hangar | 116 | 51 (44%) |
+| slums_cl_market | 186 | 102 (55%) |
+| slums_cl_parking | 195 | 90 (46%) |
+| slums_cl_sidetrack | 77 | 36 (47%) |
+| slums_cl_tunnel | 82 | 38 (46%) |
+| slums_cs | 288 | 143 (50%) |
+| slums_demolition | 239 | 132 (55%) |
+| slums_int_projmayhem | 325 | 199 (61%) |
+| slums_int_school | 281 | 160 (57%) |
+| slums_int_warehouse | 499 | 314 (63%) |
+| slums_interior | 549 | 322 (59%) |
+| slums_interior_a | 331 | 209 (63%) |
+| stadium | 259 | 107 (41%) |
+| teevee | 108 | 70 (65%) |
+| tunnel | 144 | 74 (51%) |
+| wasteland | 1289 | 657 (51%) |
+| wasteland_final | 128 | 64 (50%) |
 | waterworld | 23 | 10 (43%) |
 
 ## Static clutter: which placed meshes the game can turn into props (P2 research)
@@ -73,46 +73,46 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 |---|---:|---:|---:|---:|---:|
 | climb_down | 42 | 8 | 7 | 3 | 31 |
 | dying_space | 5 | 0 | 0 | 0 | 5 |
-| forest | 62 | 5 | 3 | 1 | 56 |
-| forever_foundation | 271 | 35 | 1 | 14 | 222 |
-| hellraid | 290 | 7 | 7 | 0 | 283 |
-| horror | 262 | 36 | 6 | 13 | 213 |
-| menu_lvl_new | 77 | 9 | 1 | 4 | 64 |
-| old_town | 1430 | 150 | 57 | 41 | 1239 |
-| old_town_int_hotel | 284 | 33 | 3 | 3 | 248 |
-| old_town_interior_a | 702 | 75 | 13 | 28 | 599 |
-| old_town_outposts | 239 | 65 | 11 | 11 | 163 |
-| old_town_outposts_museum | 440 | 70 | 25 | 14 | 356 |
-| old_town_outposts_radio | 229 | 61 | 7 | 10 | 158 |
-| old_town_townhall | 372 | 63 | 11 | 21 | 288 |
-| ot_cl_apartments | 321 | 43 | 12 | 17 | 261 |
-| ot_cl_hotel | 260 | 36 | 3 | 10 | 214 |
-| ot_cl_parking | 132 | 16 | 7 | 7 | 109 |
-| ot_cl_restaurant | 362 | 42 | 11 | 14 | 306 |
-| prison | 414 | 68 | 12 | 19 | 327 |
-| ride | 450 | 43 | 17 | 15 | 392 |
-| sewers_saviors | 478 | 66 | 25 | 19 | 393 |
-| slums | 1156 | 117 | 45 | 43 | 996 |
-| slums_antenna | 496 | 59 | 19 | 26 | 411 |
-| slums_btz_tutorial | 655 | 79 | 32 | 26 | 550 |
-| slums_cl_flats | 251 | 39 | 4 | 8 | 204 |
-| slums_cl_hangar | 125 | 11 | 4 | 3 | 111 |
-| slums_cl_market | 200 | 32 | 7 | 10 | 158 |
-| slums_cl_parking | 197 | 18 | 6 | 5 | 174 |
-| slums_cl_sidetrack | 81 | 8 | 4 | 5 | 68 |
-| slums_cl_tunnel | 85 | 8 | 4 | 3 | 74 |
-| slums_cs | 321 | 31 | 15 | 9 | 281 |
-| slums_demolition | 244 | 27 | 14 | 8 | 209 |
-| slums_int_projmayhem | 411 | 46 | 9 | 15 | 350 |
-| slums_int_school | 304 | 51 | 8 | 16 | 237 |
-| slums_int_warehouse | 744 | 82 | 23 | 32 | 630 |
-| slums_interior | 773 | 87 | 17 | 24 | 662 |
-| slums_interior_a | 410 | 61 | 15 | 15 | 334 |
-| stadium | 310 | 38 | 8 | 7 | 265 |
-| teevee | 110 | 12 | 2 | 7 | 91 |
-| tunnel | 145 | 9 | 3 | 4 | 132 |
-| wasteland | 1916 | 227 | 113 | 50 | 1639 |
-| wasteland_final | 147 | 5 | 3 | 5 | 137 |
+| forest | 64 | 5 | 3 | 1 | 58 |
+| forever_foundation | 274 | 35 | 1 | 14 | 225 |
+| hellraid | 298 | 7 | 7 | 0 | 291 |
+| horror | 273 | 36 | 6 | 13 | 224 |
+| menu_lvl_new | 79 | 9 | 1 | 4 | 66 |
+| old_town | 1472 | 150 | 57 | 41 | 1281 |
+| old_town_int_hotel | 299 | 33 | 3 | 3 | 263 |
+| old_town_interior_a | 734 | 75 | 13 | 28 | 631 |
+| old_town_outposts | 244 | 65 | 11 | 11 | 168 |
+| old_town_outposts_museum | 446 | 70 | 25 | 14 | 362 |
+| old_town_outposts_radio | 231 | 61 | 7 | 10 | 160 |
+| old_town_townhall | 386 | 63 | 11 | 21 | 302 |
+| ot_cl_apartments | 343 | 43 | 12 | 17 | 283 |
+| ot_cl_hotel | 268 | 36 | 3 | 10 | 222 |
+| ot_cl_parking | 134 | 16 | 7 | 7 | 111 |
+| ot_cl_restaurant | 373 | 42 | 11 | 14 | 317 |
+| prison | 421 | 68 | 12 | 19 | 334 |
+| ride | 461 | 43 | 17 | 15 | 403 |
+| sewers_saviors | 491 | 66 | 25 | 19 | 406 |
+| slums | 1188 | 117 | 45 | 43 | 1028 |
+| slums_antenna | 505 | 59 | 19 | 26 | 420 |
+| slums_btz_tutorial | 676 | 79 | 32 | 26 | 571 |
+| slums_cl_flats | 272 | 39 | 4 | 8 | 225 |
+| slums_cl_hangar | 129 | 11 | 4 | 3 | 115 |
+| slums_cl_market | 204 | 32 | 7 | 10 | 162 |
+| slums_cl_parking | 205 | 18 | 6 | 5 | 182 |
+| slums_cl_sidetrack | 84 | 8 | 4 | 5 | 71 |
+| slums_cl_tunnel | 87 | 8 | 4 | 3 | 76 |
+| slums_cs | 333 | 31 | 15 | 9 | 293 |
+| slums_demolition | 252 | 27 | 14 | 8 | 217 |
+| slums_int_projmayhem | 424 | 46 | 9 | 15 | 363 |
+| slums_int_school | 319 | 51 | 8 | 16 | 252 |
+| slums_int_warehouse | 769 | 82 | 23 | 32 | 655 |
+| slums_interior | 808 | 87 | 17 | 24 | 697 |
+| slums_interior_a | 425 | 61 | 15 | 15 | 349 |
+| stadium | 315 | 38 | 8 | 7 | 270 |
+| teevee | 116 | 12 | 2 | 7 | 97 |
+| tunnel | 147 | 9 | 3 | 4 | 134 |
+| wasteland | 1961 | 227 | 113 | 50 | 1684 |
+| wasteland_final | 151 | 5 | 3 | 5 | 141 |
 | waterworld | 24 | 3 | 3 | 0 | 21 |
 
 ### The test-30 warehouse (slums_int_warehouse): prop-like static types with a family row
@@ -149,12 +149,12 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | bike_lock | bikelock_e | bike_lock | not listed |
 | bike_lock | bikelock_f | bike_lock | not listed |
 | bike_lock | default | bike_lock | not listed |
-| book_a | default | book | not listed |
-| book_b | default | book | not listed |
+| book_a | default | book_thick | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| book_b | default | book | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | books_a | default | books | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
 | books_b | default | books | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
 | books_c | default | books | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
-| books_d | default | books | not listed |
+| books_d | default | books | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | bottle_a | default | bottle_glass | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
 | bottle_a_explosive | default | bottle_glass | not listed |
 | bottle_b | default | bottle_glass | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
@@ -164,10 +164,14 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | bottle_d | default | bottle_glass | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
 | bottle_e | default | bottle_glass | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
 | bottle_e_explosive | default | bottle_glass | not listed |
-| bottle_trash_a | default | bottle_glass | not listed |
-| bottle_trash_b | default | bottle_glass | not listed |
-| bottle_trash_c | default | bottle_glass | not listed |
-| bottle_trash_d | default | bottle_glass | not listed |
+| bottle_trash_a | default | bottle_broken | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| bottle_trash_b | default | bottle_broken | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| bottle_trash_c | default | bottle_broken | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| bottle_trash_d | default | bottle_broken_big | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| bowl_a | color_c | bowl_plastic | not listed |
+| bowl_a | default | bowl_plastic | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| bowl_b | default | basin_enamel | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| bowl_c | default | china_small | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | box_plastic | white | crate_plastic | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | box_plastic_closed | default | crate_plastic | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | box_plastic_closed | white | crate_plastic | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
@@ -178,7 +182,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | box_rtv_a | default | box_cardboard_big | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | box_rtv_b | default | box_cardboard | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | box_rtv_c | default | box_cardboard | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
-| breadbox_a | default | breadbox | not listed |
+| breadbox_a | default | breadbox | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | brick_a | default | block_cmu | swaps: becomes PhysicsObject for skin `any` (shot|player|vehicle|melee|explosion|ai|armored) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | bucket_a | color_c | bucket_plastic | other skin: becomes ChunkObject for skin `dynamic` (shot|envtarget|melee|explosion) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | bucket_a | default | bucket_plastic | other skin: becomes ChunkObject for skin `dynamic` (shot|envtarget|melee|explosion) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
@@ -187,12 +191,12 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | bunk_a_mattress_a | default | bed_mattress | not listed |
 | bunk_a_mattress_b | default | bed_mattress | not listed |
 | bunk_a_pillow_a | gazis_fake_father | pillow | not listed |
-| can_a | default | tin_can | not listed |
-| can_b | can_cats_food | tin_can | not listed |
-| can_b | can_green_pea | tin_can | not listed |
-| can_b | default | tin_can | not listed |
-| can_c | can_green_pea | tin_can | not listed |
-| can_c | default | tin_can | not listed |
+| can_a | default | can_food_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| can_b | can_cats_food | can_food_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| can_b | can_green_pea | can_food_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| can_b | default | can_food_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| can_c | can_green_pea | can_food_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| can_c | default | can_food_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | carafe_a | default | carafe | swaps: becomes ChunkObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | cardboard_a | default | cardboard_pile | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | cardboard_c | no_wind | box_cardboard | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
@@ -219,6 +223,9 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | cave_barrier_electric_box_a | default | electrical_box | not listed |
 | cd_box_a | default | dvd_case | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | cement_bag_pile_a | default | cement_pile | not listed |
+| chemicals_a | default | chemicals_set | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
+| chemicals_b | default | chemicals_set | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
+| chemicals_e | default | chemicals_set | not listed |
 | circuit_box_d | default | electrical_box | not listed |
 | city_sign_a | bar | sign_loose | not listed |
 | city_sign_a | bar_ems | sign_loose | not listed |
@@ -245,14 +252,31 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | city_sign_a | vege_restaurant_ems | sign_loose | not listed |
 | city_sign_a | workshop | sign_loose | not listed |
 | city_sign_a | workshop_ems | sign_loose | not listed |
-| coffee_can_a | clean | coffee_can | not listed |
-| coffee_can_a | default | coffee_can | not listed |
-| coffee_can_a | tea | coffee_can | not listed |
+| coffee_can_a | clean | coffee_can | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| coffee_can_a | default | coffee_can | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| coffee_can_a | tea | coffee_can | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| coffee_machine_a | default | coffee_machine | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | collectable_files | default | book | not listed |
 | comercial_stand_a | dlc_wl_foodtruck_stand_brunq | market_stall | swaps: becomes DestroyablePhysicsObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | comercial_stand_b | burgers_a | market_stall | swaps: becomes PhysicsObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| computer_a | default | computer_tower | not listed |
-| construction_helmet | default | helmet | not listed |
+| computer_a | default | computer_tower | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| construction_helmet | default | helmet_hard | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_a | air_freshener | spray_can_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_a | default | spray_can_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_a | insect_spray | spray_can_full | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_b | default | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_b | shampoo_a | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_c | default | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_c | shower_gel_a | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_d | default | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_d | hand_cream | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_e | default | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_f | default | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_f | face_cream_a | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_f | hair_mask_a | toiletry | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_g | default | glass_drinking | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_g | pattern_a | glass_drinking | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cosmetics_g | pattern_b | glass_drinking | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | crate_a | default | crate_wood | swaps: becomes DestroyablePhysicsObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | crate_b | default | crate_wood | swaps: becomes DestroyablePhysicsObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | crate_destr_a | default | crate_wood_destructible | swaps: becomes DestroyablePhysicsObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
@@ -263,14 +287,14 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | cup_a | cup_color_d | mug | not listed |
 | cup_a | cup_color_e | mug | not listed |
 | cup_a | cup_color_f | mug | not listed |
-| cup_a | default | mug | not listed |
+| cup_a | default | mug | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | cup_b | cup_color_e | mug | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
 | cup_c | cup_color_a | mug | not listed |
-| cup_c | cup_color_c | mug | not listed |
-| cup_c | cup_color_d | mug | not listed |
+| cup_c | cup_color_c | mug | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| cup_c | cup_color_d | mug | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | cup_c | cup_color_e | mug | not listed |
 | cup_c | cup_color_f | mug | not listed |
-| cup_c | default | mug | not listed |
+| cup_c | default | mug | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | dlc_pipe_flang_wrench | default | pipe_steel | not listed |
 | dlc_wl_bucket_a | default | bucket_metal | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | dlc_wl_bucket_a | dynamic | bucket_metal | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
@@ -302,9 +326,11 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | files_e | default | book | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
 | files_l | default | book | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
 | fire_extinguisher_holder | default | extinguisher_10lb | not listed |
+| flowerpot_b_flowers_a | default_no_wind | plant_alone | not listed |
 | fridge_a_closed | fridge | fridge | not listed |
 | fridge_a_closed | medical | fridge | not listed |
 | fridge_b_closed | fridge | fridge | not listed |
+| fruit_box | empty | crate_fruit_empty | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | fuel_can | default | jerry_can_steel_full | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
 | furniture_int_s_books_e | default | books | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
 | furniture_int_s_books_e | no_stickers | books | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee) |
@@ -323,7 +349,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | halogen_lamp_a | lighton | lamp_desk | not listed |
 | hay_cube_a | static | hay_bale_small | other skin: becomes DestroyablePhysicsObject for skin `default` (player|vehicle) |
 | hotel_bed_lamp | default | lamp_desk | not listed |
-| hotel_bed_lamp | off | lamp_desk | not listed |
+| hotel_bed_lamp | off | lamp_desk | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | hotel_chair | default | chair_wood | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | hotel_table | default | table_wood | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | hotel_table | no_lace | table_wood | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
@@ -331,18 +357,21 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | int_fan_b | default | fan_pedestal | swaps: becomes DestroyablePhysicsObject for skin `any` (shot|envtarget|melee|explosion) |
 | int_lamp_b | default | lamp_desk | other skin: becomes JointDestroyableObject for skin `default_light_physics` (shot|melee|explosion) |
 | int_lamp_b | default_light | lamp_desk | other skin: becomes JointDestroyableObject for skin `default_light_physics` (shot|melee|explosion) |
+| int_microwave_a | default | microwave | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| int_microwave_a | electric_new | microwave | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | juice_a | default | juice_carton | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
-| kettle_a | default | kettle | not listed |
+| kettle_a | default | kettle | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | keyboard_a | default | keyboard | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
 | kid_cart_a | default | pram | not listed |
 | kid_cart_b | default | pram | not listed |
-| kitchen_pot_a | clean | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| kitchen_pot_a | default | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| kitchen_pot_b | clean | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| kitchen_pot_b | default | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| kitchen_pot_c | clean | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| kitchen_pot_c | default | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| lab_bottle_a | default | bottle_glass | not listed |
+| kitchen_pot_a | clean | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| kitchen_pot_a | default | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| kitchen_pot_b | clean | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| kitchen_pot_b | default | pot_cooking | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| kitchen_pot_c | clean | pan_aluminium | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| kitchen_pot_c | default | pan_aluminium | other skin: becomes PhysicsObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| knife_stand_a | default | knife_stand | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| lab_bottle_a | default | bottle_lab_big | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | lab_fridge_b | default | fridge | not listed |
 | lab_lamp | on | lamp_desk | other skin: becomes ChunkObject for skin `on-yellow` (shot|envtarget|melee) |
 | lab_lamp | on-yellow | lamp_desk | swaps: becomes ChunkObject for skin `on-yellow` (shot|envtarget|melee) |
@@ -355,8 +384,13 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | lamp_maintance_a | default_light | lamp_desk | not listed |
 | lamp_maintance_a | glow_light | lamp_desk | not listed |
 | lamp_top_a | default | lamp_desk | not listed |
-| lamp_workbench_a | default | lamp_desk | other skin: becomes ChunkObject for skin `dynamic` (shot|envtarget|melee) |
+| lamp_workbench_a | default | lamp_desk | other skin: becomes ChunkObject for skin `dynamic` (shot|envtarget|melee) -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | lamp_workbench_a | default_light | lamp_desk | other skin: becomes ChunkObject for skin `dynamic` (shot|envtarget|melee) |
+| loot_batteries_a | default | box_ironware | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| loot_metal_scraps | buggy_craft_parts | box_ironware | not listed |
+| loot_metal_scraps | buggy_craft_parts_hl | box_ironware | not listed |
+| loot_metal_scraps | default | box_ironware | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| loot_nails_a | default | box_ironware | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | loot_ok_pipe_a | buggy_car_parts_metal | pipe_steel | not listed |
 | loot_ok_pipe_a | buggy_car_parts_metal_hl | pipe_steel | not listed |
 | loot_ok_pipe_a | buggy_car_parts_rubber | pipe_steel | not listed |
@@ -369,7 +403,8 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | mattress_a | default | bed_mattress | not listed |
 | mattress_b | default | bed_mattress | not listed |
 | mattress_d | default | bed_mattress | not listed |
-| mc_vase_a | copper | pottery | not listed |
+| mc_vase_a | copper | vase_tall | not listed |
+| microscope_a | default | microscope | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | military_box_open_a | default | ammo_can | not listed |
 | military_box_open_a | weapon_firearms | ammo_can | not listed |
 | military_box_open_b | default | ammo_can | not listed |
@@ -378,8 +413,8 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | monitor_a | clinic_2 | monitor_crt | other skin: becomes ChunkObject for skin `404` (shot|envtarget|melee) |
 | monitor_a | default | monitor_crt | swaps: becomes ChunkObject for skin `default` (shot|envtarget|melee) |
 | monitor_a | login | monitor_crt | swaps: becomes ChunkObject for skin `login` (shot|envtarget|melee) |
-| monitor_b | broken | monitor_crt | not listed |
-| monitor_b | default | monitor_crt | not listed |
+| monitor_b | broken | monitor_crt | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| monitor_b | default | monitor_crt | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | monitor_b | website | monitor_crt | not listed |
 | museum_cabinet_blanket_b | default | museum_case_covered | not listed |
 | museum_cabinet_blanket_c | default | museum_case_covered | not listed |
@@ -417,7 +452,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | pallet_b | default | pallet_stack | not listed |
 | pallet_bricks_a | default | pallet_bricks | not listed |
 | pcv_pipe_a | default | pipe_steel | not listed |
-| phone_b | default | phone | not listed |
+| phone_b | default | phone_desk | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | photo_frame_a | dlc_cat_01 | picture_frame | not listed |
 | photo_frame_a | dlc_cat_02 | picture_frame | not listed |
 | photo_frame_a | dlc_cat_03 | picture_frame | not listed |
@@ -426,22 +461,22 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | photo_frame_a | dlc_cat_06 | picture_frame | not listed |
 | photo_frame_a | dlc_cult_symbol | picture_frame | not listed |
 | photo_frame_a | dlc_mother | picture_frame | not listed |
-| photo_frame_a | family_photo_b | picture_frame | not listed |
-| photo_frame_a | frame_m | picture_frame | not listed |
-| photo_frame_a | photo_a | picture_frame | not listed |
-| photo_frame_a | photo_b | picture_frame | not listed |
-| photo_frame_a | photo_c | picture_frame | not listed |
-| photo_frame_a | photo_d | picture_frame | not listed |
-| photo_frame_a | photo_f | picture_frame | not listed |
-| photo_frame_a | photo_g | picture_frame | not listed |
-| photo_frame_a | photo_h | picture_frame | not listed |
-| photo_frame_a | photo_i | picture_frame | not listed |
-| photo_frame_a | wedding_photo_b | picture_frame | not listed |
-| photo_frame_a | wedding_photo_f | picture_frame | not listed |
-| photo_frame_b | diploma_2 | picture_frame | not listed |
-| photo_frame_c | dlc_wl_mother_frame | picture_frame | not listed |
-| photo_frame_c | frame_i | picture_frame | not listed |
-| photo_frame_c | wedding_photo_a | picture_frame | not listed |
+| photo_frame_a | family_photo_b | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | frame_m | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_a | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_b | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_c | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_d | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_f | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_g | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_h | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | photo_i | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | wedding_photo_b | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_a | wedding_photo_f | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_b | diploma_2 | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_c | dlc_wl_mother_frame | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_c | frame_i | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| photo_frame_c | wedding_photo_a | picture_frame | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | photograph_a | dlc_wl_ezgi_photo | trinket | not listed |
 | photograph_a | dlc_wl_hillhouse_photo_a | trinket | not listed |
 | photograph_a | dlc_wl_hillhouse_photo_b | trinket | not listed |
@@ -468,23 +503,25 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | photograph_a | missing_09_photo | trinket | not listed |
 | photograph_a | photo_b | trinket | not listed |
 | photograph_a | z_players_room_postcard_a | trinket | not listed |
+| plant_a | default | plant_pot_plastic | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| plant_b | default | plant_pot_plastic | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | plastic_bottle_a | default | bottle_plastic | swaps: becomes PhysicsObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
-| plate_b | default | plate | not listed |
-| plate_b | museum_a | plate | not listed |
-| plate_b | museum_b | plate | not listed |
-| plate_b | museum_c | plate | not listed |
-| plate_c | default | plate | not listed |
-| plate_tray_a | default | plate | not listed |
+| plate_b | default | plate | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| plate_b | museum_a | plate | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| plate_b | museum_b | plate | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| plate_b | museum_c | plate | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| plate_c | default | plate | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| plate_tray_a | default | tray_steel | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | post_box_a | default | mailbox | not listed |
-| pot_ficus_a | default | plant_pot | not listed |
-| pot_ficus_a | no_wind | plant_pot | not listed |
-| pot_flower_a | default | plant_pot | not listed |
-| pot_flower_a | default_no_wind | plant_pot | not listed |
-| pot_flower_b | default | plant_pot | not listed |
-| pot_flower_b | default_no_wind | plant_pot | not listed |
-| pot_flower_in_a | default | plant_pot | not listed |
-| pot_palm_a | default | planter_large | not listed |
-| pot_palm_a | palm_no_wind | planter_large | not listed |
+| pot_ficus_a | default | plant_pot_large | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_ficus_a | no_wind | plant_pot_large | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_flower_a | default | plant_pot | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_flower_a | default_no_wind | plant_pot | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_flower_b | default | plant_pot_large | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_flower_b | default_no_wind | plant_pot_large | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_flower_in_a | default | plant_pot_small | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_palm_a | default | plant_pot_palm | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pot_palm_a | palm_no_wind | plant_pot_palm | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | pottery_b | copper | pottery | swaps: becomes ChunkObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | pottery_c | copper | pottery | swaps: becomes ChunkObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | pottery_d | copper | pottery | swaps: becomes ChunkObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
@@ -492,13 +529,19 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | pottery_f | copper | pottery | swaps: becomes ChunkObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | pottery_g | copper | pottery | swaps: becomes ChunkObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | pottery_i | copper | pottery | swaps: becomes ChunkObject for skin `any` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
+| pouffa_a | blue_a | pouffe | not listed |
+| pouffa_a | brown | pouffe | not listed |
+| pouffa_a | default | pouffe | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| pouffa_a | green | pouffe | not listed |
 | radio_a_skin | default | radio | not listed |
 | radio_b | default | radio | not listed |
 | radio_cb_a | default | radio | not listed |
+| salt_cellar_a | default | table_set | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | sand_bag_a | default | sandbag | not listed |
 | sand_bag_b | default | sandbag | not listed |
 | sand_bag_c | default | sandbag | not listed |
 | sauce_a | default | sauce_bottle_big | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
+| saucer_a | cup_color_a | china_small | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | school_chair_a | default | chair_wood | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | school_table_a | default | table_school | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | shoe_b | default | shoe | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
@@ -522,6 +565,10 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | stool_a | kitchen | stool | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | stool_a | office | stool | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | studio_table | default | table_wood | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| sugar_bowl_a | default | china_jar | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| sugar_bowl_a | suguar_bowl_a | china_jar | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| sugar_bowl_a | suguar_bowl_b | china_jar | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| sugar_bowl_a | suguar_bowl_c | china_jar | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | sun_blinds_a_no_frame | ver2 | sunblind | not listed |
 | sun_blinds_b_no_frame | ver2 | sunblind | other skin: becomes MpcObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
 | sun_blinds_d_no_frame | ver2 | sunblind | other skin: becomes MpcObject for skin `dynamic` (shot|player|vehicle|envtarget|melee|explosion|ai|armored|spawn) |
@@ -561,7 +608,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | table_quest_paper_a | dlc_quest_screamers | trinket | not listed |
 | table_quest_paper_a | dlc_quest_venom | trinket | not listed |
 | table_quest_paper_a | dlc_quest_weapons_collector | trinket | not listed |
-| tea_pot_a | default | pot_cooking | not listed |
+| tea_pot_a | default | teapot | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | teddy_bear_a | default | toy | not listed |
 | tire_a | default | tyre | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | to_carton_box_a | default | carton_crushed | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
@@ -572,6 +619,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | tools_box_a | green | toolbox_plastic_big | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | tools_box_b | buggy_skin_collectable | toolbox_plastic_empty | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | tools_box_b | default | toolbox_plastic_empty | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| toy_car_a | default | toy_truck | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | toy_sword | easter_egg_glow | toy | not listed |
 | toy_trike | default | toy_wood_large | not listed |
 | trash_bag_b | default | garbage_heap | not listed |
@@ -587,20 +635,21 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 | travel_bag_open_a | default | suitcase_packed | not listed |
 | tv_lcd_a | default | tv_flat | swaps: becomes DestroyablePhysicsObject for skin `any` (shot|envtarget|melee|explosion) |
 | tv_led_hang | no_signal | tv_flat | swaps: becomes DestroyablePhysicsObject for skin `any` (shot|envtarget|melee|explosion) |
-| tv_old | default | tv_crt | not listed |
-| vase_a | default | pottery | not listed |
-| vase_a | vase_b | pottery | not listed |
-| vase_a | vase_color_a | pottery | not listed |
-| vase_a | vase_color_e | pottery | not listed |
+| tv_old | default | tv_crt_small | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| vase_a | default | pottery | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| vase_a | vase_b | pottery | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| vase_a | vase_color_a | pottery | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
+| vase_a | vase_color_e | pottery | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | ventilation_hood_a | default | car_hood | not listed |
 | ventilation_hood_a | light_on | car_hood | not listed |
 | ventilation_hood_pipe_a | default | pipe_steel | not listed |
 | washbasin_pipe_a | default | pipe_steel | not listed |
+| washing_powder_a | default | washing_powder | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | water_bottle_a | default | bottle_plastic | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
 | water_dispenser_bottle_a | default | water_dispenser | swaps: becomes ChunkObject for skin `any` (shot|envtarget|melee|explosion) |
-| watering_can_a | default | watering_can | not listed |
+| watering_can_a | default | watering_can | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | watering_can_a | watering_can_color_b | watering_can | not listed |
-| watering_can_a | watering_can_color_d | watering_can | not listed |
+| watering_can_a | watering_can_color_d | watering_can | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | wooden_ammo_box_b | default | ammo_can | not listed |
 | wooden_box_a | default | crate_wood | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
 | wooden_box_b | default | crate_wood_small | not listed -> **OURS: PhysicsObject** (dlvr_clutter.scr) |
@@ -807,7 +856,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - flags: rolls
 - tokens: `can`, `soda_can`, `coke_can`, `beer_can`, `can_plastic`
 - parts: shell (steel_sheet, 100%)
-- meshes (8): can_a, can_b, can_c, cola_can, cola_can_use, collectable_can_a, loot_ok_can_a, opened_can
+- meshes (4): cola_can, cola_can_use, collectable_can_a, loot_ok_can_a
 
 ### coffee_can - ~ coffee / food tin, part full
 
@@ -826,7 +875,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - breaks into: glass shards (hazard)
 - tokens: `bottle`, `bottle_glass`, `wine_bottle`, `beer_bottle`, `bottle_trash`, `jar`
 - parts: body (glass, 85%, breakable); neck (glass, 15%, handle/breakable)
-- meshes (19): bottle_a, bottle_a_explosive, bottle_b, bottle_b_explosive, bottle_b_open, bottle_c, bottle_c_explosive, bottle_d, bottle_d_explosive, bottle_e, bottle_e_explosive, bottle_medi_a, bottle_trash_a, bottle_trash_b, bottle_trash_c, bottle_trash_d, lab_bottle_a, lab_bottle_b, loot_ok_bottle_d
+- meshes (13): bottle_a, bottle_a_explosive, bottle_b, bottle_b_explosive, bottle_b_open, bottle_c, bottle_c_explosive, bottle_d, bottle_d_explosive, bottle_e, bottle_e_explosive, bottle_medi_a, loot_ok_bottle_d
 
 ### bottle_fuel - ~ glass bottle of fuel (molotov / explosive bottle)
 
@@ -1613,7 +1662,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - flags: handle, conductive
 - tokens: `pot`, `cooking_pot`, `saucepan`
 - parts: shell (steel_sheet, 85%); handle (steel_mild, 15%, handle)
-- meshes (6): dlc_kitchen_pot_a, fire_pot, kitchen_pot_a, kitchen_pot_b, kitchen_pot_c, tea_pot_a
+- meshes (4): dlc_kitchen_pot_a, fire_pot, kitchen_pot_a, kitchen_pot_b
 
 ### pan_cast_iron - ~ cast-iron skillet
 
@@ -1631,7 +1680,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - flags: handle
 - tokens: `pan`, `frying_pan`
 - parts: shell (aluminium, 80%); handle (polymer, 20%, handle)
-- meshes (0): 
+- meshes (1): kitchen_pot_c
 
 ### kettle - ~ kettle, empty
 
@@ -1650,7 +1699,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - breaks into: shards
 - tokens: `plate`, `plates`, `dish`
 - parts: body (ceramic, 100%, breakable)
-- meshes (11): animal_plate_a, cleansing_infos_plates, dlc_container_plate_a, info_plate_a, info_plate_b, itrigger_tombstone_plate, lab_dish_a, plate_b, plate_c, plate_tray_a, warehouse_truss_a_plates
+- meshes (9): animal_plate_a, cleansing_infos_plates, dlc_container_plate_a, info_plate_a, info_plate_b, itrigger_tombstone_plate, plate_b, plate_c, warehouse_truss_a_plates
 
 ### mug - ~ mug
 
@@ -1669,7 +1718,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - breaks into: pottery shards
 - tokens: `pottery`, `vase`, `destroyable_pottery`, `clay_pot`
 - parts: shell (ceramic, 100%, breakable)
-- meshes (13): mc_vase_a, mc_vase_a_broken, mc_vase_b, mc_vase_b_broken, pottery_a, pottery_b, pottery_c, pottery_d, pottery_f, pottery_g, pottery_h, pottery_i, vase_a
+- meshes (11): mc_vase_a_broken, mc_vase_b_broken, pottery_a, pottery_b, pottery_c, pottery_d, pottery_f, pottery_g, pottery_h, pottery_i, vase_a
 
 ### vase_large - ~ large museum vase
 
@@ -1687,7 +1736,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - flags: conductive
 - tokens: `microwave`
 - parts: shell (steel_sheet, 80%); door (safety_glass, 20%, breakable)
-- meshes (0): 
+- meshes (1): int_microwave_a
 
 ### fridge - ~ fridge-freezer, empty
 
@@ -1809,7 +1858,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - flags: pierceable, flammable
 - tokens: `book`, `binder`, `clipboard`, `files`, `folder`, `notebook`
 - parts: body (paper, 100%, pierceable)
-- meshes (26): binder_a, book_a, book_anm, book_b, book_c, book_medi_a, book_medi_a_opened_a, book_medi_a_paper_a, book_medi_old_a, clipboard, collectable_files, files_a, files_b, files_c, files_d, files_e, files_f, files_g, files_h, files_i, files_j, files_k, files_l, guide_book_a, notebook_a, notebook_b
+- meshes (24): binder_a, book_anm, book_b, book_c, book_medi_a, book_medi_a_opened_a, book_medi_a_paper_a, book_medi_old_a, collectable_files, files_a, files_b, files_c, files_d, files_e, files_f, files_g, files_h, files_i, files_j, files_k, files_l, guide_book_a, notebook_a, notebook_b
 
 ### newspaper - ~ newspaper / papers
 
@@ -1852,7 +1901,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - confidence **estimate**
 - tokens: `helmet`, `bike_helmet`, `armored_helmet`
 - parts: shell (polymer, 100%)
-- meshes (8): chivalry_helmet, construction_helmet, headcover_bike_helmet, headcover_helmet, police_helmet_a, za_helmet_a, za_helmet_b, za_helmet_c
+- meshes (7): chivalry_helmet, headcover_bike_helmet, headcover_helmet, police_helmet_a, za_helmet_a, za_helmet_b, za_helmet_c
 
 ### skull - ~ human skull
 
@@ -1872,7 +1921,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - note: front-heavy: the forum quote 'weight so unevenly distributed'
 - tokens: `tv`, `television`, `crt_tv`, `tv_crt`, `camera_tv`
 - parts: tube (most of the weight, at the front) (glass_crt, 55%, breakable); shell (polymer, 45%)
-- meshes (2): camera_tv, tv_old
+- meshes (1): camera_tv
 
 ### tv_flat - ~ flat-screen TV
 
@@ -1890,7 +1939,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - flags: breakable
 - tokens: `monitor`, `crt_monitor`, `misc_objects_monitor`
 - parts: screen (glass_crt, 55%, breakable); shell (polymer, 45%)
-- meshes (4): monitor_a, monitor_a_hang, monitor_b, monitor_bracket_a
+- meshes (3): monitor_a, monitor_b, monitor_bracket_a
 
 ### computer_tower - ~ desktop computer tower
 
@@ -1915,7 +1964,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - confidence **estimate**
 - tokens: `phone`, `telephone`, `mobile`
 - parts: body (polymer, 100%)
-- meshes (3): mobile_phon_a, phone_a, phone_b
+- meshes (1): mobile_phon_a
 
 ### radio - ~ portable radio
 
@@ -1932,7 +1981,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - confidence **estimate**
 - tokens: `speaker`, `loudspeaker`, `amp`, `amplifier`
 - parts: shell (wood_plywood, 100%)
-- meshes (3): speaker_a, speaker_b, speaker_horn_a
+- meshes (2): speaker_a, speaker_horn_a
 
 ### typewriter - ~ typewriter
 
@@ -2163,9 +2212,9 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - **12.00 kg** as found (full + powder 7.0 kg), class `loose`, box, roll -, centre of mass (0.50, 0.25, 0.50) of the box
 - confidence **estimate**
 - flags: breakable
-- tokens: `pot_flower`, `flower_pot`, `pot_ficus`, `pot_palm`, `plant_pot`, `pot_ficus_single`, `pot_palm_single`, `pot_flower_in`
+- tokens: `pot_flower`, `flower_pot`, `flowerpot`, `pot_ficus`, `pot_palm`, `plant_pot`, `pot_ficus_single`, `pot_palm_single`, `pot_flower_in`
 - parts: shell (ceramic, 30%, breakable); soil (powder, 60%); the plant (wood_soft, 10%)
-- meshes (6): dlc_flower_pot_big_a, pot_ficus_a, pot_ficus_single_a, pot_flower_a, pot_flower_b, pot_flower_in_a
+- meshes (2): dlc_flower_pot_big_a, pot_flower_a
 
 ### watering_can - ~ metal watering can, empty
 
@@ -2194,7 +2243,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - breaks into: glass shards (hazard)
 - tokens: `glass`, `roof_b_glass`, `slums_glass`, `glass_pane`, `window_glass`, `destroyable_glass`, `glass_panel`
 - parts: panel (glass, 100%, breakable/hazard/sharp)
-- meshes (17): glass_breakable, glass_breakable_black, glass_microscope_slide_a_cutscene, museum_glass_floor_b_glass, ot_broken_glass_a, ot_broken_glass_b, ot_broken_glass_c, ot_glass_a, ot_office_glass_panel, ot_office_glass_panel_broken, ot_office_glass_panel_broken_b, ot_office_glass_panel_half, ot_office_glass_panel_half_broken, ot_office_glass_panel_quarter, slums_glass_a, slums_glass_b, wall_str_06_l0_dd_a_glass
+- meshes (16): glass_breakable, glass_breakable_black, museum_glass_floor_b_glass, ot_broken_glass_a, ot_broken_glass_b, ot_broken_glass_c, ot_glass_a, ot_office_glass_panel, ot_office_glass_panel_broken, ot_office_glass_panel_broken_b, ot_office_glass_panel_half, ot_office_glass_panel_half_broken, ot_office_glass_panel_quarter, slums_glass_a, slums_glass_b, wall_str_06_l0_dd_a_glass
 
 ### roof_destructible - ~ breakable roof section
 
@@ -2725,7 +2774,7 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - breaks into: glass shards (hazard)
 - tokens: `drinking_glass`
 - parts: body (glass, 100%, breakable)
-- meshes (2): glass_a, glass_b
+- meshes (4): cosmetics_g, glass_a, glass_b, shortglass
 
 ### battery_small - ~ small battery / tool battery pack
 
@@ -2988,17 +3037,19 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 
 ### planter_large - ~ large concrete planter with soil and a palm
 
-- **45.00 kg** as found (none), class `carry`, box, roll -, centre of mass (0.50, 0.20, 0.50) of the box
+- **250.00 kg** as found (none), class `heavy`, box, roll -, centre of mass (0.50, 0.20, 0.50) of the box
 - confidence **estimate**
+- note: the pot alone is 0.66 m across and 0.63 m high: about 140 litres of earth in concrete (45 kg before PP1)
 - tokens: `planter_large`
 - parts: shell (concrete, 50%); soil (powder, 35%); the palm (wood_soft, 15%)
-- meshes (2): pot_palm_a, pot_palm_single_a
+- meshes (0): 
 
 ### planter_metal - ~ metal planter with soil
 
-- **45.00 kg** as found (full), class `carry`, box, roll -, centre of mass (0.50, 0.30, 0.50) of the box
+- **300.00 kg** as found (full), class `heavy`, box, roll -, centre of mass (0.50, 0.30, 0.50) of the box
 - confidence **estimate**
 - flags: conductive
+- note: 0.8 m square, 0.67 m high, full of earth (45 kg before PP1)
 - tokens: `metal_pot`
 - parts: shell (steel_sheet, 20%); soil (powder, 80%)
 - meshes (2): metal_pot_a, metal_pot_b
@@ -3236,13 +3287,560 @@ A level places most clutter as **simple objects**: static instanced meshes the g
 - parts: shell (steel_sheet, 100%)
 - meshes (1): phone_shelter
 
+### chemicals_set - ~ a few plastic bottles of chemicals in one mesh
+
+- **1.40 kg** as found (part + liquid_chem 1.1 kg), class `loose`, box, roll -, centre of mass (0.50, 0.35, 0.50) of the box
+- confidence **estimate**
+- note: five pieces, 2.1 to 3.4 litres drawn: half full
+- tokens: `chemicals`
+- parts: shell (polymer_hdpe, 20%); what is left in them (liquid_chem, 80%)
+- meshes (5): chemicals_a, chemicals_b, chemicals_c, chemicals_d, chemicals_e
+
+### growler - ~ small glass jug, empty
+
+- **0.60 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.27 litres of glass drawn, surface Glass
+- tokens: `growler`
+- parts: body (glass, 100%, breakable)
+- meshes (1): growler
+
+### snack_box - ~ box of snacks
+
+- **2.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: pierceable, flammable, breakable
+- note: 3.3 litres, full
+- tokens: `snack_box`
+- parts: shell (cardboard, 100%, pierceable)
+- meshes (2): snack_box_a, snack_box_b
+
+### paper_roll - ~ roll of plotter paper
+
+- **5.50 kg** as found (none), class `loose`, cylinder, roll y, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: pierceable, flammable, rolls
+- note: 1.1 m long, 7.6 litres of wound paper at 0.75 kg a litre
+- tokens: `paper_roll`, `office_paper_roll`
+- parts: body (paper, 100%, pierceable)
+- meshes (1): office_paper_roll_a
+
+### hotdog - ~ hot dog
+
+- **0.20 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: `hotdog`
+- parts: body (foam, 100%)
+- meshes (1): hotdog_b
+
+### rope_post - ~ hotel rope post on a heavy foot
+
+- **9.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.18, 0.50) of the box
+- confidence **estimate**
+- flags: conductive
+- note: 1.1 m, foot 0.30 m wide, surface Metal
+- tokens: `pistil_hotel`
+- parts: base (steel_mild, 70%); post (steel_mild, 30%)
+- meshes (1): pistil_hotel_a
+
+### bollard_steel - ~ steel bollard, a tube
+
+- **25.00 kg** as found (none), class `loose`, cylinder, roll y, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: conductive
+- note: 1.0 m, 0.25 m across, a tube 4 mm thick; The Following only
+- tokens: `wl_bollard`
+- parts: body (steel_mild, 100%)
+- meshes (1): dlc_wl_bollard_a
+
+### road_barrier_plastic - ~ plastic road barrier, empty
+
+- **35.00 kg** as found (none), class `carry`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 2.1 m, surface Plastic, 75 litres drawn with its inside; The Following only
+- tokens: `road_barricade`
+- parts: shell (polymer_hdpe, 100%)
+- meshes (1): dlc_road_barricade
+
+### plant_pot_small - ~ small tray of earth with a plant
+
+- **5.00 kg** as found (full + powder 2.8 kg), class `loose`, box, roll -, centre of mass (0.50, 0.25, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.28 x 0.09 x 0.38 m without the leaves
+- tokens: 
+- parts: shell (ceramic, 35%, breakable); soil (powder, 55%); the plant (wood_soft, 10%)
+- meshes (1): pot_flower_in_a
+
+### plant_pot_large - ~ big flower box with a plant, light compost
+
+- **35.00 kg** as found (full + powder 17.5 kg), class `carry`, box, roll -, centre of mass (0.50, 0.20, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: a trough 0.48 x 0.17 x 0.94 m, a box 0.66 x 0.55 x 0.66 m with a plant 2.3 m tall; the box brim-full of wet earth would be 150 kg and more
+- tokens: 
+- parts: shell (ceramic, 35%, breakable); soil (powder, 50%); the plant (wood_soft, 15%)
+- meshes (2): pot_ficus_a, pot_flower_b
+
+### vase_tall - ~ tall stone vase, empty
+
+- **16.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box, scales from 0.1170 m3
+- confidence **estimate**
+- flags: breakable
+- breaks into: pottery shards
+- note: 0.81 m, a wall of 10 mm; the 1.2 m one 30 kg by its box
+- tokens: 
+- parts: shell (ceramic, 100%, breakable)
+- meshes (2): mc_vase_a, mc_vase_b
+
+### planter_wood - ~ wooden planter full of earth
+
+- **300.00 kg** as found (full + powder 255.0 kg), class `heavy`, box, roll -, centre of mass (0.50, 0.45, 0.50) of the box
+- confidence **estimate**
+- note: 0.96 x 0.72 x 0.95 m and 0.52 x 0.42 x 2.49 m
+- tokens: 
+- parts: shell (wood_soft, 15%); soil (powder, 85%)
+- meshes (2): flowerpot_a, flowerpot_b
+
+### plant_alone - ~ a plant without its pot
+
+- **10.00 kg** as found (none), class `fixed`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: 
+- parts: body (wood_soft, 100%)
+- meshes (6): flowerpot_a_flowers_b, flowerpot_a_flowers_c, flowerpot_b_flowers_a, flowerpot_b_flowers_b, pot_ficus_single_a, pot_palm_single_a
+
+### tv_crt_small - ~ small old television in a wooden case
+
+- **16.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.48, 0.60) of the box
+- confidence **estimate**
+- flags: breakable, conductive
+- note: 0.40 x 0.36 x 0.54 m, a 14 to 17 inch tube
+- tokens: 
+- parts: screen (glass_crt, 50%, breakable); shell (wood_plywood, 50%)
+- meshes (1): tv_old
+
+### vise_bench - ~ cast iron bench vise
+
+- **14.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: conductive
+- note: 4.3 litres drawn, castings are half hollow
+- tokens: `vise`
+- parts: body (cast_iron, 100%)
+- meshes (2): vise_a, vise_b
+
+### printer_laser - ~ laser printer
+
+- **9.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: `printer`
+- parts: shell (polymer, 100%)
+- meshes (1): printer_a
+
+### fax - ~ fax machine
+
+- **4.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: `fax`
+- parts: shell (polymer, 100%)
+- meshes (1): fax_a
+
+### coffee_machine - ~ coffee machine
+
+- **8.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: conductive
+- tokens: `coffee_machine`
+- parts: shell (steel_sheet, 100%)
+- meshes (1): coffee_machine_a
+
+### water_pack - ~ six bottles of water in film
+
+- **9.00 kg** as found (full + liquid_water 8.5 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 8.5 litres drawn
+- tokens: `welded_water`
+- parts: shell (polymer, 5%); water (liquid_water, 95%)
+- meshes (1): welded_water_a
+
+### pouffe - ~ large leather pouffe
+
+- **7.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: flammable
+- tokens: `pouffa`
+- parts: body (fabric_upholstery, 100%)
+- meshes (1): pouffa_a
+
+### crate_fruit_empty - ~ empty wooden fruit crate
+
+- **3.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable, flammable, stackable
+- note: 0.68 x 0.30 x 0.49 m of thin boards; only its empty skin is on our list
+- tokens: 
+- parts: panel (wood_soft, 100%, pierceable)
+- meshes (1): fruit_box
+
+### monitor_flat - ~ flat screen on a wall
+
+- **4.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.43 x 0.37 x 0.06 m; it had the 15 kg of a tube monitor
+- tokens: 
+- parts: screen (glass, 30%, breakable); shell (polymer, 70%)
+- meshes (1): monitor_a_hang
+
+### knife_stand - ~ wooden knife block
+
+- **1.50 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 2.0 litres of wood drawn with its slots
+- tokens: `knife_stand`
+- parts: body (wood_hard, 100%)
+- meshes (1): knife_stand_a
+
+### microscope - ~ microscope
+
+- **4.50 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.35, 0.50) of the box
+- confidence **estimate**
+- flags: handle, conductive
+- tokens: `microscope`
+- parts: base (cast_iron, 60%); body (steel_mild, 40%, handle)
+- meshes (2): glass_microscope_slide_a_cutscene, microscope_a
+
+### washing_powder - ~ box of washing powder, full
+
+- **2.00 kg** as found (full + powder 1.9 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 2.9 litres at 0.7 kg a litre
+- tokens: `washing_powder`
+- parts: shell (cardboard, 5%); powder (powder, 95%)
+- meshes (1): washing_powder_a
+
+### road_post_steel - ~ steel road post on a foot
+
+- **12.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.25, 0.50) of the box
+- confidence **estimate**
+- flags: conductive
+- note: 0.87 m high, foot 0.29 m
+- tokens: `road_barrier_d`
+- parts: base (steel_mild, 60%); post (steel_mild, 40%)
+- meshes (1): road_barrier_d
+
+### table_set - ~ salt, pepper and napkins on a tray
+
+- **0.60 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: `salt_cellar`
+- parts: body (steel_sheet, 100%)
+- meshes (2): salt_cellar_a, salt_cellar_b
+
+### bowl_plastic - ~ plastic washing bowl, empty
+
+- **0.80 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.51 m across
+- tokens: `bowl_a`
+- parts: shell (polymer, 100%)
+- meshes (4): blood_bowl_a, blood_bowl_a_blood, bowl_a, gutter_bowl_a
+
+### plant_pot_palm - ~ big round pot with a fan palm, light compost
+
+- **40.00 kg** as found (full + powder 24.0 kg), class `carry`, box, roll -, centre of mass (0.50, 0.13, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.66 m across, 0.65 m high, 93 litres drawn; it had the 250 kg of a concrete planter
+- tokens: 
+- parts: shell (ceramic, 30%, breakable); soil (powder, 60%); the plant (wood_soft, 10%)
+- meshes (1): pot_palm_a
+
+### plant_pot_roof - ~ clay pot with a bush
+
+- **18.00 kg** as found (full + powder 10.0 kg), class `loose`, box, roll -, centre of mass (0.50, 0.62, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.39 m across, 0.50 m high, 19.8 litres drawn; its leaves hang 0.8 m below its foot, so the box is no measure
+- tokens: 
+- parts: shell (ceramic, 35%, breakable); soil (powder, 55%); the plant (wood_soft, 10%)
+- meshes (1): roof_bush_a
+
+### plant_pot_roof_small - ~ small clay pot with a hanging bush
+
+- **3.00 kg** as found (full + powder 1.7 kg), class `loose`, box, roll -, centre of mass (0.50, 0.70, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.19 m across, 0.25 m high, 2.5 litres drawn
+- tokens: 
+- parts: shell (ceramic, 35%, breakable); soil (powder, 55%); the plant (wood_soft, 10%)
+- meshes (1): roof_bush_b
+
+### plant_pot_plastic - ~ house plant in a plastic pot
+
+- **6.00 kg** as found (full + powder 4.6 kg), class `loose`, box, roll -, centre of mass (0.50, 0.14, 0.50) of the box
+- confidence **estimate**
+- note: 0.25 m across, 0.25 m high, 10 litres drawn, surface Plastic: it does not break
+- tokens: 
+- parts: shell (polymer, 8%); soil (powder, 77%); the plant (wood_soft, 15%)
+- meshes (2): plant_a, plant_b
+
+### basin_enamel - ~ enamel wash basin, empty
+
+- **2.20 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.63 m across, 0.16 m deep, surface Metal
+- tokens: 
+- parts: shell (steel_sheet, 100%)
+- meshes (1): bowl_b
+
+### tub_tin - ~ tin wash tub with two grips, empty
+
+- **5.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: handle
+- note: 0.85 m across, 0.29 m deep
+- tokens: 
+- parts: shell (steel_sheet, 100%, handle)
+- meshes (1): tin_basin_a
+
+### tray_steel - ~ steel canteen tray
+
+- **0.80 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.35 x 0.49 m, surface Metal
+- tokens: 
+- parts: panel (steel_sheet, 100%)
+- meshes (1): plate_tray_a
+
+### china_small - ~ small china bowl or saucer
+
+- **0.25 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- tokens: 
+- parts: body (ceramic, 100%, breakable)
+- meshes (2): bowl_c, saucer_a
+
+### china_jar - ~ china sugar bowl with a lid
+
+- **0.50 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.10 m across, 0.12 m high
+- tokens: 
+- parts: body (ceramic, 100%, breakable)
+- meshes (1): sugar_bowl_a
+
+### teapot - ~ china teapot, empty
+
+- **1.20 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable, handle
+- tokens: 
+- parts: body (ceramic, 100%, breakable/handle)
+- meshes (1): tea_pot_a
+
+### tank_cone_steel - ~ sheet steel water tank, empty
+
+- **22.00 kg** as found (none), class `carry`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: conductive
+- note: 0.93 m across, 1.36 m high: 2.7 m2 of 1 mm sheet
+- tokens: 
+- parts: shell (steel_sheet, 100%)
+- meshes (1): water_tank_barricade_a
+
+### book_thick - ~ thick book
+
+- **0.90 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: pierceable, flammable
+- note: 0.17 x 0.04 x 0.22 m
+- tokens: 
+- parts: body (paper, 100%, pierceable)
+- meshes (1): book_a
+
+### phone_desk - ~ desk telephone
+
+- **0.90 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.27 x 0.06 x 0.31 m and 0.11 x 0.06 x 0.32 m
+- tokens: 
+- parts: shell (polymer, 100%)
+- meshes (2): phone_a, phone_b
+
+### clipboard - ~ clipboard with paper
+
+- **0.30 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: flammable
+- tokens: 
+- parts: panel (wood_plywood, 100%)
+- meshes (1): clipboard
+
+### speaker_small - ~ bookshelf speaker
+
+- **6.00 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.42 x 0.28 x 0.35 m
+- tokens: 
+- parts: shell (wood_plywood, 100%)
+- meshes (1): speaker_b
+
+### helmet_hard - ~ construction helmet
+
+- **0.40 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: 
+- parts: shell (polymer, 100%)
+- meshes (1): construction_helmet
+
+### dish_steel - ~ deep steel tray
+
+- **1.80 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.60 x 0.13 x 0.40 m, surface Metal
+- tokens: 
+- parts: shell (steel_sheet, 100%)
+- meshes (1): lab_dish_a
+
+### toy_truck - ~ big wooden toy truck
+
+- **1.50 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.28 x 0.35 x 0.65 m
+- tokens: 
+- parts: body (wood_soft, 100%)
+- meshes (2): toy_car_a, toy_car_b
+
+### deckchair - ~ wooden deck chair
+
+- **6.00 kg** as found (none), class `carry`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: flammable
+- note: 0.72 x 0.74 x 1.92 m
+- tokens: 
+- parts: frame (wood_hard, 100%)
+- meshes (1): deckchair_a
+
+### toiletry - ~ plastic bottle or jar of a bathroom, full
+
+- **0.45 kg** as found (full + liquid_water 0.4 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box, scales from 0.0011 m3
+- confidence **estimate**
+- note: 0.09 x 0.25 x 0.05 m
+- tokens: 
+- parts: shell (polymer, 15%); lotion (liquid_water, 85%)
+- meshes (5): cosmetics_b, cosmetics_c, cosmetics_d, cosmetics_e, cosmetics_f
+
+### spray_can_full - ~ spray can, full
+
+- **0.50 kg** as found (full + liquid_water 0.3 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: 
+- parts: shell (steel_sheet, 30%); spray (liquid_water, 70%)
+- meshes (1): cosmetics_a
+
+### sauce_bottle_glass - ~ glass bottle of sauce, full
+
+- **0.55 kg** as found (full + liquid_water 0.3 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.18 m high, surface Glass
+- tokens: 
+- parts: body (glass, 45%, breakable); sauce (liquid_water, 55%)
+- meshes (1): sauce_c
+
+### can_food_full - ~ big food tin, full
+
+- **2.00 kg** as found (full + liquid_water 1.8 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box, scales from 0.0024 m3
+- confidence **estimate**
+- note: 0.12 m across, 0.17 m high, 1.9 litres
+- tokens: 
+- parts: shell (steel_sheet, 12%); food (liquid_water, 88%)
+- meshes (3): can_a, can_b, can_c
+
+### can_food_open - ~ empty food tin with a spoon
+
+- **0.20 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: 
+- parts: shell (steel_sheet, 100%)
+- meshes (1): opened_can
+
+### packet_powder - ~ packet of sugar or coffee, full
+
+- **1.00 kg** as found (full + powder 1.0 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- tokens: 
+- parts: shell (paper, 3%); sugar (powder, 97%)
+- meshes (1): loot_sugar_a
+
+### bottle_bleach - ~ plastic bottle of bleach, full
+
+- **2.20 kg** as found (full + liquid_chem 2.1 kg), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 2.5 litres drawn
+- tokens: 
+- parts: shell (polymer_hdpe, 5%); bleach (liquid_chem, 95%)
+- meshes (1): loot_bleach_a
+
+### box_ironware - ~ small box of nails, batteries or scrap
+
+- **2.50 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box, scales from 0.0024 m3
+- confidence **estimate**
+- note: 0.25 x 0.08 x 0.12 m
+- tokens: 
+- parts: body (steel_mild, 100%)
+- meshes (3): loot_batteries_a, loot_metal_scraps, loot_nails_a
+
+### bottle_broken - ~ half of a broken glass bottle
+
+- **0.25 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.09 x 0.09 x 0.13 m, neck or foot with jagged edges
+- tokens: 
+- parts: body (glass, 100%, sharp)
+- meshes (3): bottle_trash_a, bottle_trash_b, bottle_trash_c
+
+### bottle_broken_big - ~ foot of a big broken glass bottle
+
+- **0.60 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- note: 0.17 m across and high
+- tokens: 
+- parts: body (glass, 100%, sharp)
+- meshes (1): bottle_trash_d
+
+### bottle_lab - ~ dark glass bottle of a laboratory
+
+- **0.45 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.09 m across, 0.16 m high, empty
+- tokens: 
+- parts: body (glass, 100%, breakable)
+- meshes (1): lab_bottle_b
+
+### bottle_lab_big - ~ big flat glass bottle of a laboratory
+
+- **0.80 kg** as found (none), class `loose`, box, roll -, centre of mass (0.50, 0.50, 0.50) of the box
+- confidence **estimate**
+- flags: breakable
+- note: 0.13 x 0.26 x 0.07 m, empty
+- tokens: 
+- parts: body (glass, 100%, breakable)
+- meshes (1): lab_bottle_a
+
 ## Unknown meshes met in play (add these first)
 
 none
 
 ## Unknown prop-like meshes with a game preset
 
-bowl_b, chemicals_a, chemicals_b, chemicals_c, dlc_road_barricade, dlc_wl_bollard_a, growler, hotdog_b, museum_catwalk_a, museum_catwalk_b, museum_catwalk_corner, office_paper_roll_a, ot_baldachain_fabric_a, paper_box, pistil_hotel_a, snack_box_b, tin_basin_a, tin_bathtub_a, ve_sedan_c, water_tank_barricade_a, wooden_toilet_a
+museum_catwalk_a, museum_catwalk_b, museum_catwalk_corner, ot_baldachain_fabric_a, paper_box, tin_bathtub_a, ve_sedan_c, wooden_toilet_a
 
 ## The game's prop presets
 

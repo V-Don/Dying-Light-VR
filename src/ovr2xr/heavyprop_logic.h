@@ -26,6 +26,12 @@ inline float Dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline V3 Cross(V3 a, V3 b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
 inline float Len(V3 a) { return std::sqrt(Dot(a, a)); }
 inline V3 Norm(V3 a) { const float l = Len(a); return l > 1e-6f ? Mul(a, 1.0f / l) : V3{}; }
+// ---- TH1: a thrown prop flies without turning until it meets something ----
+constexpr float kThrownMps = 1.5f;   // let go slower than this: put down or dropped, it falls as it likes
+constexpr float kFlySpin = 0.15f;    // rad/s
+// contacts = what its body touches now; rise = how much its up speed grew since the last look (gravity only takes away). At the let-go it may still touch
+// what it stood on.
+inline bool FlightOver(float s, int contacts, float rise) { return s > 4.0f || (s > 0.10f && (contacts > 0 || rise > 1.5f)); }
 inline bool Finite(V3 a) { return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(a.z); }
 
 // ---- what the object is (from its local bounding box and mass) ----
@@ -215,6 +221,23 @@ inline bool PressNow(LatePress& p, bool down, bool owned, unsigned long long now
     if (!down || (p.open && now - p.at > kLatePressMs)) { p.open = false; }
     if (!p.open || owned) { return false; }
     p.open = false;
+    return true;
+}
+
+// ONE SQUEEZE IS ENOUGH (round 22): the closing hand turns a static thing into a prop, but the squeeze lands in the same instant and the prop is known only
+// 30-130 ms later: PressNow had asked, found nothing and was used up (test 20, 16:51:29.479 and 16:54:42.295). So a squeeze that found nothing stays good for
+// kSwapWaitMs after this hand's own swap, for as long as the hand stays closed. An open hand takes nothing, and one squeeze takes one prop.
+constexpr unsigned long long kSwapWaitMs = 600, kSwapBeforeMs = 400;   // the swap comes a little before the press (at a quarter squeeze) or right after it
+struct SwapWait { bool missed = false; unsigned long long at = 0; };
+// pressed = PressNow said yes now; found = there is a prop to take now; free = no other layer has this hand. True = take the prop now.
+inline bool TakeNow(SwapWait& w, bool pressed, bool down, bool found, bool free, unsigned long long swapMs, unsigned long long now)
+{
+    if (!down) { w.missed = false; return false; }
+    if (pressed) { w.missed = !found; w.at = now; return found; }
+    if (!w.missed) { return false; }
+    if (!free || now - w.at > kSwapWaitMs + kSwapBeforeMs) { w.missed = false; return false; }
+    if (!swapMs || now - swapMs > kSwapWaitMs || swapMs + kSwapBeforeMs < w.at || !found) { return false; }
+    w.missed = false;
     return true;
 }
 

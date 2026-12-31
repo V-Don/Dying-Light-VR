@@ -9,7 +9,7 @@
 
 namespace dlvr {
 
-extern bool PhysLiveProbe;   // physics_live_probe - the [LIVE] probe (log only). DEFAULT ON
+extern bool PhysLiveProbe;   // physics_live_probe - the [LIVE] probe (log only). DEFAULT OFF since CP1 (2026-12-29)
 
 void LiveProbeTick(uintptr_t player);
 

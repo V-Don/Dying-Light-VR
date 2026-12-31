@@ -127,6 +127,17 @@ for _why, _pairs in (
     ("taken off our list: 480 kg and up, no hand moves it", "trash_container_a_new:default trash_container_a_top:default trash_container_b_bags:bluebag "
      "trash_container_b_bags:default furniture_table_b:default furniture_table_c_stone:default furniture_table_d_stone:default treasure_table:default"),
     ("taken off our list: a garbage heap is not one object", "trash_stock_a:default ot_garbage_container_a_trash:default"),
+    # PP1 (round 20): every pot, planter and vase of the open maps is on the list or here
+    ("taken off our list: a wooden planter 0.96 m square full of earth, no hand moves it and it is no clay pot", "flowerpot_b:default"),
+    ("taken off our list: only the plants, their planter is another mesh and stays", "flowerpot_b_flowers_a:default flowerpot_b_flowers_a:default_no_wind "
+     "flowerpot_b_flowers_b:default pot_ficus_single_a:default"),
+    ("not a pot for a hand: only the plants, their planter is another mesh", "flowerpot_a_flowers_b:default flowerpot_a_flowers_c:default pot_palm_single_a:default"),
+    ("not a pot for a hand: a planter of 250 kg and more", "flowerpot_a:default metal_pot_a:default metal_pot_b:default"),
+    # LP1 (round 22)
+    ("not a pot for a hand: a clay jar of 252 litres full of earth, over 100 kg", "di_flowerpotclaya:default"),
+    ("not a pot for a hand: a window box 1.5 m long that hangs on its wall", "dlc_flower_pot_big_a:default"),
+    ("its fallen leaves lie on the floor round it and are part of the mesh: lifted, they would hang in the air", "dead_flower_a:default"),
+    ("not a pot: the shards of one", "mc_vase_a_broken:default mc_vase_b_broken:default"),
     ("not added to our list (MAIN, c4)", "dvd_a:default dvd_movie_closed:default dvd_movie_closed:dvd_a dvd_movie_closed:dvd_b dvd_movie_closed:dvd_c "
      "dvd_movie_closed:dvd_d dvd_movie_closed:dvd_e dvd_movie_closed:dvd_f dvd_movie_closed:mothers_day_quest dvd_movie_open:default"),
 ):
@@ -135,6 +146,14 @@ CLUTTER_KEEP = {("operation_table_a", "default"): "80 kg: it can be shoved (MAIN
                 ("brick_a", "default"): "Jay, test 15: the concrete block; only The Following's list has it (P14)"}      # on the list although its family is not a clutter family
 # shot | player | vehicle | melee | explosion | ai (not spawn: that would swap every copy at level load)
 CLUTTER_REASON = 1 | 2 | 4 | 16 | 32 | 128
+# V1.3 D (Jay 2026-12-29: "clay potted plants on the roof tops and on edges ... act like a small firework when they break"): these families are declared as the
+# game's BREAKABLE (ChunkObject), as its own pottery_a is. Broken by a shot, a vehicle, a blow or a blast; no touch of the player or an AI sets one loose.
+# BR3 (Jay 2026-12-29: "Tube, or TV monitors should break"): the screens with presets of ours, the cups with the game's own bottle preset, as its cup_b.
+CHUNK_PRESETS = {**dict.fromkeys(("plant_pot", "plant_pot_small", "plant_pot_large", "plant_pot_palm", "plant_pot_roof", "plant_pot_roof_small", "pottery", "vase_tall"), "dlvr_pot.chs"),
+                 "monitor_crt": "dlvr_monitor.chs", "tv_crt_small": "dlvr_tv.chs", "mug": "destroyable_bottle.chs",
+                 **dict.fromkeys(("china_small", "china_jar", "teapot", "glass_drinking", "sauce_bottle_glass", "plate", "bottle_lab", "bottle_lab_big"), "destroyable_bottle.chs")}
+CHUNK_FAMILIES = set(CHUNK_PRESETS)
+CHUNK_REASON = 1 | 4 | 16 | 32
 # GAME CLASSES THAT KEEP THE ENGINE'S MASS (plan P0.3; test 29: an ExplodingObject gas cylinder written to 140 kg flew off its own blast at
 # 8.1 m/s as a 140 kg missile). The game carries, throws and launches these itself (explodingobject.pre: m_IsCarriable, m_PhysicsEffectRatio),
 # tuned to its own masses. Their family data (parts, material, hold) still applies; only the engine's mass is left alone.
@@ -820,7 +839,7 @@ fam("engine_block", "~ engine block (4-cylinder, bare)", ["engine_block", "engin
     conf="estimate")
 fam("exhaust", "~ exhaust pipe and silencer", ["exhaust", "muffler"], 10.0, [P("body", "steel_sheet")], cls="vehicle_part",
     shape="cylinder", conf="estimate")
-fam("plant_pot", "~ plant pot with soil and a plant", ["pot_flower", "flower_pot", "pot_ficus", "pot_palm", "plant_pot",
+fam("plant_pot", "~ plant pot with soil and a plant", ["pot_flower", "flower_pot", "flowerpot", "pot_ficus", "pot_palm", "plant_pot",
                                                        "pot_ficus_single", "pot_palm_single", "pot_flower_in"], 12.0, [
     P("shell", "ceramic", (0, 0, 0, 1, 0.5, 1), 0.3, ("breakable",)),
     P("contents", "powder", (0.05, 0.02, 0.05, 0.95, 0.45, 0.95), 0.6, (), "soil"),
@@ -1032,12 +1051,13 @@ fam("lamp_large", "~ large lamp on an arm", ["lamp_large"], 15.0, [P("post", "st
     flags=("conductive", "breakable"), conf="estimate")
 fam("sign_neon_large", "~ large neon letter sign (steel and glass)", ["jump_hotel_sign"], 40.0, [
     P("frame", "steel_mild", share=0.8), P("screen", "glass", share=0.2, flags=("breakable",))], cls="carry", flags=("conductive", "breakable"), conf="estimate")
-fam("planter_large", "~ large concrete planter with soil and a palm", ["planter_large"], 45.0, [
+fam("planter_large", "~ large concrete planter with soil and a palm", ["planter_large"], 250.0, [
     P("shell", "concrete", (0.25, 0, 0.25, 0.75, 0.25, 0.75), 0.5), P("contents", "powder", (0.3, 0.02, 0.3, 0.7, 0.23, 0.7), 0.35, (), "soil"),
-    P("body", "wood_soft", (0.2, 0.25, 0.2, 0.8, 1, 0.8), 0.15, (), "the palm")], cls="carry", com=(0.5, 0.20, 0.5), conf="estimate")
-fam("planter_metal", "~ metal planter with soil", ["metal_pot"], 45.0, [
-    P("shell", "steel_sheet", (0, 0, 0, 1, 0.6, 1), 0.2), P("contents", "powder", (0.05, 0.02, 0.05, 0.95, 0.5, 0.95), 0.8, (), "soil")], cls="carry",
-    fill="full", com=(0.5, 0.30, 0.5), flags=("conductive",), conf="estimate")
+    P("body", "wood_soft", (0.2, 0.25, 0.2, 0.8, 1, 0.8), 0.15, (), "the palm")], cls="heavy", com=(0.5, 0.20, 0.5), conf="estimate",
+    note="the pot alone is 0.66 m across and 0.63 m high: about 140 litres of earth in concrete (45 kg before PP1)")
+fam("planter_metal", "~ metal planter with soil", ["metal_pot"], 300.0, [
+    P("shell", "steel_sheet", (0, 0, 0, 1, 0.6, 1), 0.2), P("contents", "powder", (0.05, 0.02, 0.05, 0.95, 0.5, 0.95), 0.8, (), "soil")], cls="heavy",
+    fill="full", com=(0.5, 0.30, 0.5), flags=("conductive",), conf="estimate", note="0.8 m square, 0.67 m high, full of earth (45 kg before PP1)")
 fam("cushion_large", "~ large floor cushion", ["cushion_large"], 2.5, [P("body", "cloth", flags=("pierceable",))], flags=("pierceable", "flammable"), conf="estimate")
 fam("slab_concrete", "~ concrete plate 1.2 x 2.3 m", ["slab_concrete"], 970.0, [P("body", "concrete")], cls="heavy", shape="panel", conf="estimate",
     note="volume 0.405 m3 x 2400 kg/m3")
@@ -1168,7 +1188,6 @@ pin("table_wood_large", "volume; material furniture_table_b_wood (treasure_table
 pin("hospital_bed", "an operating table on its column", "operation_table_a")
 pin("lamp_large", "size", "lamp_b lamp_pot_a ot_jump_lamp_b ot_jump_lamp_b_dam lab_lamp_a")
 pin("detector_small", "size 0.13 x 0.02 m", "alarm_lamp_b")
-pin("planter_large", "size; material pot_palm_concrete", "pot_palm_a pot_palm_single_a")
 pin("cushion_large", "size 0.96 x 0.51 m, material dlc_pillow_a", "dlc_pillow_a")
 # --- street and building
 pin("wheel_wood", "surface Wood; 1.07 m across", "medi_cart_wheel_a cart_wheel_b")
@@ -1204,3 +1223,155 @@ pin("block_cmu", "0.20 x 0.20 x 0.42 m = 8 x 8 x 16 in; texture brick_a_dif: gre
 pin("block_cmu_12", "0.54 x 0.35 x 0.20 m, drawn with open cells, the same texture; the game's 'Carriable Brick'", "brick_ho brick_hq")
 pin("block_cmu", "the single blocks a broken dlc_pallet_brick leaves: each is brick_a's 16.3 L, its material bricks_a (#01 is the wooden pallet)",
     " ".join("dlc_pallet_brick#%02d" % i for i in range(2, 24)))
+# --- AP1 (round 20, 2026-12-29): things the game makes loose that no kind knew, found by throw_rules.py. Litres = the drawn triangles' own volume.
+_PLASTIC_GLASS = ("breakable",)
+fam("chemicals_set", "~ a few plastic bottles of chemicals in one mesh", ["chemicals"], 1.4, [
+    P("shell", "polymer_hdpe", (0, 0, 0, 1, 1, 1), 0.2), P("contents", "liquid_chem", (0.05, 0.02, 0.05, 0.95, 0.5, 0.95), 0.8, (), "what is left in them")],
+    fill="part", contents=("liquid_chem", 1.1), com=(0.5, 0.35, 0.5), conf="estimate", note="five pieces, 2.1 to 3.4 litres drawn: half full")
+fam("growler", "~ small glass jug, empty", ["growler"], 0.6, [P("body", "glass", flags=_PLASTIC_GLASS)], flags=_PLASTIC_GLASS, conf="estimate",
+    note="0.27 litres of glass drawn, surface Glass")
+fam("snack_box", "~ box of snacks", ["snack_box"], 2.0, [P("shell", "cardboard", flags=("pierceable",))], flags=_PAPERY, conf="estimate", note="3.3 litres, full")
+fam("paper_roll", "~ roll of plotter paper", ["paper_roll", "office_paper_roll"], 5.5, [P("body", "paper", flags=("pierceable",))], roll="y", shape="cylinder",
+    flags=("pierceable", "flammable", "rolls"), conf="estimate", note="1.1 m long, 7.6 litres of wound paper at 0.75 kg a litre")
+fam("hotdog", "~ hot dog", ["hotdog"], 0.2, [P("body", "foam")], conf="estimate")
+fam("rope_post", "~ hotel rope post on a heavy foot", ["pistil_hotel"], 9.0, [P("base", "steel_mild", (0, 0, 0, 1, 0.1, 1), 0.7), P("post", "steel_mild", (0.35, 0.1, 0.35, 0.65, 1, 0.65), 0.3)],
+    com=(0.5, 0.18, 0.5), flags=("conductive",), conf="estimate", note="1.1 m, foot 0.30 m wide, surface Metal")
+fam("bollard_steel", "~ steel bollard, a tube", ["wl_bollard"], 25.0, [P("body", "steel_mild")], flags=("conductive",), roll="y", shape="cylinder", conf="estimate",
+    note="1.0 m, 0.25 m across, a tube 4 mm thick; The Following only")
+fam("road_barrier_plastic", "~ plastic road barrier, empty", ["road_barricade"], 35.0, [P("shell", "polymer_hdpe")], cls="carry", conf="estimate",
+    note="2.1 m, surface Plastic, 75 litres drawn with its inside; The Following only")
+fam("plant_pot_small", "~ small tray of earth with a plant", [], 5.0, [
+    P("shell", "ceramic", (0, 0, 0, 1, 0.5, 1), 0.35, ("breakable",)), P("contents", "powder", (0.05, 0.02, 0.05, 0.95, 0.45, 0.95), 0.55, (), "soil"),
+    P("body", "wood_soft", (0.2, 0.5, 0.2, 0.8, 1, 0.8), 0.1, (), "the plant")], fill="full", contents=("powder", 2.8), com=(0.5, 0.25, 0.5), flags=("breakable",), conf="estimate",
+    note="0.28 x 0.09 x 0.38 m without the leaves")
+pin("plant_pot_small", "AP1: the tray is 0.28 x 0.09 x 0.38 m, 2.8 litres; it had the 12 kg of a pot 0.28 m across and 0.24 m high", "pot_flower_in_a")
+# --- PP1 (round 20): the pots, by what is drawn of the pot itself without its leaves
+fam("plant_pot_large", "~ big flower box with a plant, light compost", [], 35.0, [
+    P("shell", "ceramic", (0, 0, 0, 1, 0.4, 1), 0.35, ("breakable",)), P("contents", "powder", (0.05, 0.02, 0.05, 0.95, 0.35, 0.95), 0.5, (), "soil"),
+    P("body", "wood_soft", (0.2, 0.4, 0.2, 0.8, 1, 0.8), 0.15, (), "the plant")], cls="carry", fill="full", contents=("powder", 17.5), com=(0.5, 0.20, 0.5), flags=("breakable",),
+    conf="estimate", note="a trough 0.48 x 0.17 x 0.94 m, a box 0.66 x 0.55 x 0.66 m with a plant 2.3 m tall; the box brim-full of wet earth would be 150 kg and more")
+pin("plant_pot_large", "PP1: size of the pot without its leaves (12 kg before)", "pot_ficus_a pot_flower_b")
+fam("vase_tall", "~ tall stone vase, empty", [], 16.0, [P("shell", "ceramic", flags=("breakable",))], refVol=0.117, flags=("breakable",), breaks="pottery shards", conf="estimate",
+    note="0.81 m, a wall of 10 mm; the 1.2 m one 30 kg by its box")
+pin("vase_tall", "PP1: 0.81 and 1.20 m tall, surface Stone (3 kg before)", "mc_vase_a mc_vase_b")
+fam("planter_wood", "~ wooden planter full of earth", [], 300.0, [P("shell", "wood_soft", (0, 0, 0, 1, 1, 1), 0.15), P("contents", "powder", (0.05, 0.02, 0.05, 0.95, 0.9, 0.95), 0.85, (), "soil")],
+    cls="heavy", fill="full", contents=("powder", 255.0), com=(0.5, 0.45, 0.5), conf="estimate", note="0.96 x 0.72 x 0.95 m and 0.52 x 0.42 x 2.49 m")
+pin("planter_wood", "PP1: surface Wood, size", "flowerpot_b flowerpot_a")
+fam("plant_alone", "~ a plant without its pot", [], 10.0, [P("body", "wood_soft")], cls="fixed", conf="estimate")
+pin("plant_alone", "PP1: nothing but leaves and stems is drawn", "pot_ficus_single_a pot_palm_single_a flowerpot_b_flowers_a flowerpot_b_flowers_b flowerpot_a_flowers_b flowerpot_a_flowers_c")
+# --- AP3 batch 1 (round 20): loose heavy things of the open maps (candidates.md)
+fam("tv_crt_small", "~ small old television in a wooden case", [], 16.0, [P("screen", "glass_crt", (0.05, 0.05, 0.6, 0.95, 0.95, 1), 0.5, ("breakable",)), P("shell", "wood_plywood", (0, 0, 0, 1, 1, 1), 0.5)],
+    com=(0.5, 0.48, 0.6), flags=("breakable", "conductive"), conf="estimate", note="0.40 x 0.36 x 0.54 m, a 14 to 17 inch tube")
+pin("tv_crt_small", "size; surface Wood (it had the 37 kg of a 27 in one)", "tv_old")
+fam("vise_bench", "~ cast iron bench vise", ["vise"], 14.0, [P("body", "cast_iron")], flags=("conductive",), conf="estimate", note="4.3 litres drawn, castings are half hollow")
+fam("printer_laser", "~ laser printer", ["printer"], 9.0, [P("shell", "polymer")], conf="estimate")
+fam("fax", "~ fax machine", ["fax"], 4.0, [P("shell", "polymer")], conf="estimate")
+fam("coffee_machine", "~ coffee machine", ["coffee_machine"], 8.0, [P("shell", "steel_sheet")], flags=("conductive",), conf="estimate")
+fam("water_pack", "~ six bottles of water in film", ["welded_water"], 9.0, [P("shell", "polymer", (0, 0, 0, 1, 1, 1), 0.05), P("contents", "liquid_water", (0.02, 0.02, 0.02, 0.98, 0.9, 0.98), 0.95, (), "water")],
+    fill="full", contents=("liquid_water", 8.5), conf="estimate", note="8.5 litres drawn")
+fam("pouffe", "~ large leather pouffe", ["pouffa"], 7.0, [P("body", "fabric_upholstery")], flags=("flammable",), conf="estimate")
+fam("crate_fruit_empty", "~ empty wooden fruit crate", [], 3.0, [P("panel", "wood_soft", flags=("pierceable",))], flags=("breakable", "flammable", "stackable"), conf="estimate",
+    note="0.68 x 0.30 x 0.49 m of thin boards; only its empty skin is on our list")
+pin("crate_fruit_empty", "the skin that is on our list is the empty one", "fruit_box")
+pin("pan_aluminium", "size 0.39 x 0.04 x 0.23 m: a flat pan", "kitchen_pot_c")
+# AP3: chosen one by one (candidates.md), not by family: gen_propphys.py proposes no drop for them
+HAND_PICKED = set("tv_old monitor_b computer_a speaker_a vise_b int_microwave_a printer_a coffee_machine_a welded_water_a hookah_a books_d "
+                  "kitchen_pot_a kitchen_pot_b kitchen_pot_c fruit_box pouffa_a fax_a "
+                  "lamp_workbench_a hotel_bed_lamp kettle_a breadbox_a knife_stand_a watering_can_a microscope_a washing_powder_a "
+                  "road_barrier_d salt_cellar_a coffee_can_a cup_a cup_c bowl_a".split())
+fam("monitor_flat", "~ flat screen on a wall", [], 4.0, [P("screen", "glass", (0, 0, 0.6, 1, 1, 1), 0.3, ("breakable",)), P("shell", "polymer", (0, 0, 0, 1, 1, 0.6), 0.7)],
+    flags=("breakable",), conf="estimate", note="0.43 x 0.37 x 0.06 m; it had the 15 kg of a tube monitor")
+pin("monitor_flat", "size: 6 cm thick", "monitor_a_hang")
+# --- AP3 batch 2 (round 20): smaller things for one hand (candidates.md)
+fam("knife_stand", "~ wooden knife block", ["knife_stand"], 1.5, [P("body", "wood_hard")], conf="estimate", note="2.0 litres of wood drawn with its slots")
+fam("microscope", "~ microscope", ["microscope"], 4.5, [P("base", "cast_iron", (0, 0, 0, 1, 0.3, 1), 0.6), P("body", "steel_mild", (0.2, 0.3, 0.1, 0.8, 1, 0.9), 0.4, ("handle",))],
+    com=(0.5, 0.35, 0.5), flags=("handle", "conductive"), conf="estimate")
+fam("washing_powder", "~ box of washing powder, full", ["washing_powder"], 2.0, [P("shell", "cardboard", (0, 0, 0, 1, 1, 1), 0.05), P("contents", "powder", (0.02, 0.02, 0.02, 0.98, 0.9, 0.98), 0.95, (), "powder")],
+    fill="full", contents=("powder", 1.9), conf="estimate", note="2.9 litres at 0.7 kg a litre")
+fam("road_post_steel", "~ steel road post on a foot", ["road_barrier_d"], 12.0, [P("base", "steel_mild", (0, 0, 0, 1, 0.1, 1), 0.6), P("post", "steel_mild", (0.3, 0.1, 0.3, 0.7, 1, 0.7), 0.4)],
+    com=(0.5, 0.25, 0.5), flags=("conductive",), conf="estimate", note="0.87 m high, foot 0.29 m")
+fam("table_set", "~ salt, pepper and napkins on a tray", ["salt_cellar"], 0.6, [P("body", "steel_sheet")], conf="estimate")
+fam("bowl_plastic", "~ plastic washing bowl, empty", ["bowl_a"], 0.8, [P("shell", "polymer")], conf="estimate", note="0.51 m across")
+# --- LP1 (round 22, Jay 2026-12-29: "alot of potteted plants to be able to pick them up and throw"): the pot without its leaves, light compost
+_POT = lambda s, c, top: [P("shell", "ceramic", (0, 0, 0, 1, top, 1), s, ("breakable",)), P("contents", "powder", (0.05, 0.02, 0.05, 0.95, top * 0.9, 0.95), c, (), "soil"),
+                          P("body", "wood_soft", (0.2, top, 0.2, 0.8, 1, 0.8), 1 - s - c, (), "the plant")]
+fam("plant_pot_palm", "~ big round pot with a fan palm, light compost", [], 40.0, _POT(0.3, 0.6, 0.27), cls="carry", fill="full", contents=("powder", 24.0), com=(0.5, 0.13, 0.5), flags=("breakable",),
+    conf="estimate", note="0.66 m across, 0.65 m high, 93 litres drawn; it had the 250 kg of a concrete planter")
+pin("plant_pot_palm", "LP1: size of the pot without its leaves", "pot_palm_a")
+fam("plant_pot_roof", "~ clay pot with a bush", [], 18.0, _POT(0.35, 0.55, 0.85), fill="full", contents=("powder", 10.0), com=(0.5, 0.62, 0.5), flags=("breakable",),
+    conf="estimate", note="0.39 m across, 0.50 m high, 19.8 litres drawn; its leaves hang 0.8 m below its foot, so the box is no measure")
+pin("plant_pot_roof", "LP1: the octagonal pot of the roofs and terraces", "roof_bush_a")
+fam("plant_pot_roof_small", "~ small clay pot with a hanging bush", [], 3.0, _POT(0.35, 0.55, 0.8), fill="full", contents=("powder", 1.7), com=(0.5, 0.7, 0.5), flags=("breakable",),
+    conf="estimate", note="0.19 m across, 0.25 m high, 2.5 litres drawn")
+pin("plant_pot_roof_small", "LP1: size of the pot without its leaves", "roof_bush_b")
+fam("plant_pot_plastic", "~ house plant in a plastic pot", [], 6.0, [P("shell", "polymer", (0, 0, 0, 1, 0.28, 1), 0.08), P("contents", "powder", (0.05, 0.02, 0.05, 0.95, 0.25, 0.95), 0.77, (), "soil"),
+    P("body", "wood_soft", (0.2, 0.28, 0.2, 0.8, 1, 0.8), 0.15, (), "the plant")], fill="full", contents=("powder", 4.6), com=(0.5, 0.14, 0.5), conf="estimate", note="0.25 m across, 0.25 m high, 10 litres drawn, surface Plastic: it does not break")
+pin("plant_pot_plastic", "LP1: size of the pot without its leaves; surface Plastic", "plant_a plant_b")
+HAND_PICKED |= set("pot_palm_a roof_bush_a roof_bush_b plant_a plant_b".split())
+# --- LP2 (round 22, Jay 2026-12-29: "some bowls"): bowls and china, and what only The Following's own list made loose
+fam("basin_enamel", "~ enamel wash basin, empty", [], 2.2, [P("shell", "steel_sheet")], conf="estimate", note="0.63 m across, 0.16 m deep, surface Metal")
+pin("basin_enamel", "LP2: size, surface Metal", "bowl_b")
+fam("tub_tin", "~ tin wash tub with two grips, empty", [], 5.0, [P("shell", "steel_sheet", flags=("handle",))], flags=("handle",), conf="estimate", note="0.85 m across, 0.29 m deep")
+pin("tub_tin", "LP2: size, surface Metal", "tin_basin_a")
+fam("tray_steel", "~ steel canteen tray", [], 0.8, [P("panel", "steel_sheet")], conf="estimate", note="0.35 x 0.49 m, surface Metal")
+pin("tray_steel", "LP2: surface Metal (it had a china plate's data)", "plate_tray_a")
+fam("china_small", "~ small china bowl or saucer", [], 0.25, [P("body", "ceramic", flags=("breakable",))], flags=("breakable",), conf="estimate")
+pin("china_small", "LP2: size, surface Stone", "bowl_c saucer_a")
+fam("china_jar", "~ china sugar bowl with a lid", [], 0.5, [P("body", "ceramic", flags=("breakable",))], flags=("breakable",), conf="estimate", note="0.10 m across, 0.12 m high")
+pin("china_jar", "LP2: size, surface Glass (it had a plastic washing bowl's data)", "sugar_bowl_a")
+fam("teapot", "~ china teapot, empty", [], 1.2, [P("body", "ceramic", flags=("breakable", "handle"))], flags=("breakable", "handle"), conf="estimate")
+pin("teapot", "LP2: materials porcelain_a, ceramic_a (it had a steel pot's data)", "tea_pot_a")
+fam("tank_cone_steel", "~ sheet steel water tank, empty", [], 22.0, [P("shell", "steel_sheet")], cls="carry", flags=("conductive",), conf="estimate", note="0.93 m across, 1.36 m high: 2.7 m2 of 1 mm sheet")
+pin("tank_cone_steel", "LP2: size, surface Metal", "water_tank_barricade_a")
+HAND_PICKED |= set("bowl_b bowl_c tin_basin_a sugar_bowl_a tea_pot_a dlc_kitchen_pot_a plate_tray_a saucer_a chair_folding_a barrel_plastic_a water_tank_barricade_a".split())
+# --- LP3 (round 22): the wide pass by number placed and by what a hand reaches for: books, frames, telephones, toys
+fam("book_thick", "~ thick book", [], 0.9, [P("body", "paper", flags=("pierceable",))], flags=("pierceable", "flammable"), conf="estimate", note="0.17 x 0.04 x 0.22 m")
+pin("book_thick", "LP3: size", "book_a")
+fam("phone_desk", "~ desk telephone", [], 0.9, [P("shell", "polymer")], conf="estimate", note="0.27 x 0.06 x 0.31 m and 0.11 x 0.06 x 0.32 m")
+pin("phone_desk", "LP3: size (they had a mobile phone's 0.2 kg)", "phone_a phone_b")
+fam("clipboard", "~ clipboard with paper", [], 0.3, [P("panel", "wood_plywood")], flags=("flammable",), conf="estimate")
+pin("clipboard", "LP3: size, surface Wood", "clipboard")
+fam("speaker_small", "~ bookshelf speaker", [], 6.0, [P("shell", "wood_plywood")], conf="estimate", note="0.42 x 0.28 x 0.35 m")
+pin("speaker_small", "LP3: size", "speaker_b")
+fam("helmet_hard", "~ construction helmet", [], 0.4, [P("shell", "polymer")], conf="estimate")
+pin("helmet_hard", "LP3: an open plastic shell", "construction_helmet")
+fam("dish_steel", "~ deep steel tray", [], 1.8, [P("shell", "steel_sheet")], conf="estimate", note="0.60 x 0.13 x 0.40 m, surface Metal")
+pin("dish_steel", "LP3: surface Metal (it had a china plate's data)", "lab_dish_a")
+fam("toy_truck", "~ big wooden toy truck", [], 1.5, [P("body", "wood_soft")], conf="estimate", note="0.28 x 0.35 x 0.65 m")
+pin("toy_truck", "LP3: size", "toy_car_a toy_car_b")
+fam("deckchair", "~ wooden deck chair", [], 6.0, [P("frame", "wood_hard")], cls="carry", flags=("flammable",), conf="estimate", note="0.72 x 0.74 x 1.92 m")
+pin("deckchair", "LP3: size, surface Wood", "deckchair_a")
+HAND_PICKED |= set("book_a book_b book_c photo_frame_a photo_frame_b phone_a phone_b clipboard speaker_b construction_helmet lab_dish_a toy_car_a toy_car_b toy_train toy_train_cart deckchair_a".split())
+# --- LP4 (round 22): what stands in kitchens, bathrooms and stores
+fam("toiletry", "~ plastic bottle or jar of a bathroom, full", [], 0.45, [P("shell", "polymer", (0, 0, 0, 1, 1, 1), 0.15), P("contents", "liquid_water", (0.05, 0.02, 0.05, 0.95, 0.9, 0.95), 0.85, (), "lotion")], refVol=0.0011,
+    fill="full", contents=("liquid_water", 0.38), conf="estimate", note="0.09 x 0.25 x 0.05 m")
+pin("toiletry", "LP4: size, surface Plastic", "cosmetics_b cosmetics_c cosmetics_d cosmetics_e cosmetics_f")
+fam("spray_can_full", "~ spray can, full", [], 0.5, [P("shell", "steel_sheet", (0, 0, 0, 1, 1, 1), 0.3), P("contents", "liquid_water", (0.05, 0.02, 0.05, 0.95, 0.9, 0.95), 0.7, (), "spray")], fill="full", contents=("liquid_water", 0.35), conf="estimate")
+pin("spray_can_full", "LP4: size, surface Metal", "cosmetics_a")
+fam("sauce_bottle_glass", "~ glass bottle of sauce, full", [], 0.55, [P("body", "glass", (0, 0, 0, 1, 1, 1), 0.45, ("breakable",)), P("contents", "liquid_water", (0.1, 0.03, 0.1, 0.9, 0.7, 0.9), 0.55, (), "sauce")], fill="full", contents=("liquid_water", 0.3),
+    flags=("breakable",), conf="estimate", note="0.18 m high, surface Glass")
+pin("sauce_bottle_glass", "LP4: size, surface Glass", "sauce_c")
+pin("glass_drinking", "LP4: a glass of 6 and 8 cm, surface Glass", "shortglass cosmetics_g")
+fam("can_food_full", "~ big food tin, full", [], 2.0, [P("shell", "steel_sheet", (0, 0, 0, 1, 1, 1), 0.12), P("contents", "liquid_water", (0.03, 0.02, 0.03, 0.97, 0.97, 0.97), 0.88, (), "food")], refVol=0.0024,
+    fill="full", contents=("liquid_water", 1.76), conf="estimate", note="0.12 m across, 0.17 m high, 1.9 litres")
+pin("can_food_full", "LP4: closed and full (they had a drink can's 0.4 kg)", "can_a can_b can_c")
+fam("can_food_open", "~ empty food tin with a spoon", [], 0.2, [P("shell", "steel_sheet")], conf="estimate")
+pin("can_food_open", "LP4: open and empty", "opened_can")
+fam("packet_powder", "~ packet of sugar or coffee, full", [], 1.0, [P("shell", "paper", (0, 0, 0, 1, 1, 1), 0.03), P("contents", "powder", (0.02, 0.01, 0.02, 0.98, 0.97, 0.98), 0.97, (), "sugar")], fill="full", contents=("powder", 0.97), conf="estimate")
+pin("packet_powder", "LP4: size", "loot_sugar_a")
+fam("bottle_bleach", "~ plastic bottle of bleach, full", [], 2.2, [P("shell", "polymer_hdpe", (0, 0, 0, 1, 1, 1), 0.05), P("contents", "liquid_chem", (0.05, 0.01, 0.05, 0.95, 0.85, 0.95), 0.95, (), "bleach")], fill="full", contents=("liquid_chem", 2.1), conf="estimate",
+    note="2.5 litres drawn")
+pin("bottle_bleach", "LP4: size, surface Plastic", "loot_bleach_a")
+fam("box_ironware", "~ small box of nails, batteries or scrap", [], 2.5, [P("body", "steel_mild")], refVol=0.0024, conf="estimate", note="0.25 x 0.08 x 0.12 m")
+pin("box_ironware", "LP4: size", "loot_nails_a loot_batteries_a loot_metal_scraps")
+HAND_PICKED |= set("cosmetics_a cosmetics_b cosmetics_c cosmetics_d cosmetics_e cosmetics_f cosmetics_g sauce_c shortglass glass_b can_a can_b can_c opened_can cup_coffee_a loot_sugar_a loot_bleach_a loot_nails_a loot_batteries_a loot_metal_scraps".split())
+# --- LP5 (round 24): things without a collision shape; the hand finds them by their placed box (propindex.cpp PropIndexBoxAt)
+fam("bottle_broken", "~ half of a broken glass bottle", [], 0.25, [P("body", "glass", flags=("sharp",))], conf="estimate", note="0.09 x 0.09 x 0.13 m, neck or foot with jagged edges")
+pin("bottle_broken", "LP5: the picture: broken already, it does not break again", "bottle_trash_a bottle_trash_b bottle_trash_c")
+fam("bottle_broken_big", "~ foot of a big broken glass bottle", [], 0.6, [P("body", "glass", flags=("sharp",))], conf="estimate", note="0.17 m across and high")
+pin("bottle_broken_big", "LP5: size", "bottle_trash_d")
+fam("bottle_lab", "~ dark glass bottle of a laboratory", [], 0.45, [P("body", "glass", flags=("breakable",))], flags=("breakable",), conf="estimate", note="0.09 m across, 0.16 m high, empty")
+pin("bottle_lab", "LP5: size, dark glass", "lab_bottle_b")
+fam("bottle_lab_big", "~ big flat glass bottle of a laboratory", [], 0.8, [P("body", "glass", flags=("breakable",))], flags=("breakable",), conf="estimate", note="0.13 x 0.26 x 0.07 m, empty")
+pin("bottle_lab_big", "LP5: size, surface Glass", "lab_bottle_a")
+HAND_PICKED |= set("plate_b plate_c photo_frame_c glass_a cola_can bottle_trash_a bottle_trash_b bottle_trash_c bottle_trash_d lab_bottle_a lab_bottle_b".split())

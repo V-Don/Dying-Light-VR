@@ -13,6 +13,8 @@ void LeapHarvest(void* self, const unsigned char* instances, unsigned count);
 bool LeapWalk(uintptr_t player, const float in[3], float out[3], bool moveCtl);
 // The player is in the air with no hand on a hold (known while leap_help is on).
 bool LeapInAir();
+// .. and it is a jump or a fall: the walk's own bit also comes and goes while standing on a slope.
+bool LeapAirborne();
 // climbing.cpp: in the air, a point a closing hand should search from - a step of the way to a leap point near it. step 0..2. false = none that far.
 bool LeapHandPoint(uintptr_t player, const float hand[3], int step, float out[3]);
 // climbing.cpp: the held edge is a leap point's top - its middle. false = an ordinary ledge.

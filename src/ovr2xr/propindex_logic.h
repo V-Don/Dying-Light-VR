@@ -39,6 +39,10 @@ inline void TileOffset(int k, float out[3])
 
 // a cell's key from a coordinate triple (wraps into 21 bits per axis - unique within any 4 km)
 inline int CellOf(float v) { return static_cast<int>(std::floor(v / kCell)); }
+// PN1 (test 29, 17:54: a 6 m roof piece stood near, so a 12 m search spanned more cells than were allowed and found NOTHING: a thrown plant went through a zombie):
+// a search this wide looks through the whole list instead of the grid.
+constexpr int kMostCells = 4096;
+inline bool WholeList(int nx, int ny, int nz) { return static_cast<int64_t>(nx) * ny * nz > kMostCells; }
 inline uint64_t CellKey(int x, int y, int z)
 {
     return (static_cast<uint64_t>(static_cast<uint32_t>(x) & 0x1FFFFF) << 42) | (static_cast<uint64_t>(static_cast<uint32_t>(y) & 0x1FFFFF) << 21) |
@@ -52,6 +56,59 @@ inline uint32_t HashKey(uint64_t k)
     return static_cast<uint32_t>(k);
 }
 inline uint32_t HashPtr(const void* p, int id) { return HashKey(reinterpret_cast<uintptr_t>(p) ^ (static_cast<uint64_t>(static_cast<uint32_t>(id)) << 48)); }
+
+// ---- TH3: object -> entry. S = a power of two, well over the entries held. ----
+// A removed one leaves no mark: those behind it move up. The map before this marked every removed slot for good; an object that is not in it was looked for
+// past all the marks: 11 probes after 10000 props of one session, 51 after 20000, all 2048 after 40000 - for every object of every sweep.
+template <int S> struct ObjMap {
+    static_assert((S & (S - 1)) == 0, "a power of two");
+    const void* key[S] = {};
+    int val[S] = {};
+    static uint32_t Home(const void* o) { return HashPtr(o, 0) & (S - 1); }
+    int Find(const void* o, int* probes = nullptr) const   // -1 = not in it
+    {
+        uint32_t h = Home(o);
+        for (int n = 0; n < S; ++n, h = (h + 1) & (S - 1)) {
+            if (probes) { ++*probes; }
+            if (!key[h]) { return -1; }
+            if (key[h] == o) { return val[h]; }
+        }
+        return -1;
+    }
+    bool Add(const void* o, int v)
+    {
+        uint32_t h = Home(o);
+        for (int n = 0; o && n < S; ++n, h = (h + 1) & (S - 1)) { if (!key[h] || key[h] == o) { key[h] = o; val[h] = v; return true; } }
+        return false;
+    }
+    void Remove(const void* o)
+    {
+        uint32_t i = Home(o);
+        int n = 0;
+        for (; n < S && key[i] && key[i] != o; ++n) { i = (i + 1) & (S - 1); }
+        if (n >= S || !key[i]) { return; }
+        uint32_t j = i;
+        for (int k = 1; k < S; ++k) {
+            j = (j + 1) & (S - 1);
+            if (!key[j]) { break; }
+            // it may move into the hole unless its own place lies behind the hole
+            if (((j - Home(key[j])) & (S - 1)) >= ((j - i) & (S - 1))) { key[i] = key[j]; val[i] = val[j]; i = j; }
+        }
+        key[i] = nullptr;
+    }
+};
+
+// TH3: a full list of the nearest props, filled nearest first in one pass (now = that pass): the place for one more. An empty one, else one that this pass
+// has not seen (yet) - it is gone or farther away. -1 = every place holds a nearer one.
+template <class T> int NearSlot(const T* f, int n, unsigned long long now)
+{
+    int best = -1;
+    for (int i = 0; i < n; ++i) {
+        if (!f[i].obj) { return i; }
+        if (f[i].seenMs != now && (best < 0 || f[i].seenMs < f[best].seenMs)) { best = i; }
+    }
+    return best;
+}
 
 // the distance from p to a box (0 inside) and the box's closest point
 inline float BoxDist(const float p[3], const float mn[3], const float mx[3], float closest[3])
@@ -201,4 +258,68 @@ template <int N> struct Once {
         return true;
     }
 };
+// F (Jay, V1.3: "allow the top loose blocks to be moveable"): the static things a hand is meant to pick off the level. Climbing leaves them to the hand
+// (a palm on a table or a crate still climbs), and they are taken from a little further away. mesh as the level names it, lower case.
+// D: a clay pot, by its mesh. Thrown by the player it breaks like a small firework: heard kPotNoiseM away.
+constexpr float kPotNoiseM = 25.0f, kPotBreakMps = 3.5f;
+inline bool ClayPot(const char* mesh)
+{
+    static const char* const kStart[] = { "pot_flower", "pot_ficus", "pot_palm_a", "roof_bush_a", "roof_bush_b", "pottery_", "vase_a", "mc_vase" };
+    for (const char* s : kStart) {
+        int i = 0;
+        while (mesh && s[i] && mesh[i] == s[i]) { ++i; }
+        if (mesh && !s[i]) { return true; }
+    }
+    return false;
+}
+// BR1 (Jay 2026-12-29): THE rule of what breaks in the player's throw, by its mesh. Whoever asks whether something breaks asks this. The glass is the list read in
+// the game's files (the bottle preset; PROPS, BR3): not the explosive bottles, not the plastic ones, not the fixed trash bottles. '#' = a piece of a broken one.
+enum class Frail { None, Pot, Glass, Screen };   // Screen (BR2): it cracks and stays: a tube monitor, an old TV, a laptop
+constexpr float kScreenNoiseM = 25.0f, kGlassNoiseM = 18.0f, kCupNoiseM = 12.0f;
+inline bool MeshIn(const char* mesh, const char* const* names, int n)
+{
+    for (int k = 0; mesh && k < n; ++k) {
+        int i = 0;
+        while (names[k][i] && mesh[i] == names[k][i]) { ++i; }
+        if (!names[k][i] && (!mesh[i] || mesh[i] == '.')) { return true; }   // with or without .msh
+    }
+    return false;
+}
+inline bool GlassCup(const char* mesh)
+{
+    static const char* const kCups[] = { "cup_a", "cup_b", "cup_c", "bowl_c", "saucer_a", "sugar_bowl_a", "tea_pot_a", "glass_a", "glass_b", "shortglass", "cosmetics_g", "plate_b", "plate_c" };   // round 22: china and drinking glasses
+    return MeshIn(mesh, kCups, sizeof(kCups) / sizeof(kCups[0]));
+}
+inline Frail FrailOf(const char* mesh)
+{
+    static const char* const kGlass[] = { "bottle_a", "bottle_a_open", "bottle_b", "bottle_b_open", "bottle_c", "bottle_c_open", "bottle_d", "bottle_d_open", "bottle_e", "bottle_e_open",
+                                          "carafe_a", "growler", "sauce_c", "lab_bottle_a", "lab_bottle_b" };
+    // BR2: the ones the game holds as ChunkObject. The flat ones (tv_led, tv_lcd_a) are another class with another damage call, the hanging ones stay on their wall.
+    static const char* const kScreens[] = { "monitor_a", "monitor_b", "notebook_a", "tv_old" };
+    for (const char* c = mesh; c && *c; ++c) { if (*c == '#') { return Frail::None; } }
+    return ClayPot(mesh) ? Frail::Pot : GlassCup(mesh) || MeshIn(mesh, kGlass, sizeof(kGlass) / sizeof(kGlass[0])) ? Frail::Glass : MeshIn(mesh, kScreens, 4) ? Frail::Screen : Frail::None;
+}
+// It breaks and is gone: pots and glass.
+inline bool GoesToPieces(const char* mesh) { const Frail f = FrailOf(mesh); return f == Frail::Pot || f == Frail::Glass; }
+// How far the enemies hear it break.
+inline float FrailNoiseM(const char* mesh)
+{
+    const Frail f = FrailOf(mesh);
+    return f == Frail::None ? 0.0f : f == Frail::Screen ? kScreenNoiseM : f == Frail::Glass ? (GlassCup(mesh) ? kCupNoiseM : kGlassNoiseM) : kPotNoiseM;
+}
+inline const char* FrailName(Frail f) { return f == Frail::Pot ? "a pot" : f == Frail::Glass ? "glass" : f == Frail::Screen ? "a screen" : "nothing that breaks"; }
+constexpr float kLooseReachM = 0.15f, kSwapReachM = 0.08f;
+inline bool LooseByHand(const char* mesh)
+{
+    static const char* const kStart[] = { "brick_a", "pot_flower", "pot_ficus", "pot_palm_a", "roof_bush_a", "roof_bush_b", "pottery_", "vase_a", "mc_vase" };
+    static const char* const kPlants[] = { "plant_a", "plant_b" };   // the whole name: plant_a_b, plant_b_a are fixed ones
+    if (MeshIn(mesh, kPlants, 2)) { return true; }
+    for (const char* s : kStart) {
+        int i = 0;
+        while (mesh && s[i] && mesh[i] == s[i]) { ++i; }
+        if (mesh && !s[i]) { return true; }
+    }
+    return false;
+}
+
 }  // namespace propidx

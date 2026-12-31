@@ -116,7 +116,7 @@ class Data(unittest.TestCase):
         import re
         rows = G.approved_clutter()
         t = open(os.path.join(HERE, "clutter", "dlvr_clutter.scr"), encoding="utf-8").read()
-        self.assertEqual([r[:2] for r in rows], re.findall(r'DeclarePhysics\(mesh = "([^"]+)", skin = "([^"]+)"', t))
+        self.assertEqual([r[:2] for r in sorted(rows, key=lambda r: r[4] is not None)], re.findall(r'Declare(?:Physics|Chunk)\(mesh = "([^"]+)", skin = "([^"]+)"', t))
         self.assertFalse({(G.norm_mesh(r[0]), r[1].lower()) for r in rows} & (D.CLUTTER_SKIP_PAIRS | set(D.CLUTTER_RULED_OUT)))
         self.assertTrue(set(D.CLUTTER_KEEP) <= {(G.norm_mesh(r[0]), r[1].lower()) for r in rows})
 
@@ -126,10 +126,34 @@ class Data(unittest.TestCase):
         t = open(os.path.join(HERE, "clutter", "dlvr_clutter.scr"), encoding="utf-8").read()
         both, own = t.split("sub dlvr_clutter_no_following()")
         self.assertNotIn("brick_a", both); self.assertIn('mesh = "brick_a.msh", skin = "Default", reason = 53)', own)
-        self.assertEqual([r[0] for r in G.approved_clutter() if r[4] is not None], ["brick_a.msh"]); self.assertEqual(53 & (2 | 128), 0)
+        self.assertEqual({G.norm_mesh(r[0]) for r in G.approved_clutter() if r[4] is not None}, G.LEVEL_SCOPED); self.assertEqual({r[4] for r in G.approved_clutter() if r[4] is not None}, {53}); self.assertEqual(53 & (2 | 128), 0)
         game = 'import "a.scr"\r\nsub main()\r\n{\r\n    use default();\r\n}\r\n'
         self.assertIn("{\r\n    use dlvr_clutter();\r\n    use dlvr_clutter_no_following();\r\n    use default();", MC.patch(game, True))
         self.assertNotIn("no_following", MC.patch(game)); self.assertIn("use dlvr_clutter();", MC.patch(game))
+
+    def test_rows_are_spelled_as_the_maps_spell_them(self):
+        """BR3: ten rows had another case in the skin ("Broken", the maps say "broken"); whether the engine minds is not known, so it must not matter"""
+        written = {}
+        with open(os.path.join(HERE, "..", "worldlist", "things.tsv"), encoding="utf-8") as q:
+            for f in (l.split("\t") for l in q):
+                if len(f) > 5 and " | " in f[2]: written[f[0], f[1]] = tuple(f[2].split(" | "))
+        self.assertEqual([(r[0], r[1]) for r in G.approved_clutter() if written.get((G.norm_mesh(r[0]), r[1].lower())) != (r[0], r[1])], [])
+
+    def test_breakables(self):
+        """BR3: a preset per family, a file for each of ours; what must not vanish has a death skin; no touch of the player (2) or an AI (128) sets one loose"""
+        import re, make_clutter as MC
+        t = open(os.path.join(HERE, "clutter", "dlvr_clutter.scr"), encoding="utf-8").read(); got = MC.chunk_meshes(t)
+        self.assertEqual({m: got.get(m + ".msh") for m in ("pot_ficus_a", "monitor_b", "tv_old", "cup_a", "cup_c", "computer_a")},
+                         dict(pot_ficus_a="dlvr_pot.chs", monitor_b="dlvr_monitor.chs", tv_old="dlvr_tv.chs", cup_a="destroyable_bottle.chs", cup_c="destroyable_bottle.chs", computer_a=None))
+        # TV1 (Jay's test 22): the lit ones too, Default_On and movie_a
+        self.assertEqual(sorted(re.findall(r'DeclareChunk\(mesh = "tv_old.msh", skin = "(\w+)", reason = 53\)', t)), ["Default", "Default_On", "Electronic", "movie_a"])
+        text = {c: open(os.path.join(HERE, "clutter", c), encoding="utf-8").read() for c in set(got.values()) if c.startswith("dlvr_")}
+        self.assertEqual({c for c in text if re.search(r'^\s*DeathSkinPostfix\("\w+"\);', text[c], re.M)}, {"dlvr_monitor.chs", "dlvr_tv.chs"})
+        self.assertEqual({c for c in text if "CollisionsType(LARGE);" in text[c]}, {"dlvr_monitor.chs", "dlvr_tv.chs"})   # they outlive the hit: SMALL would go through enemies
+        self.assertEqual(D.CHUNK_REASON & (2 | 128), 0)
+        out = MC.patch_chunks("sub main()\n{\n    ChunkRoot(\"x.msh\", \"\", \"x.chs\");\n}\n", got)
+        self.assertIn('ChunkRoot("cup_a.msh", "", "destroyable_bottle.chs");', out); self.assertEqual(out.count("ChunkRoot("), len(got) + 1)
+        with self.assertRaises(SystemExit): MC.patch_chunks('sub main()\n{\n    ChunkRoot("cup_a.msh", "", "x.chs");\n}\n', got)
 
     def test_extra_levels(self):
         """P16: a settings file belongs to the level in its name; the common one and the default one belong to every level"""
@@ -262,7 +286,7 @@ class Grab(unittest.TestCase):
 
     def test_the_test_objects_come_first(self):
         import gen_grab as A
-        self.assertEqual(tuple(A.ZONES)[:4], A.TEST); self.assertEqual(len(A.ZONES), 37)
+        self.assertEqual(tuple(A.ZONES)[:4], A.TEST); self.assertEqual(len(A.ZONES), 134)      # 37, PP1's three vases, AP3's 17 and 14, LP1's 5, LP2's 11, LP3's 16, LP4's 20, LP5's 11
 
 class Container(unittest.TestCase):
     """gen_container.py and the collision blocks made of simple solids"""
@@ -530,6 +554,94 @@ class Fitted(unittest.TestCase):
         n = 21; ring = [int(6 <= ((x - 10) ** 2 + (y - 10) ** 2) ** 0.5 <= 9) for y in range(n) for x in range(n)]
         self.assertAlmostEqual(L.disc(ring, n, n), 5.6, delta=0.8)
         self.assertEqual(L.disc([int(x < 10) for y in range(n) for x in range(n)], n, n), 0.0)      # open to one side is no hole
+
+class ThrowRules(unittest.TestCase):
+    """AP1: the check itself - each fault it is there for stops it, and today's props have none"""
+    def bad(self, **swap):
+        import throw_rules as TR
+        from unittest import mock
+        with mock.patch.dict(D.FAMILIES, swap.get("fam", {})), mock.patch.object(TR, "must_have_zone", lambda: swap.get("need", set())), \
+             mock.patch.object(TR.R, "fits", lambda: swap.get("fits", {})), mock.patch.object(TR.P, "materials", lambda m=swap.get("mats") or G.materials(): m): return TR.table()[1]
+    def test_today_passes(self):
+        import throw_rules as TR
+        rows, bad, out = TR.table(); self.assertEqual(bad, {}); at = {r["mesh"]: r for r in rows}
+        self.assertEqual((at["brick_a"]["kg"], at["brick_a"]["held"], at["brick_a"]["xray_thrown"]), ("16", "one", "25"))   # 3.9 m/s: HX1, a heavy prop has the least chance from 3.5 m/s on
+        self.assertGreater(int(at["brick_a"]["xray_drop2"]), 39); self.assertEqual(at["bottle_e"]["xray_drop10"], "0")      # under 1.5 kg: never
+        self.assertEqual((at["pot_flower_a"]["breaks"], at["pottery_a"]["breaks"], at["tire_a"]["breaks"]), ("ours", "game", "no"))
+        self.assertNotIn("sunblind_b", at); self.assertNotIn("crate_a#01", at)
+    def test_each_fault_stops_it(self):
+        f = D.FAMILIES["tyre"]
+        self.assertIn("tire_a", self.bad(fam={"tyre": dict(f, kg=0.0)})["no real weight"])
+        self.assertIn("tire_a", self.bad(mats=[m for m in G.materials() if m[0] != "rubber"])["no known material"])
+        self.assertEqual(self.bad(need={"brick_a", "tire_a"}), {"a new prop without a grab zone": ["brick_a"]})
+        self.assertEqual(self.bad(fits={"tire_a": (10, 21), "bucket_a": (8, 20)}), {"boxes past their limit": ["tire_a 21 mm"]})
+    def test_a_number_that_left_its_header_stops_it(self):
+        import throw_rules as TR
+        self.assertEqual(TR.number("constexpr float kX = 1.5f;", "kX"), 1.5)
+        with self.assertRaises(SystemExit): TR.number("constexpr float kY = 1.5f;", "kX")
+
+class PickedByHand(unittest.TestCase):
+    def test_table_row(self):
+        """round 22: roof_bush_a was declared, but no word of its name is a prop's, so the table had no row and the game code would have left it alone"""
+        have = G.load_table_meshes()
+        self.assertFalse([m for m in {G.norm_mesh(r[0]) for r in G.approved_clutter()} if not have.get(m)])
+
+class OurOwnPak(unittest.TestCase):
+    """round 22: with a test build installed, its Data3.pak was read back as the game's. What the tools read must be the same with and without the mod"""
+    CHS = 'import "x.def"\nsub main()\n{\n    Health(1.0);\n}\n'
+    def tree(self, d, mod):
+        import zipfile
+        dw = os.path.join(d, "DW"); os.makedirs(dw)
+        def pak(name, files):
+            with zipfile.ZipFile(os.path.join(dw, name), "w") as z:
+                for k, v in files.items(): z.writestr(k, v)
+        a, b = "data/scripts/dynamicobjects/", "data/scripts/destroyableobjects/"
+        S = "sub main()\n{\n    use DeclarePhysics(mesh = \"%s.msh\", skin = \"\", reason = 4);\n}\n"
+        game = {a + "dynamic_objects_reason.def": "", a + "dynamic_objects_settings.scr": S % "crate_of_the_game", b + "pottery.chs": self.CHS,
+                b + "chunk_objects_settings.scr": 'sub main()\n{\n    ChunkRoot("pottery_a", "", "pottery.chs");\n}\n'}
+        pak("Data0.pak", game)
+        pak("Data3.pak", {"placeholder.file": ""} if not mod else {
+            a + "dlvr_clutter.scr": S % "bowl_of_ours", a + "dynamic_objects_settings.scr": S % "bowl_of_ours", b + "dlvr_pot.chs": self.CHS, b + "another_name.chs": self.CHS,
+            b + "chunk_objects_settings.scr": 'sub main()\n{\n    ChunkRoot("bowl_of_ours", "", "dlvr_pot.chs");\n}\n'})
+        return d
+    def test_same_with_and_without_the_mod(self):
+        import gamedata as GD, make_clutter as MC, tempfile
+        with tempfile.TemporaryDirectory() as t:
+            plain, mod = self.tree(os.path.join(t, "a"), False), self.tree(os.path.join(t, "b"), True)
+            self.assertEqual(G.read_paks(plain), G.read_paks(mod))
+            self.assertEqual(len(G.pak_list(plain)), len(G.pak_list(mod)))
+            self.assertEqual(MC.game_files(plain), MC.game_files(mod)); self.assertIn("crate_of_the_game", MC.game_files(mod)["dynamic_objects_settings.scr"][1])
+            p, m = GD.Game(plain), GD.Game(mod)
+            for what in ("files", "names", "copies", "maps"): self.assertEqual(getattr(p, what), getattr(m, what), what)
+            self.assertEqual((p.swaps(), p.chunk_roots()), (m.swaps(), m.chunk_roots()))
+    def test_nobody_else_opens_it(self):
+        """every tool of the props that reads paks goes through pak_list, or leaves Data3.pak out by name"""
+        import glob, re
+        for d in ("propphys", "worldlist", "physdata", os.path.join("physdata", "skeletons")):
+            for f in glob.glob(os.path.join(HERE, "..", d, "*.py")):
+                with open(f, encoding="utf-8") as q: t = q.read()
+                if os.path.basename(f).startswith("test_") or not re.search(r"Data\*\.pak", t): continue
+                self.assertTrue("OUR_PAK" in t or '!= "Data3.pak"' in t, f)
+    def test_the_installed_game(self):
+        game = "D:/Steam/steamapps/common/Dying Light"
+        if not os.path.isdir(game): self.skipTest("the game is not here")
+        scripts = G.read_paks(game)[0]
+        self.assertFalse([n for n, (pak, t) in scripts.items() if "dlvr" in n or "dlvr" in t.lower() or pak.lower() == G.OUR_PAK])
+
+class Roofs(unittest.TestCase):
+    """roofs.py: a house 10 m high on flat ground, with a pot at its edge, one in the middle of the roof and one below, inside"""
+    def test_edge_middle_and_inside(self):
+        import roofs as R
+        ax = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+        box = lambda k, c, h: (c, c, ax, h, (k, "default"))
+        rows = [box("ground", (0.0, -0.5, 0.0), (50.0, 0.5, 50.0)), box("roof", (0.0, 9.5, 0.0), (5.0, 0.5, 5.0)),
+                box("pot", (4.5, 10.25, 0.0), (0.25, 0.25, 0.25)), box("pot", (0.0, 10.25, 0.0), (0.25, 0.25, 0.25)), box("pot", (0.0, 0.25, 0.0), (0.25, 0.25, 0.25))]
+        L = R.one(("m", rows, frozenset(["pot"])))[1]["pot"]
+        self.assertEqual([(round(d, 1), sky) for d, sky, *_ in L], [(10.0, True), (0.0, True), (0.0, False)])
+    def test_nothing_below_is_not_a_drop(self):
+        import roofs as R
+        ax = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)); c = (0.0, 5.0, 0.0)
+        self.assertEqual(R.one(("m", [(c, c, ax, (0.25, 0.25, 0.25), ("pot", "default"))], frozenset(["pot"])))[1]["pot"][0][0], 0.0)
 
 class Coverage(unittest.TestCase):
     """PR1: gen_coverage.py reads each kind of event once per line, from lines as the test 15 log writes them"""

@@ -9,6 +9,10 @@ extern bool PropXray;     // prop_xray: a prop thrown, swung or dropped shows it
 
 // Show it on this enemy: at = where it was hit (world), blow = the way the blow went (any length), mps = how fast, by = xray::By. It shows only: the damage
 // is the caller's, and comes first. Call it once per hit, with a living enemy or one this hit has just killed. False = not shown, *why says why. Game thread.
+// by may carry the dice of the hit (xray::WithRoll).
 bool XrayStrike(void* ai, void* player, const float at[3], const float blow[3], float mps, int by, const char** why);
+
+// KN1: only its slow motion, once, without a hit. False = not in co-op, or not readable. Game thread.
+bool XraySlowMotion(void* player);
 
 }  // namespace dlvr

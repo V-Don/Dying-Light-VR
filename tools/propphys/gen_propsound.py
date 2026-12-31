@@ -43,7 +43,7 @@ def read_banks(game):
 def variants(stem, banks):
     """the samples of a stem that may be used; a stem with none is an error"""
     if "loop" in stem: raise SystemExit("propsound: %s is a loop, it would never end" % stem)
-    v = sorted(n for n in banks if re.fullmatch(re.escape(stem) + r"_\d+", n) and 0 < banks[n][1] <= S.MAX_MS)
+    v = sorted(n for n in banks if re.fullmatch(re.escape(stem) + r"(_\d+)?", n) and 0 < banks[n][1] <= S.MAX_MS)
     if not v: raise SystemExit("propsound: %s_NN (up to %d ms) is in no bank of the open maps" % (stem, S.MAX_MS))
     return v
 
@@ -87,6 +87,11 @@ def table(banks, meshes, tokens):
     for k, (a, b, c, vol, kg, noise, soft) in S.CLASSES.items():
         w('    { "%s", { %d, %d, %d }, %s, %s, %s, %s },\n' % (k, setIdx[a], setIdx[b], setIdx[c], G.ff(vol), G.ff(kg), G.ff(noise), "true" if soft else "false"))
     w("};\n\ninline constexpr int kPsFleshLight = %d, kPsFleshHeavy = %d;   // sets\n\n" % (setIdx["flesh_light"], setIdx["flesh_heavy"]))
+    w("// what a STRUCK thing sounds like, by striker: %s. A class that is not here: its set against the world\ninline constexpr StrikeRow kPsStrikes[] = {\n" % ", ".join(S.STRIKERS))
+    for k, v in S.STRIKES.items():
+        if k not in clsIdx or len(v) != len(S.STRIKERS) or any(x not in setIdx for x in v): raise SystemExit("propsound: the strikes of %s name no class or no set" % k)
+        w("    { %d, { %s } },   // %s: %s\n" % (clsIdx[k], ", ".join(str(setIdx[x]) for x in v), k, ", ".join(v)))
+    w("};\n\n")
     w("// a material word in a name nothing knows (propcat::MatFromWords)\ninline constexpr WordRow kPsWords[] = {\n")
     for k, c in S.WORD_CLASS.items(): w("    { ::propcat::Mat::%s, %d },   // %s\n" % (k, clsIdx[c], c))
     w("};\n\n// the families' tokens in the matcher's order (propphys_table.inc)\ninline constexpr NameRow kPsTokens[] = {\n")

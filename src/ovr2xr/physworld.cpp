@@ -30,6 +30,7 @@
 #include "climbing.h"    // ClimbOwnsArms - the climb pins the hands itself
 #include "controllers.h" // PulseController
 #include "fistswap.h"    // FistSwapHandVelocity, FistSwapLiveObject
+#include "proparc.h"     // PropArcLetGo
 #include "impact.h"      // ImpactNoteTouch - what the hands shove / hold / throw counts as the player's (Round A)
 #include "handcoll.h"    // HandCollisionArmTip - the empty hand's real fingertip
 #include "heavyprop_logic.h"   // ToolMassKg, StrikeImpulse - Round D
@@ -481,6 +482,9 @@ void PropEnd(uintptr_t player, int h, const char* why, bool thrown, const float 
                     both ? "two hands" : "one hand");
             }
         }
+        // TH1: the light hold's throws are judged as the joint's (heavyprop.cpp GripEnd)
+        int id = -1;
+        if (g_prop[1 - h].obj != p.obj && BodyGrabObjectId(p.obj, &id)) { bool still = false; PropArcLetGo(player, p.obj, id, p.body, com, out, 0, &still); }
         const float f[3] = { p.mass * (out[0] - vb[0]) / kSolverStepS, p.mass * (out[1] - vb[1]) / kSolverStepS, p.mass * (out[2] - vb[2]) / kSolverStepS };   // at 11 ms it left 1.8 times too fast, over its own cap
         BodyGrabPushBody(p.obj, p.body, com, f);
     }
@@ -1024,7 +1028,7 @@ void PhysWorldTick(uintptr_t player, const bool handEmpty[2], const int heldType
                     h ? "LEFT" : "RIGHT", weapon ? "weapon" : "hand", hit.owner ? "a fixed object" : "the world", via, tipSpeed, po.pen * 1000.0f,
                     kSkinM * 1000.0f, po.n[0], po.n[1], po.n[2]);
             }
-        } else if (contact && tipSpeed > 0.3f && now - s.lastBuzz >= 50) {
+        } else if (contact && tipSpeed > 0.3f && now - s.lastBuzz >= 50 && !PhysHandTaken(1 - h)) {   // HA1: not while the other hand carries a prop
             s.lastBuzz = now;
             Buzz(h, 0.04f + 0.03f * tipSpeed, 25);   // the scrape
         } else if (!contact && s.contact) {

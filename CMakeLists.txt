@@ -224,6 +224,9 @@ add_library(LibOVRRT64_1 SHARED
     # Solid guns Task 5: the game's own reload sounds at the player's steps (engine IGSObject::PlaySound2D, research step 1).
     ${SRC_ROOT}/ovr2xr/gunsound.cpp
     ${SRC_ROOT}/ovr2xr/pushgrab.cpp
+    ${SRC_ROOT}/ovr2xr/takedown.cpp
+    ${SRC_ROOT}/ovr2xr/signkill.cpp
+    ${SRC_ROOT}/ovr2xr/assassin.cpp
     ${SRC_ROOT}/ovr2xr/parry.cpp
     ${SRC_ROOT}/ovr2xr/armory.cpp
     ${SRC_ROOT}/ovr2xr/cheats.cpp
@@ -277,6 +280,7 @@ add_library(LibOVRRT64_1 SHARED
     ${SRC_ROOT}/ovr2xr/armfit.cpp
     # The calibration screen, build A (docs/superpowers/plans/2026-10-14-calibration-screen-build-a.md): the glue and the
     # panel layout. The logic is calibscreen_logic.h (tests/calibscreen_logic_test.cpp).
+    ${SRC_ROOT}/ovr2xr/bodyfit.cpp   # BF1: the calibration's body part (tests/bodyfit_logic_test.cpp)
     ${SRC_ROOT}/ovr2xr/calibscreen.cpp
     ${SRC_ROOT}/ovr2xr/calibdraw.cpp
     # Build D (docs/superpowers/plans/2026-10-14-calibration-screen-build-d.md task 4): the one-shot loader thread for
@@ -374,16 +378,19 @@ add_library(dlx_physics SHARED
     ${SRC_ROOT}/ovr2xr/propguard.cpp
     ${SRC_ROOT}/ovr2xr/physrebar.cpp
     ${SRC_ROOT}/ovr2xr/physhold.cpp
+    ${SRC_ROOT}/ovr2xr/proparc.cpp
     ${SRC_ROOT}/ovr2xr/playerbody.cpp
     ${SRC_ROOT}/ovr2xr/propopen.cpp
     ${SRC_ROOT}/ovr2xr/propkick.cpp
     ${SRC_ROOT}/ovr2xr/headwear.cpp
+    ${SRC_ROOT}/ovr2xr/headshield.cpp
     ${SRC_ROOT}/ovr2xr/impale.cpp
     ${SRC_ROOT}/ovr2xr/barpull.cpp
     ${SRC_ROOT}/ovr2xr/cart.cpp
     ${SRC_ROOT}/ovr2xr/propstab.cpp
     ${SRC_ROOT}/ovr2xr/weaponbody.cpp
     ${SRC_ROOT}/ovr2xr/weaponflight.cpp
+    ${SRC_ROOT}/ovr2xr/propbat.cpp
     ${SRC_ROOT}/ovr2xr/impact.cpp
     ${SRC_ROOT}/ovr2xr/heavyprop.cpp
     ${SRC_ROOT}/ovr2xr/propindex.cpp

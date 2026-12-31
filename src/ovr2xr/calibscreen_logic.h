@@ -13,7 +13,9 @@ constexpr float kStickFire = 0.7f, kStickRearm = 0.3f;   // snap_logic.h's flick
 constexpr unsigned long long kSkipHoldMs = 1000;  // B held this long = skip (not the left menu button - VD owns it)
 constexpr unsigned long long kPassShowMs = 3000;
 
-enum class Screen { Closed, Posture, SeatedNotice, Pose, Computing, Passed, Failed };
+constexpr int kBodyTarget = 60;                   // BF1: samples a hand and body pose (bodyfit_logic.h kTarget)
+
+enum class Screen { Closed, Posture, SeatedNotice, Pose, Computing, Passed, Failed, Body, BodyDone };
 enum Collect { kNoChange = -1, kDiscard = 0, kStart = 1, kKeep = 2 };
 
 struct Input {
@@ -35,6 +37,9 @@ struct Cmd {
     bool cancel = false;      // armfit: cancel the run (nothing written)
     bool closed = false;      // the screen has just closed
     int savePosture = -1;     // settings: write calib_posture = this
+    int bodyPose = -1;        // BF1: this body pose is now the one being collected
+    int bodyCollect = kNoChange;   // BF1: start / discard / keep the body pose's read
+    bool bodyFinish = false;  // BF1: store what was kept
 };
 
 class Machine {
@@ -48,9 +53,12 @@ public:
     float ring = 0.0f;        // 0..1, min(nR, nL) / kTarget
     float skipFrac = 0.0f;    // 0..1 of the B hold
 
-    void Open(int savedPosture)
+    // bodyPoses: BF1, the body poses that follow the arms' (standing; a seated player has one less; 0 = none). haveArms: B skips to them.
+    void Open(int savedPosture, int bodyPoses = 0, bool haveArms = false)
     {
         *this = Machine();
+        bodyPoses_ = bodyPoses;
+        haveArms_ = haveArms;
         screen = Screen::Posture;
         posture = savedPosture ? 1 : 0;
         needRelease_ = true;
@@ -65,12 +73,15 @@ public:
         const bool press = held && !needRelease_;
 
         // Skip: B held kSkipHoldMs on ANY screen.
-        if (in.bDown) {
+        if (!in.bDown) { bWait_ = false; }
+        if (in.bDown && !bWait_) {
             if (!bArmed_) { bArmed_ = true; bSince_ = in.nowMs; }
             const unsigned long long d = in.nowMs - bSince_;
             skipFrac = d >= kSkipHoldMs ? 1.0f : static_cast<float>(d) / static_cast<float>(kSkipHoldMs);
             if (d >= kSkipHoldMs) {
                 c.cancel = runStarted_ && screen != Screen::Passed;
+                if (SkipsToBody()) { runStarted_ = false; bArmed_ = false; bWait_ = true; skipFrac = 0.0f; StartBody(c); return c; }
+                c.bodyFinish = screen == Screen::Body && pose > 0;   // what was measured counts
                 Close(c);
                 return c;
             }
@@ -123,6 +134,31 @@ public:
                 else if (in.finish == -1) { screen = Screen::Failed; needRelease_ = true; runStarted_ = false; }
                 break;
             case Screen::Passed:
+                if (in.nowMs - passedAt_ >= kPassShowMs) { if (bodyPoses_ > 0) { StartBody(c); } else { Close(c); } }
+                break;
+            case Screen::Body: {
+                const int lo = in.nR < in.nL ? in.nR : in.nL;
+                ring = lo >= kBodyTarget ? 1.0f : static_cast<float>(lo) / static_cast<float>(kBodyTarget);
+                pausedArm = -1;
+                if (!reading) {
+                    if (press && in.vR == 1 && in.vL == 1) { reading = true; c.bodyCollect = kStart; }
+                } else if (!held) {
+                    reading = false;
+                    ring = 0.0f;
+                    c.bodyCollect = kDiscard;
+                } else if (in.nR >= kBodyTarget && in.nL >= kBodyTarget) {
+                    reading = false;
+                    ring = 0.0f;
+                    c.bodyCollect = kKeep;
+                    needRelease_ = true;
+                    if (++pose < BodyCount()) { c.bodyPose = pose; }
+                    else { c.bodyFinish = true; screen = Screen::BodyDone; passedAt_ = in.nowMs; }
+                } else {
+                    pausedArm = in.vR != 1 ? 0 : (in.vL != 1 ? 1 : -1);
+                }
+                break;
+            }
+            case Screen::BodyDone:
                 if (in.nowMs - passedAt_ >= kPassShowMs) { Close(c); }
                 break;
             case Screen::Failed:
@@ -134,7 +170,13 @@ public:
         return c;
     }
 
+    int BodyCount() const { return posture ? bodyPoses_ - 1 : bodyPoses_; }
+    bool SkipsToBody() const { return bodyPoses_ > 0 && haveArms_ && screen != Screen::Body && screen != Screen::BodyDone && screen != Screen::Closed; }
+
 private:
+    int bodyPoses_ = 0;
+    bool haveArms_ = false;
+    bool bWait_ = false;   // B took the player to the body poses: it has to come up first
     bool held_[2] = { false, false };
     bool anyHeld_ = false;
     bool needRelease_ = false;
@@ -165,6 +207,16 @@ private:
         ring = 0.0f;
         runStarted_ = true;
         screen = Screen::Pose;
+    }
+    void StartBody(Cmd& c)
+    {
+        screen = Screen::Body;
+        pose = 0;
+        reading = false;
+        pausedArm = -1;
+        ring = 0.0f;
+        needRelease_ = true;
+        c.bodyPose = 0;
     }
     void Close(Cmd& c)
     {

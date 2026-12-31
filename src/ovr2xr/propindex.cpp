@@ -6,6 +6,9 @@
 // per entry in them. Nothing else per frame.
 #include "propindex.h"
 #include "propindex_logic.h"
+#include "boxreach_logic.h"   // round 24
+#include "costp.h"
+#include "plant_logic.h"
 #include "physworld.h"   // PF3: PhysAlive
 #include "propcatalog_logic.h"
 #include "propphys_logic.h"   // the physical prop inventory (generated: tools/propphys/gen_propphys.py)
@@ -21,6 +24,8 @@
 #include "propguard_logic.h"
 #include "physdmg.h"    // PhysDmgNoteMass / PhysDmgSurfaceProbe - every weapon a prop with a weighed shape
 #include "../common/log.h"
+#include "propbounce_logic.h"  // KL2
+#include "blockpile_logic.h"    // round 22, item 6
 #include "piecemass_logic.h"   // W2: a frozen broken piece
 #include "propphys_table.inc"
 
@@ -268,7 +273,9 @@ struct Entry {
 Entry g_e[kMaxProps];
 int   g_free_[kMaxProps];
 int   g_nFree = 0;
-int   g_objSlot[kObjSlots];               // entry index + 1, 0 empty, -1 tombstone
+propidx::ObjMap<kObjSlots> g_objs;
+int   g_mostProps = 0, g_mostSweep = 0;   // TH3: the fullest it was, for the log
+unsigned g_queueFull = 0;
 struct Geo { void* obj; int id; };
 Geo   g_geo[kGeoSlots];
 int   g_nGeo = 0;
@@ -290,37 +297,14 @@ void Init()
 {
     for (int i = 0; i < kMaxProps; ++i) { g_free_[i] = kMaxProps - 1 - i; }
     g_nFree = kMaxProps;
-    std::memset(g_objSlot, 0, sizeof(g_objSlot));
+    g_objs = {};
     std::memset(g_geo, 0, sizeof(g_geo));
     g_init = true;
 }
 
-int FindEntry(void* obj)
-{
-    uint32_t h = propidx::HashPtr(obj, 0) & (kObjSlots - 1);
-    for (int n = 0; n < kObjSlots; ++n, h = (h + 1) & (kObjSlots - 1)) {
-        const int v = g_objSlot[h];
-        if (v == 0) { return -1; }
-        if (v > 0 && g_e[v - 1].obj == obj) { return v - 1; }
-    }
-    return -1;
-}
-void MapAdd(void* obj, int idx)
-{
-    uint32_t h = propidx::HashPtr(obj, 0) & (kObjSlots - 1);
-    for (int n = 0; n < kObjSlots; ++n, h = (h + 1) & (kObjSlots - 1)) {
-        if (g_objSlot[h] <= 0) { g_objSlot[h] = idx + 1; return; }
-    }
-}
-void MapRemove(void* obj)
-{
-    uint32_t h = propidx::HashPtr(obj, 0) & (kObjSlots - 1);
-    for (int n = 0; n < kObjSlots; ++n, h = (h + 1) & (kObjSlots - 1)) {
-        const int v = g_objSlot[h];
-        if (v == 0) { return; }
-        if (v > 0 && g_e[v - 1].obj == obj) { g_objSlot[h] = -1; return; }
-    }
-}
+int FindEntry(void* obj) { return g_objs.Find(obj); }
+void MapAdd(void* obj, int idx) { g_objs.Add(obj, idx); }
+void MapRemove(void* obj) { g_objs.Remove(obj); }
 // EXPLOSIVE PROPS THE GAME DESTROYED (test 29: a red barrel's blast woke no prop): an indexed prop whose family explodes (kPpBlasts) and is
 // found destroyed becomes a blast at its last box centre, with the game's range and strength. heavyprop takes them (PropIndexTakeBlasts).
 constexpr int kBlastRing = 8;
@@ -660,6 +644,7 @@ void Classify(uintptr_t player, void* o, int id, ULONGLONG now)
     e.anchored = PropAnchored(o);     // F1: asked while it is new (and frozen); an anchored one stays so when the game wakes it
     if (kind == propidx::kRunning) { ApplyReal(e); }
     ++g_entryCount;
+    if (g_entryCount > g_mostProps) { g_mostProps = g_entryCount; }
     ++g_nClassified;
     // what the world's props are: the FIRST object of each mesh (up to 400 meshes a session - test 29: the first 150 objects were mostly
     // one smashed crate's pieces, and later props were never named)
@@ -722,6 +707,7 @@ void QueueNear(const float c[3], float r, ULONGLONG now)
     static uintptr_t objs[512];
     const int n = BodyGrabObjectsNear(c, r, objs, 512);
     ++g_nQuery;
+    if (n > g_mostSweep) { g_mostSweep = n; }
     for (int k = 0; k < n; ++k) {
         void* o = reinterpret_cast<void*>(objs[k]);
         if (!o) { continue; }
@@ -732,6 +718,7 @@ void QueueNear(const float c[3], float r, ULONGLONG now)
         bool queued = false;
         for (int q = 0; q < g_nPending && !queued; ++q) { queued = g_pending[q].obj == o; }
         if (!queued && g_nPending < kMaxPending) { g_pending[g_nPending++] = Pending{ o, id }; }
+        else if (!queued) { ++g_queueFull; }
     }
 }
 }  // namespace
@@ -833,6 +820,13 @@ void PropIndexTick(uintptr_t player)
             "written | %u meshes UNLISTED so far (%u sightings) | mesh matches %u, cached %u", g_entryCount, run, fz,
             propidx::kKeepRadius, g_nGeo, g_nQuery, g_nClassified, g_nGeoNew, g_nDropped, g_nDeadSkips, CountReal(), CountSrc(1), CountSrc(2),
             CountSrc(3), CountSrc(4), CountSrc(5), g_nRealSet, g_nComSet, g_nUnlistedMeshes, g_nUnlistedSeen, g_findMisses, g_findHits);
+        static unsigned s_fill = 0;
+        if (s_fill++ % 4 == 0) {   // TH3: once a minute
+            int probes = 0;
+            for (int k = 0; k < 64; ++k) { g_objs.Find(&g_e[k * 16], &probes); }   // 64 pointers that are no object: what a miss costs
+            LOG("[PROPINDEX] FILL (the most this session) props %d of %d, objects in one sweep %d of 512, new ones that found the queue full %u, geometry now %d of %d, mesh names %u of %d | a miss in the object map takes %.1f probes",
+                g_mostProps, kMaxProps, g_mostSweep, g_queueFull, g_nGeo, kGeoSlots * 3 / 4, g_findMisses, kFindSlots, probes / 64.0);
+        }
         g_nQuery = g_nClassified = g_nGeoNew = g_nDropped = g_nDeadSkips = 0;
         g_nRealSet = g_nComSet = 0;
     }
@@ -850,8 +844,16 @@ int PropIndexNear(const float p[3], float r, unsigned kindMask, PropHit* out, in
     const int x0 = propidx::CellOf(p[0] - w), x1 = propidx::CellOf(p[0] + w);
     const int y0 = propidx::CellOf(p[1] - w), y1 = propidx::CellOf(p[1] + w);
     const int z0 = propidx::CellOf(p[2] - w), z1 = propidx::CellOf(p[2] + w);
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 4096) { return 0; }   // a query far too wide for the grid
-    for (int x = x0; x <= x1; ++x) {
+    const auto look = [&](int i) {
+        const Entry& e = g_e[i];
+        if (!e.obj || !(e.kind & kindMask)) { return; }   // kindMask kWeapon alone = weapons only
+        float c[3];
+        const float d = propidx::BoxDist(p, e.wmn, e.wmx, c);
+        if (d <= r && BodyGrabObjectAlive(e.obj, e.id)) { propidx::InsertSorted(idx, dist, count, cap, i, d); }   // never a dead one
+    };
+    const bool whole = propidx::WholeList(x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1);   // PN1
+    if (whole) { for (int i = 0; i < kMaxProps; ++i) { look(i); } }
+    for (int x = x0; x <= x1 && !whole; ++x) {
         for (int y = y0; y <= y1; ++y) {
             for (int z = z0; z <= z1; ++z) {
                 const uint64_t key = propidx::CellKey(x, y, z);
@@ -861,13 +863,7 @@ int PropIndexNear(const float p[3], float r, unsigned kindMask, PropHit* out, in
                     if (g_grid[h] < 0) { break; }
                     if (g_gridKey[h] == key) { first = g_grid[h]; break; }
                 }
-                for (int i = first; i >= 0; i = g_e[i].gridNext) {
-                    const Entry& e = g_e[i];
-                    if (!(e.kind & kindMask)) { continue; }   // kindMask kWeapon alone = weapons only
-                    float c[3];
-                    const float d = propidx::BoxDist(p, e.wmn, e.wmx, c);
-                    if (d <= r && BodyGrabObjectAlive(e.obj, e.id)) { propidx::InsertSorted(idx, dist, count, cap, i, d); }   // never a dead one
-                }
+                for (int i = first; i >= 0; i = g_e[i].gridNext) { look(i); }
             }
         }
     }
@@ -942,6 +938,15 @@ float PropIndexRealKg(void* obj)
 float PropThrowSpeedCap(float kg, bool twoHands) { return propcat::ThrowSpeedCap(kg, twoHands); }
 
 // ==== P1: what PHYSICS reads (propphys_logic.h does the maths) ====
+int PropIndexBounces(void* obj, const char** family)
+{
+    PropHit h;
+    *family = "?";
+    if (!PropIndexGet(obj, &h) || h.family < 0) { return -1; }
+    *family = kPp.fam[h.family].key;
+    return dlvr::propbounce::Bounces(kPp, h.family, h.mass);
+}
+
 bool PropIndexPhys(void* obj, PropPhysInfo* out)
 {
     PropHit h;
@@ -1193,7 +1198,7 @@ const char* ReadSimple(uintptr_t player, unsigned long long handle, PropLevelHit
 }  // namespace
 
 namespace { bool ExtraMap(uintptr_t player); }   // the map loads its own swap list (kPpDynExtraLevels)
-bool PropIndexLevelAt(uintptr_t player, const float p[3], PropLevelHit* out, float maxM)
+bool PropIndexLevelAt(uintptr_t player, const float p[3], PropLevelHit* out, float maxM, bool wantDeclared)
 {
     if (!out) { return false; }
     *out = PropLevelHit{};
@@ -1205,6 +1210,8 @@ bool PropIndexLevelAt(uintptr_t player, const float p[3], PropLevelHit* out, flo
     static const float kDir[14][3] = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 },
                                        { k, -k, k }, { k, -k, -k }, { -k, -k, k }, { -k, -k, -k }, { k, k, k }, { k, k, -k }, { -k, k, k }, { -k, k, -k } };
     float best = 1e9f;
+    PropLevelHit seen[14];
+    int nSeen = 0;
     for (const auto& d : kDir) {
         const float a[3] = { p[0] - d[0] * 0.03f, p[1] - d[1] * 0.03f, p[2] - d[2] * 0.03f };
         const float b[3] = { p[0] + d[0] * maxM, p[1] + d[1] * maxM, p[2] + d[2] * maxM };
@@ -1222,6 +1229,15 @@ bool PropIndexLevelAt(uintptr_t player, const float p[3], PropLevelHit* out, flo
             int s2 = -1;
             if (LevelRay(player, a, m, &o2, &h2, &s2) && !o2) { hi = mid; handle = h2; surf = s2; } else { lo = mid; }
         }
+        if (wantDeclared) {   // F: each mesh around the palm once, at its nearest
+            PropLevelHit* s = nullptr;
+            for (int i = 0; i < nSeen && !s; ++i) { if (seen[i].handle == handle) { s = &seen[i]; } }
+            if (!s) { s = &seen[nSeen++]; s->gap = 1e9f; }
+            if (hi < s->gap) {
+                s->level = true; s->handle = handle; s->surf = surf; s->gap = hi;
+                for (int q = 0; q < 3; ++q) { s->point[q] = p[q] + d[q] * hi; }
+            }
+        }
         if (hi >= best) { continue; }
         best = hi;
         out->level = true;
@@ -1231,8 +1247,184 @@ bool PropIndexLevelAt(uintptr_t player, const float p[3], PropLevelHit* out, flo
         for (int q = 0; q < 3; ++q) { out->point[q] = p[q] + d[q] * hi; }
     }
     if (!out->level) { return false; }
+    if (wantDeclared && nSeen > 1) {   // a loose block lies ON its pallet: the pallet, nearer to the palm, must not hide it
+        const PropLevelHit* take = nullptr;
+        const bool extra = ExtraMap(player);
+        for (int i = 0; i < nSeen; ++i) {
+            PropLevelHit& s = seen[i];
+            s.gap = s.gap > 0.0f ? s.gap : 0.0f;
+            s.why = ReadSimple(player, s.handle, &s);
+            if (!s.simple) { continue; }
+            s.dyn = dlvr::propphys::DynObjFind(kPp, s.mesh, s.skin, &s.dynOther, extra);
+            if (s.dyn >= 0 && (!take || s.gap < take->gap)) { take = &s; }
+        }
+        if (take) { *out = *take; return true; }
+    }
     out->why = ReadSimple(player, out->handle, out);
     if (out->simple) { out->dyn = dlvr::propphys::DynObjFind(kPp, out->mesh, out->skin, &out->dynOther, ExtraMap(player)); }
+    return true;
+}
+
+// ==== round 24: what no ray meets, by its placed box ====
+// ISimpleObjects (engine_x64_rwdi.dll, read): +0x50 = all shown things whose world box is within a radius of a point (into a growing array; it does not grow
+// when the most asked for fits), +0x18 = the type's own box (middle, half sizes), +0x28 = the thing's matrix, 3 rows of 4. Behind a handle: its box in the
+// world (middle, half sizes). All of it reads only. The three functions are compared with the bytes they were read from before the first call.
+namespace {
+struct SoList { unsigned long long* p; unsigned n, cap; };
+using SoNearFn = unsigned(__fastcall*)(void*, SoList*, int, const float*, float, bool, const int*, unsigned);
+using SoGetFn = float*(__fastcall*)(void*, float*, const unsigned long long*);
+struct Shapeless { char mesh[64]; bool none; };
+Shapeless g_shape[96];
+int g_shapes = 0;
+int g_boxState = 0;       // 0 not tried, 1 ready, -1 off
+const Shapeless* ShapeKnown(const char* mesh)
+{
+    for (int i = 0; i < g_shapes; ++i) { if (_stricmp(g_shape[i].mesh, mesh) == 0) { return &g_shape[i]; } }
+    return nullptr;
+}
+bool CodeIs(const void* f, const unsigned char* want, size_t n)
+{
+    if (!InImage(f)) { return false; }
+    __try { return std::memcmp(f, want, n) == 0; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void* BoxObjects(uintptr_t player, void* f[3])
+{
+    static const unsigned char kNear[] = { 0x48, 0x89, 0x7C, 0x24, 0x20, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC, 0x24, 0x60, 0xC0, 0xFF, 0xFF, 0xB8, 0xA0, 0x40, 0x00, 0x00, 0xE8 };
+    static const unsigned char kBox[] = { 0x49, 0x8B, 0x00, 0x4C, 0x8B, 0xC9, 0x48, 0x85, 0xC0, 0x75, 0x51, 0xF3, 0x0F, 0x10, 0x05 };
+    static const unsigned char kMat[] = { 0x48, 0x83, 0xEC, 0x58, 0x49, 0x8B, 0x00, 0x4C, 0x8B, 0xCA, 0x48, 0x85, 0xC0, 0x75, 0x28 };
+    if (g_boxState < 0 || !LevelReady()) { return nullptr; }
+    void* so = nullptr;
+    __try {
+        void* level = g_lvGetLevel(reinterpret_cast<void*>(player + 40));
+        so = level ? g_lvSimple(level) : nullptr;
+        void* const* vt = so ? *static_cast<void* const* const*>(so) : nullptr;
+        if (!vt || !InImage(vt)) { return nullptr; }
+        f[0] = vt[0x50 / 8]; f[1] = vt[0x18 / 8]; f[2] = vt[0x28 / 8];
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    const bool same = CodeIs(f[0], kNear, sizeof(kNear)) && CodeIs(f[1], kBox, sizeof(kBox)) && CodeIs(f[2], kMat, sizeof(kMat));
+    if (!g_boxState || !same) {
+        g_boxState = same ? 1 : -1;
+        LOG("[PROPS] BOX REACH %s", same ? "READY - a closing hand finds small things without a collision shape by their box"
+                                         : "*** OFF: this engine build's functions are not the ones that were read - plates and glasses stay fixed ***");
+    }
+    return same ? so : nullptr;
+}
+int BoxNear(void* so, void* const f[3], const float p[3], unsigned long long* h)
+{
+    SoList l = { h, 0, static_cast<unsigned>(boxreach::kMost) };
+    __try { reinterpret_cast<SoNearFn>(f[0])(so, &l, boxreach::kMost, p, boxreach::kLookM, false, nullptr, 0); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+    return l.p == h && l.n <= static_cast<unsigned>(boxreach::kMost) ? static_cast<int>(l.n) : -1;
+}
+bool BoxRead(void* so, void* const f[3], unsigned long long h, float own[6], float m[12], float world[6])
+{
+    __try {
+        reinterpret_cast<SoGetFn>(f[1])(so, own, &h);
+        reinterpret_cast<SoGetFn>(f[2])(so, m, &h);
+        std::memcpy(world, reinterpret_cast<const void*>(static_cast<uintptr_t>(h)), 6 * sizeof(float));
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// Does a ray meet it? Once a mesh: through its middle along the three axes, and any other thing in the way does not count.
+bool HasNoShape(uintptr_t player, const PropLevelHit& t, const float world[6])
+{
+    if (const Shapeless* s = ShapeKnown(t.mesh)) { return s->none; }
+    if (g_shapes >= static_cast<int>(sizeof(g_shape) / sizeof(g_shape[0]))) { return false; }
+    bool met = false;
+    for (int k = 0; k < 3 && !met; ++k) {
+        for (int side = -1; side <= 1 && !met; side += 2) {
+            float a[3] = { world[0], world[1], world[2] }, b[3] = { world[0], world[1], world[2] };
+            a[k] += side * (world[3 + k] + 0.01f);
+            b[k] -= side * (world[3 + k] + 0.01f);
+            uintptr_t owner = 0;
+            unsigned long long hit = 0;
+            int surf = -1;
+            met = LevelRay(player, a, b, &owner, &hit, &surf) && !owner && hit == t.handle;
+        }
+    }
+    Shapeless& s = g_shape[g_shapes++];
+    std::snprintf(s.mesh, sizeof(s.mesh), "%s", t.mesh);
+    s.none = !met;
+    if (s.none) { LOG("[PROPS] NO SHAPE '%s' (box %.2f x %.2f x %.2f m): six rays through its place do not meet it, the hand goes by its box", t.mesh, 2.0f * world[3], 2.0f * world[4], 2.0f * world[5]); }
+    return s.none;
+}
+}  // namespace
+bool PropIndexBoxOnly(const char* mesh)
+{
+    const Shapeless* s = mesh && g_shapes ? ShapeKnown(mesh) : nullptr;
+    return s && s->none;
+}
+bool PropIndexBoxAt(uintptr_t player, const float p[3], PropLevelHit* out, const char** why)
+{
+    COSTP("things without a shape, by their box");
+    *why = "";
+    *out = PropLevelHit{};
+    void* f[3] = {};
+    if (!player || !p || !std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2])) { return false; }
+    void* so = BoxObjects(player, f);
+    if (!so) { return false; }
+    LARGE_INTEGER t0, t1, fq;
+    QueryPerformanceCounter(&t0);
+    static unsigned long long h[boxreach::kMost];
+    static boxreach::Thing t[boxreach::kMost];
+    static PropLevelHit is[boxreach::kMost];
+    const int got = BoxNear(so, f, p, h);
+    if (got < 0) { g_boxState = -1; LOG("[PROPS] BOX REACH *** OFF: the engine's range query failed ***"); return false; }
+    const bool extra = got > 0 && ExtraMap(player);
+    int n = 0, wrong = 0;
+    for (int i = 0; i < got; ++i) {
+        float own[6], m[12], world[6];
+        if (!BoxRead(so, f, h[i], own, m, world) || std::fmax(world[3], std::fmax(world[4], world[5])) > 2.0f) { continue; }
+        if (!boxreach::Agrees(m, own, world)) { ++wrong; continue; }
+        PropLevelHit& s = is[n];
+        s = PropLevelHit{};
+        s.level = true;
+        s.handle = h[i];
+        s.why = ReadSimple(player, h[i], &s);
+        const plant::Leaves* const lv = s.simple ? plant::Find(s.mesh) : nullptr;
+        if (!s.simple || (!lv && !boxreach::Small(world + 3))) { continue; }
+        s.dyn = dlvr::propphys::DynObjFind(kPp, s.mesh, s.skin, &s.dynOther, extra);
+        boxreach::Thing& b = t[n];
+        b.leaves = s.leaves = lv != nullptr;
+        if (lv) {
+            float at[3], on[3];
+            if (!boxreach::Own(m, p, at)) { continue; }
+            const plant::V3 l = plant::Nearest(*lv, { at[0], at[1], at[2] });
+            const float q[3] = { l.x, l.y, l.z };
+            boxreach::World(m, q, on);
+            for (int k = 0; k < 3; ++k) { b.c[k] = world[k]; b.h[k] = world[3 + k]; s.point[k] = on[k]; }
+            b.gap = s.gap = std::sqrt((on[0] - p[0]) * (on[0] - p[0]) + (on[1] - p[1]) * (on[1] - p[1]) + (on[2] - p[2]) * (on[2] - p[2]));
+            b.takes = s.dyn >= 0;
+            ++n;
+            continue;
+        }
+        ++n;
+        for (int k = 0; k < 3; ++k) { b.c[k] = world[k]; b.h[k] = world[3 + k]; }
+        b.gap = s.gap = boxreach::Gap(m, own, own + 3, p);
+        b.takes = s.dyn >= 0 && HasNoShape(player, s, world);
+        for (int k = 0; k < 3; ++k) { s.point[k] = std::fmin(std::fmax(p[k], b.c[k] - b.h[k]), b.c[k] + b.h[k]); }
+    }
+    bool buried = false;
+    const int at = boxreach::Pick(t, n, &buried);
+    if (buried) { *why = "more of them stand on it and the top one is out of reach"; }
+    // the cost, by the order: how many looks, the mean and the worst; told with the first and then every hundredth
+    QueryPerformanceCounter(&t1);
+    QueryPerformanceFrequency(&fq);
+    const double us = static_cast<double>(t1.QuadPart - t0.QuadPart) * 1.0e6 / static_cast<double>(fq.QuadPart);
+    static unsigned s_looks = 0, s_lines = 0, s_wrong = 0;
+    static double s_sum = 0.0, s_worst = 0.0;
+    ++s_looks;
+    s_sum += us;
+    s_worst = us > s_worst ? us : s_worst;
+    if ((s_looks == 1 || s_looks % 100 == 0) && s_lines++ < 40) {
+        LOG("[PROPS] BOX COST: %u looks, %.0f us each, the worst %.0f us | this one: %d things within %.2f m, %d small", s_looks, s_sum / s_looks, s_worst, got, boxreach::kLookM, n);
+    }
+    if (wrong && s_wrong++ < 5) { LOG("[PROPS] BOX REACH: %d of %d boxes do not agree with their matrix, left alone", wrong, got); }
+    if (at < 0) { return false; }
+    *out = is[at];
     return true;
 }
 
@@ -1635,6 +1827,203 @@ void StackTick(uintptr_t player, ULONGLONG now)
 }
 }  // namespace
 void PropIndexStackTaken(const PropLevelHit& h) { StackTaken(h, GetTickCount64(), false); }
+
+// ==== round 22, item 6: ONE SEPARATE BLOCK FROM A PALLET (blockpile_logic.h) ====
+// THE RECIPE IS THE GAME'S OWN, read in the code, NOT PLAYED: ReplaceStaticByPtr makes its prop in gamedll +434C40 by engine exports alone - CreateObject
+// (level + 16, the class, 0, no name), SetMeshName, SetSkinName, a place, InitObject(level + 16) - and only then hides the static and notes the pair. We do
+// the first half: nothing is hidden, nothing noted, so nothing can ever put this block back. The class = the CRTTI named "PhysicsObject" (what brick_a's
+// line in dlvr_clutter.scr asks for), found where the game registers it (the code that loads that name) and asked for its name before use.
+// The pallet's matrix = ISimpleObjects slot +0x28 (out, &handle), as ReplaceStaticByPtr calls it for the same purpose.
+namespace {
+struct BlkStr { const char* p; uint32_t len, cap; };
+using BlkCreateFn = void*(__fastcall*)(void* parent, const void* crtti, bool b, const void* name);
+using BlkNameFn = void(__fastcall*)(void* model, const BlkStr* s);
+using BlkXfFn = void(__fastcall*)(void* co, const float* m);
+using BlkInitFn = void(__fastcall*)(void* gso, void* parent);
+using BlkIdFn = int(__fastcall*)(const void* gso);
+using BlkFindFn = void*(__fastcall*)(const void* gso, int id);
+using BlkExistsFn = bool(__fastcall*)(const BlkStr* mesh, const BlkStr* skin);
+using BlkClassFn = const char*(__fastcall*)(const void* crtti);
+using SoMtxFn = void*(__fastcall*)(void* so, float* out, const unsigned long long* handle);
+struct BlkApi {
+    BlkCreateFn create = nullptr; BlkNameFn mesh = nullptr, skin = nullptr; BlkXfFn setX = nullptr; BlkInitFn init = nullptr;
+    BlkIdFn id = nullptr; BlkFindFn find = nullptr; BlkExistsFn exists = nullptr; BlkClassFn cls = nullptr;
+    const void* crtti = nullptr;
+    int state = 0;   // 0 not tried, 1 ready, -1 off for the session
+    const char* why = "";
+} g_blk;
+blockpile::Book g_blkBook;
+const void* g_blkAsked = nullptr;   // the level the topless pallet was asked for in
+BlkStr BlkS(const char* s) { const uint32_t n = static_cast<uint32_t>(std::strlen(s)); return BlkStr{ s, n, n }; }
+
+const void* BlkFindClass()
+{
+    HMODULE gd = GetModuleHandleA("gamedll_x64_rwdi.dll");
+    const unsigned char *tLo = nullptr, *tHi = nullptr, *iLo = nullptr, *iHi = nullptr;
+    if (!gd || !Text(gd, &tLo, &tHi, &iLo, &iHi)) { return nullptr; }
+    static const char kName[] = "\0PhysicsObject";   // the 0 before it: not the tail of DestroyablePhysicsObject
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(iLo + reinterpret_cast<const IMAGE_DOS_HEADER*>(iLo)->e_lfanew);
+    const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    const unsigned char* str = nullptr;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections && !str; ++i) {
+        if (sec[i].Characteristics & (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_DISCARDABLE)) { continue; }
+        const unsigned char *a = iLo + sec[i].VirtualAddress, *b = a + sec[i].Misc.VirtualSize;
+        for (const unsigned char* q = a; q + sizeof(kName) <= b && !str; ++q) { if (q[1] == 'P' && std::memcmp(q, kName, sizeof(kName)) == 0) { str = q + 1; } }
+    }
+    if (!str) { return nullptr; }
+    for (const unsigned char* q = tLo; q + 40 <= tHi; ++q) {   // where the game registers it: lea rdx, [the name] ... lea rcx, [the class] ... CRTTI's constructor
+        if (q[0] != 0x48 || q[1] != 0x8D || q[2] != 0x15 || q + 7 + Rel(q + 3) != str) { continue; }
+        for (const unsigned char* r = q + 7; r < q + 32; ++r) {
+            if (r[0] != 0x48 || r[1] != 0x8D || r[2] != 0x0D) { continue; }
+            const unsigned char* c = r + 7 + Rel(r + 3);
+            if (c < iLo || c + 0x200 > iHi || (c >= tLo && c < tHi)) { continue; }
+            const void* vt = *reinterpret_cast<const void* const*>(c);
+            if (!InImage(vt) || !InImage(*static_cast<const void* const*>(vt))) { continue; }
+            const char* n = g_blk.cls(c);
+            if (n && std::strcmp(n, "PhysicsObject") == 0) { return c; }
+        }
+    }
+    return nullptr;
+}
+bool BlkReady()
+{
+    if (g_blk.state) { return g_blk.state > 0; }
+    HMODULE en = GetModuleHandleA("engine_x64_rwdi.dll");
+    auto get = [&](const char* n) { return en ? GetProcAddress(en, n) : nullptr; };
+    g_blk.create = reinterpret_cast<BlkCreateFn>(get("?CreateObject@IGSObject@@QEAAPEAV1@AEBVCRTTI@@_NPEBV?$string_base@D@ttl@@@Z"));
+    g_blk.mesh = reinterpret_cast<BlkNameFn>(get("?SetMeshName@IModelObject@@QEAAXAEBV?$string_base@D@ttl@@@Z"));
+    g_blk.skin = reinterpret_cast<BlkNameFn>(get("?SetSkinName@IModelObject@@QEAAXAEBV?$string_base@D@ttl@@@Z"));
+    g_blk.setX = reinterpret_cast<BlkXfFn>(get("?SetWorldXform@IControlObject@@QEAAXAEBVmtx34@@@Z"));
+    g_blk.init = reinterpret_cast<BlkInitFn>(get("?InitObject@IGSObject@@QEAAXPEAV1@@Z"));
+    g_blk.id = reinterpret_cast<BlkIdFn>(get("?GetID@IGSObject@@QEBAHXZ"));
+    g_blk.find = reinterpret_cast<BlkFindFn>(get("?FindObjectByID@IGSObject@@UEBAPEAV1@H@Z"));
+    g_blk.exists = reinterpret_cast<BlkExistsFn>(get("?MeshAndSkinExists@IModelObject@@SA_NAEBV?$string_base@D@ttl@@0@Z"));
+    g_blk.cls = reinterpret_cast<BlkClassFn>(get("?GetClassNameA@CRTTI@@UEBAPEBDXZ"));
+    if (!g_blk.create || !g_blk.mesh || !g_blk.skin || !g_blk.setX || !g_blk.init || !g_blk.id || !g_blk.find || !g_blk.exists || !g_blk.cls) { g_blk.why = "an engine export is missing"; }
+    else {
+        __try { g_blk.crtti = BlkFindClass(); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { g_blk.crtti = nullptr; }
+        if (!g_blk.crtti) { g_blk.why = "the class PhysicsObject was not found by its name"; }
+    }
+    g_blk.state = g_blk.crtti ? 1 : -1;
+    // [PROBE: PROPS] gate=heavy_props  site=FLAT  log-only=no
+    LOG("[PROPS] BLOCKS off a pallet %s%s%s", g_blk.state > 0 ? "READY" : "*** OFF ***", g_blk.why[0] ? ": " : "", g_blk.why);
+    return g_blk.state > 0;
+}
+void* BlkLevel(uintptr_t player)
+{
+    __try { return g_lvGetLevel(reinterpret_cast<void*>(player + 40)); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+bool BlkMatrix(void* level, unsigned long long handle, float out[12])
+{
+    __try {
+        void* so = g_lvSimple(level);
+        void* const* vt = so ? *static_cast<void* const* const*>(so) : nullptr;
+        if (!InImage(vt) || !InImage(vt[0x28 / 8])) { return false; }
+        alignas(16) float m[16] = {};
+        reinterpret_cast<SoMtxFn>(vt[0x28 / 8])(so, m, &handle);
+        std::memcpy(out, m, 12 * sizeof(float));
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// 1 made, 0 the engine said no (nothing was made), -1 a call faulted or it is not what was asked for: off for the session
+int BlkMake(void* level, const float m[12], void** obj, int* id)
+{
+    __try {
+        const BlkStr mesh = BlkS("brick_a.msh"), skin = BlkS("Default");
+        if (!g_blk.exists(&mesh, &skin)) { g_blk.why = "this map has no brick_a"; return 0; }
+        void* parent = static_cast<char*>(level) + 16;
+        void* gso = g_blk.create(parent, g_blk.crtti, false, nullptr);
+        if (!gso) { g_blk.why = "CreateObject gave nothing"; return 0; }
+        char* model = static_cast<char*>(gso) - 40;
+        if (!RttiIs(model, ".?AVPhysicsObject@@")) { g_blk.why = "the new object is no PhysicsObject"; return -1; }
+        g_blk.mesh(model, &mesh);
+        g_blk.skin(model, &skin);
+        g_blk.setX(model + 24, m);
+        g_blk.init(gso, parent);
+        *obj = model;
+        *id = g_blk.id(gso);
+        if (g_blk.find(parent, *id) != gso) { g_blk.why = "the level does not know the new object"; return -1; }
+        return 1;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { g_blk.why = "a call faulted"; return -1; }
+}
+}  // namespace
+bool PropPalletAt(uintptr_t player, const float palm[3], const PropLevelHit& h, PropPalletHit* out)
+{
+    *out = PropPalletHit{};
+    if (!PalletBlocks || !player || !h.simple || !h.handle || !blockpile::IsPallet(h.mesh) || !LevelReady() || !BlkReady()) { return false; }
+    void* level = BlkLevel(player);
+    if (!level || !BlkMatrix(level, h.handle, out->m) || !blockpile::Sane(out->m)) { return false; }
+    float p[3];
+    blockpile::ToLocal(out->m, palm, p);
+    out->block = blockpile::At(p, &out->gap);
+    if (out->block < 0) { return false; }
+    g_blkBook.Level(level);
+    out->id = h.id;
+    out->left = g_blkBook.Left(h.id);
+    return true;
+}
+bool PropPalletTake(uintptr_t player, const PropPalletHit& h, const char** why)
+{
+    *why = "";
+    void* level = player && BlkReady() ? BlkLevel(player) : nullptr;
+    float m[12];
+    if (!level || !blockpile::Place(h.m, h.block, m)) { *why = level ? "the pallet does not stand upright" : g_blk.why; return false; }
+    g_blkBook.Level(level);
+    if (g_blkBook.Left(h.id) <= 0) { *why = "this pallet has given all it shows"; return false; }
+    // room: three rays down through where the block will be. A prop or another static there: that one is to be taken first
+    for (int i = -1; i <= 1; ++i) {
+        const float x = m[3] + 0.15f * i * m[2], z = m[11] + 0.15f * i * m[10], a[3] = { x, m[7] + 0.24f, z }, b[3] = { x, m[7] + 0.02f, z };
+        uintptr_t owner = 0;
+        unsigned long long handle = 0;
+        int surf = -1;
+        if (LevelRay(player, a, b, &owner, &handle, &surf)) { *why = "something lies on it"; return false; }
+    }
+    if (g_blkAsked != level) {   // for the better way (the pallet without its loose layer): is that mesh there on this map? Asked once a level, nothing is loaded
+        g_blkAsked = level;
+        bool top = false;
+        const BlkStr mesh = BlkS("dlc_pallet_brick.msh"), skin = BlkS("Default");
+        __try { top = g_blk.exists(&mesh, &skin); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { top = false; }
+        // [PROBE: PROPS] gate=heavy_props  site=FLAT  log-only=yes
+        LOG("[PROPS] BLOCKS map '%s': dlc_pallet_brick, the pallet without a loose layer, is %s here", LevelNameNow(player), top ? "THERE" : "not there");
+    }
+    void* obj = nullptr;
+    int id = -1;
+    const int r = BlkMake(level, m, &obj, &id);
+    if (r < 0) { g_blk.state = -1; }
+    if (r <= 0) { *why = g_blk.why; return false; }
+    g_blkBook.Take(h.id);
+    for (int k = 0; k < 3; ++k) { g_sweepReq[k] = m[k * 4 + 3]; }
+    g_sweepReqN = 3;
+    g_sweepReqMs = 0;
+    static unsigned s_lines = 0;
+    if (s_lines++ < 60) {
+        // [PROBE: PROPS] gate=heavy_props  site=FLAT  log-only=no
+        LOG("[PROPS] BLOCK made: brick_a %p id %d at (%.2f %.2f %.2f) over loose block %d of pallet #%d, %d left on it, %d made in this level", obj, id,
+            static_cast<double>(m[3]), static_cast<double>(m[7]), static_cast<double>(m[11]), h.block, h.id, g_blkBook.Left(h.id), g_blkBook.made);
+    }
+    return true;
+}
+
+bool PropIndexLevelKickable(uintptr_t player, const float from[3], const PropLevelHit& h, float maxKg, const char** why)
+{
+    if (!h.simple || h.dyn < 0) { *why = "it cannot become a prop"; return false; }
+    const dlvr::propphys::Lookup l = dlvr::propphys::Find(kPp, h.mesh);
+    if (l.family < 0) { *why = "nobody knows its weight"; return false; }
+    if (kPp.fam[l.family].kg > maxKg) { *why = "too heavy"; return false; }
+    // from above, a little inside its near side: the first thing down there has to be itself
+    const float dx = h.point[0] - from[0], dz = h.point[2] - from[2], d = std::sqrt(dx * dx + dz * dz), in = d > 1e-3f ? 0.04f / d : 0.0f;
+    PropLevelHit top;
+    bool other = false;
+    const bool met = StackRay(player, h.point[0] + dx * in, h.point[2] + dz * in, h.point[1] + 0.6f, h.point[1] - 0.05f, -1, &other, &top);
+    if (other || (met && top.simple && top.id != h.id)) { *why = "something lies on it"; return false; }
+    *why = "";
+    return true;
+}
 
 int PropIndexDynScope(const PropLevelHit& h) { return h.dyn >= 0 && h.dyn < kPp.nDyn ? kPp.dyn[h.dyn].scope : -1; }
 // P16 (round 17b): the list a declared mesh is on, by the map the player is in, with the map's name (propidx::ListOf). Game thread; one static text.

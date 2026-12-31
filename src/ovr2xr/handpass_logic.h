@@ -9,6 +9,7 @@ namespace handpass {
 constexpr float kZoneM = 0.20f, kZoneFastM = 0.30f;      // the empty hand to the weapon's line: still .. the hands moving past each other
 constexpr float kZoneFrom = 0.5f, kZoneTo = 2.5f;        // m/s between the hands
 constexpr float kOnItM = 0.12f;                          // a hand that close to the line has its hand on the weapon
+constexpr float kOnGunM = 0.15f;                         // GP1: and on a gun held at its main grip (test 26: a squeeze at 12.4 cm was refused)
 constexpr float kGripM = 0.10f;                          // this near the trigger grip / main grip = that grip
 constexpr float kGripZoneM = 0.16f;                      // the empty hand takes the free grip from here at least
 constexpr float kPullOffM = 0.14f;                       // a pulling hand this far off the weapon takes it along
@@ -38,7 +39,8 @@ inline Press Decide(int type, bool kept, bool slides, float line, float grip, fl
     if (!Passes(type)) { return Press::None; }
     const float reach = Gun(type) ? kGripKeptGunM : kGripZoneM;
     if (kept && grip <= (zone > reach ? zone : reach)) { return Press::Take; }             // M6: the magnet's reach (picture 37)
-    if (kept || TwoHanded(type)) { return line <= kOnItM ? Press::OnIt : Press::None; }   // two hands hold it: nothing is torn away
+    if (kept || TwoHanded(type)) { return line <= (!kept && Gun(type) ? kOnGunM : kOnItM) ? Press::OnIt : Press::None; }   // two hands hold it: nothing is torn away
+    if (Gun(type)) { return grip <= zone ? Press::Take : line <= kOnItM ? Press::OnIt : Press::None; }   // GP1: a pistol changes hands at its grip only
     if (slides) { return Press::OnIt; }
     return line <= zone ? Press::Take : Press::None;
 }
@@ -94,6 +96,19 @@ inline bool KeepsPress(float weapon, float slot) { return weapon >= 0.0f && !(sl
 
 // HP2: is the hand that stays on it still at the foregrip? again = its closed grip counts as a press, off = to the foregrip (< 0 = not measured)
 inline bool Stays(bool inZone, bool again, float off) { return inZone || (again && off >= 0.0f && off <= kStaysM); }
+
+// GP1 (test 26, "the hands were not wrapping around the gun"): a long gun has three places to hold, its main grip, its handguard, its magazine. With a
+// hand on the main grip, the other one closing anywhere on the gun goes to the handguard; the magazine has the press only when it is the nearer.
+inline bool GuardTakes(bool inZone, bool again, float off, bool onGun) { return Stays(inZone, again, off) || onGun; }
+constexpr float kGuardNearerM = 0.02f;
+inline bool GuardBeforeMag(bool inZone, float guardM, float magM) { return inZone && guardM >= 0.0f && magM >= 0.0f && guardM + kGuardNearerM < magM; }
+constexpr float kOffGripM = 0.14f;       // a hand pinned on a gun is never drawn nearer than this to the main grip the other hand has
+inline void OffTheGrip(float p[3])
+{
+    const float l = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+    if (l >= kOffGripM || l < 1e-3f) { return; }
+    for (int k = 0; k < 3; ++k) { p[k] *= kOffGripM / l; }
+}
 
 // The weapon in the hand's frame: rel = hand^-1 x weapon (both without scale). Place: hand x rel.
 inline bool Keep(const float hand[12], const float weapon[12], float rel[12])

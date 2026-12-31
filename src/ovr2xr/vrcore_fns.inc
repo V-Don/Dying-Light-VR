@@ -82,3 +82,12 @@ VRCORE_FN(long, CheatHiddenCallers, (bool a0, unsigned long long * a1, long * a2
 VRCORE_FN(void, XpNoteEnvHit, (void * a0, char const * a1), (a0, a1))
 VRCORE_FN(bool, PropSoundAt, (void * a0, char const * a1, float const * a2, float a3, float a4, float a5, char const * * a6), (a0, a1, a2, a3, a4, a5, a6))
 VRCORE_FN(bool, PropNoiseAt, (void * a0, float const * a1, float a2, int a3, char const * * a4), (a0, a1, a2, a3, a4))
+VRCORE_FN(bool, ThrowAimHelp, (unsigned __int64 a0, float const * a1, float * a2, char * a3, unsigned __int64 a4, void const * a5, unsigned a6, struct dlvr::ThrowAimInfo * a7), (a0, a1, a2, a3, a4, a5, a6, a7))
+VRCORE_FN(int, TakedownCheck, (void * a0, void * a1), (a0, a1))
+VRCORE_FN(int, TakedownKill, (int a0, int a1, void * a2, void * a3, char const * a4, char const * a5, float const * a6, float const * a7, char const * * a8), (a0, a1, a2, a3, a4, a5, a6, a7, a8))
+VRCORE_FN(bool, AssassinBlow, (int a0, unsigned __int64 a1, void * a2, int a3, char const * a4, int a5, bool a6, bool a7, float const * a8, float const * a9, float a10, float a11), (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11))
+VRCORE_FN(bool, GetControllerTrigger, (enum dlvr::Hand a0, float & a1), (a0, a1))
+VRCORE_FN(bool, TwoHandGripOn, (int a0), (a0))
+VRCORE_FN(bool, RigAnchorNow, (float * a0, float * a1), (a0, a1))
+VRCORE_FN(bool, GetControllerPose, (enum dlvr::Hand a0, struct XrPosef & a1), (a0, a1))
+VRCORE_FN(bool, PushGrabMagnet, (int hand), (hand))   // MZ1

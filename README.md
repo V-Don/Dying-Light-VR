@@ -51,7 +51,7 @@ Notes - props has been the most difficult to implement, along with true body phy
 
 A native 6DoF OpenXR VR mod for Dying Light (Enhanced Edition): true stereo, motion controls, no helper program.
 
-## The Physics Fork V1.3
+## The Physics Fork V1.4
 
 **This is an unofficial fork of [Dying Light VR by bymodify](https://github.com/bymodify-ux/Dying-Light-VR) (version 1.2.7). It is not made or supported by the
 original author: please report problems with it here, not there.** It is an early test version. For the stable mod, use the original.

@@ -83,7 +83,7 @@ class Game:
     def ours(self):
         """our clutter list: [(mesh as written, skin as written)]"""
         with open(os.path.join(ROOT, "tools", "propphys", "clutter", "dlvr_clutter.scr"), encoding="utf-8") as f: t = f.read()
-        return re.findall(r'use DeclarePhysics\(mesh = "([^"]+)", skin = "([^"]*)"', t)
+        return re.findall(r'use Declare(?:Physics|Chunk)\(mesh = "([^"]+)", skin = "([^"]*)"', t)   # a breakable pot is a DeclareChunk
 
     # -------------------------------------------------------------- mesh -> physics preset (.chs), exact
     def chunk_roots(self):

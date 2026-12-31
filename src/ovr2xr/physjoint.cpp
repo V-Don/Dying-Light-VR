@@ -215,6 +215,7 @@ struct OdeRows {   // dxJoint::Info2
 struct DriveSlot {
     std::atomic<uintptr_t> joint{ 0 };
     std::atomic<unsigned> steps{ 0 };
+    unsigned base = 0;              // CY1: steps when it was last asked (under the lock)
     SRWLOCK lock = SRWLOCK_INIT;
     Purpose what = Purpose::Hold;   // which of the three it is
     hold::Drive d;
@@ -263,11 +264,12 @@ void __fastcall DriveInfo2(void* joint, OdeRows* o)
         const hold::Drive d = s->d;
         const impale::Spit spit = s->spit;
         const cart::Wheels wheels = s->wheels;
+        const unsigned step = s->steps.load(std::memory_order_relaxed) - s->base;
         ReleaseSRWLockShared(&s->lock);
         const uintptr_t j = reinterpret_cast<uintptr_t>(joint);
         const float h = o->fps > 1.0f ? 1.0f / o->fps : 0.02f;
         hold::Body b, b2;
-        if (what == Purpose::Hold) { if (d.on && ReadBody(j, &b)) { hold::Rows(d, b, h, r); } }
+        if (what == Purpose::Hold) { if (d.on && ReadBody(j, &b)) { hold::Rows(hold::Led(d, step, h), b, h, r); } }
         else if (what == Purpose::Wheels) { if (wheels.on && ReadBody(j, &b)) { cart::Rows(wheels, b, h, r); } }
         else if (spit.on && ReadBody(j, &b)) {
             two = ReadBody(j, &b2, kJointBody2Off);
@@ -586,8 +588,9 @@ int CreateRows(void* obj, int body, void* other, int otherBody, Purpose what)
     s->spit = impale::Spit{};
     s->wheels = cart::Wheels{};
     s->d = hold::Drive{};
-    ReleaseSRWLockExclusive(&s->lock);
+    s->base = 0;
     s->steps.store(0, std::memory_order_relaxed);
+    ReleaseSRWLockExclusive(&s->lock);
     s->joint.store(e->joint, std::memory_order_release);
     if (!SetTable(e->joint)) { s->joint.store(0, std::memory_order_release); e->purposeOver = true; return 0; }
     return id;
@@ -599,6 +602,7 @@ template <class T> bool SetRows(int id, T DriveSlot::*where, const T& v)
     if (!s) { return false; }
     AcquireSRWLockExclusive(&s->lock);
     s->*where = v;
+    s->base = s->steps.load(std::memory_order_relaxed);
     ReleaseSRWLockExclusive(&s->lock);
     return true;
 }

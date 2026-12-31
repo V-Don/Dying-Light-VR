@@ -66,6 +66,7 @@ extern float HolsterLChestRadius;    // holster_lchest_radius
 // True while the LEFT grip is held inside the left-hip zone (the pouch press) - the RIGHT grip at the right hip while the sides are
 // swapped (HolstersFlipped). Any thread. COST: one volatile read.
 bool HolsterLeftPouchHeld();
+float HolsterHeadDist();    // the left hand to the headlamp's place at the temple, m; -1 = not read
 bool HolsterHeadOwnsL2();   // the left hand at the temple: its trigger toggles the headlamp and is withheld from L2
 
 // F5b stage 3 build 1 (trace docs/traces/20261212_1240_f5b3_holster_flip.md): while a GUN is wielded in the LEFT hand the holsters swap

@@ -4,6 +4,7 @@
 //   PropSoundPick(mesh, hitBy, mps, kg, roll, &pick, &state)  -> the prop's own sound; false = too soft a touch to hear
 //   PropFleshPick(mesh, mps, kg, roll, &pick, &state)         -> the thump of the body it hit, to play WITH the first; false = none
 //   PropNoiseM(mesh, mps, kg)                                 -> the radius for PropNoiseAt; 0 = nobody hears it
+//   PropStrikePick(mesh, strikeBy, mps, roll, &pick, &state)  -> BD2: a prop that is STRUCK (a bucket on a head); play the weapon's own sound with it
 // A mesh's class: its row, else the families' tokens, else a material word in its name, else the default (a dull thud).
 #pragma once
 #include <cmath>
@@ -21,6 +22,8 @@ struct SetRow { int first, n; };
 struct ClassRow { const char* name; int set[3]; float vol, refKg, noise; bool soft; };
 struct WordRow { ::propcat::Mat mat; int cls; };
 struct NameRow { const char* name; int cls; };
+enum StrikeBy { kByMetal = 0, kByWood = 1, kByBlade = 2, kByFist = 3, kByBullet = 4 };   // propsound_data.py STRIKERS
+struct StrikeRow { int cls, set[5]; };
 #include "propsound_table.inc"
 template <class T, int N> constexpr int Count(const T (&)[N]) { return N; }
 static_assert(Count(kPsSets) <= 64, "PickState::last");
@@ -88,6 +91,19 @@ inline bool PropSoundPick(const char* mesh, int hitBy, float mps, float kg, unsi
     const float loud = Loud(mps, kg, c.refKg, from), vol = c.vol * (by == kFlesh ? 0.6f : by == kRoll ? 0.35f : 1.0f);
     if (vol * loud < kMinVol) { return false; }
     Fill(Variant(c.set[by], roll, st), loud, vol, mps, kg, c.refKg, roll, out);
+    return true;
+}
+
+// mps = the striker's speed where it meets the prop; a bullet is always as loud as it gets
+inline bool PropStrikePick(const char* mesh, int strikeBy, float mps, unsigned roll, Pick* out, PickState* st = nullptr)
+{
+    if (!out || strikeBy < kByMetal || strikeBy > kByBullet || !(mps >= kMinHitMps)) { return false; }
+    const int cls = ClassOf(mesh);
+    const ClassRow& c = kPsClasses[cls];
+    int set = c.set[kWorld];
+    for (const StrikeRow& s : kPsStrikes) { if (s.cls == cls) { set = s.set[strikeBy]; } }
+    const float v = strikeBy == kByBullet || mps > kFullMps ? kFullMps : mps;
+    Fill(Variant(set, roll, st), Loud(v, c.refKg, c.refKg, kMinHitMps), c.vol, v, c.refKg, c.refKg, roll, out);
     return true;
 }
 

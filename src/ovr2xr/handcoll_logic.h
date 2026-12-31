@@ -7,7 +7,15 @@
 #include <cmath>
 
 namespace dlvr {
+
 namespace handcoll {
+
+// Is vt a vftable of the module at [base, base + size)? The level query also lists objects that are no game objects (another layout, or freed): what is read
+// there as a vftable is garbage, and must not be read through (test 20: 20 caught faults in one second, 16:46:29, at addresses like 900080005FE8D7FE).
+inline bool VtableIn(unsigned long long vt, unsigned long long base, unsigned long long size)
+{
+    return base != 0 && vt >= base && vt - base < size && (vt & 7) == 0;
+}
 
 enum class ShapeKind { Sphere = 1, Capsule = 2 };
 

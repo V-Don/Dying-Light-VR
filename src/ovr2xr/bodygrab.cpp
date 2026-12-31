@@ -59,6 +59,7 @@
 #include "rtticam.h"        // RttiClassNameOf ([AFWNPC])
 
 #include "bodygrab_logic.h"
+#include "alive_logic.h"   // PF1
 #include "ctlobj_logic.h"   // O1
 #include "costw.h"
 #include "looting.h"        // LootByHand - body grab rides loot by hand's gather and machine
@@ -378,6 +379,7 @@ ULONGLONG       g_lastTryMs = 0;
 volatile LONG g_cmd[2] = {};              // 0 none, 1 begin, 2 end - the newest command wins
 void* volatile g_cmdAi[2] = {};
 float g_cmdPt[2][3] = {};
+bool g_limp[2] = {};   // KN1, game thread: the live hold that starts now is a limp one
 const char* volatile g_cmdWhy[2] = {};
 volatile LONG g_active[2] = {};           // set at START (game thread), cleared at END or at once by BodyGrabEnd
 volatile LONG g_pubSeq[2] = {};
@@ -1942,7 +1944,7 @@ void Start(int h, void* ai, const float pt[3], double now, bool live)
             GetCurrentThreadId());
     }
     // [LOADBEARING: enemy_grab_stiff_hold] the B&S-like hold - a live enemy's ragdoll locked + weightless while held (RESEARCH §10)
-    if (live) { StiffBegin(h); }
+    if (live && !g_limp[h]) { StiffBegin(h); }
 }
 
 // Read the hand's newest published sample (and its rotation when `rot` is given). False = none consistent this call.
@@ -2049,13 +2051,96 @@ bool CallFindById(void* gso, int id, void** out)
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 // Review F3 (INV-663), handcoll's StillInEngine: is `gso` still the live object the engine knows by `id`? Asked through the
-// PLAYER's IGSObject (the lookup reads the caller's level only), so the body's own memory is never read - a destroyed object is
-// skipped by the engine's id tree the moment it is flagged, before it is freed. A fault or any other answer = no (fails closed).
+// PLAYER's IGSObject (the lookup reads the caller's level only). A fault or any other answer = no (fails closed).
+// PF1 (round 26): the engine's lookup walks through every object there is when the id is not in its tree (a dead one never is): milliseconds a question, and
+// the fit pass, the loose buckets and the rebar search asked it again and again. Asked of the object's own list links now (alive_logic.h), under a guard.
+bool AskEngine(void* gso, int id)
+{
+    void* found = nullptr;
+    return CallFindById(static_cast<char*>(g_player) + kGsoOff, id, &found) && found == gso;
+}
+bool SeeNode(void* gso, alive::Seen* s)
+{
+    __try {
+        const auto at = [](uintptr_t p, size_t off) { return *reinterpret_cast<const uintptr_t*>(p + off); };
+        const uintptr_t me = at(reinterpret_cast<uintptr_t>(g_player) + kGsoOff, 0x20);
+        s->gso = reinterpret_cast<uintptr_t>(gso);
+        s->myLevel = PlausibleObj(me) ? at(me, 0x48) : 0;
+        const uintptr_t n = at(s->gso, 0x20);
+        if (!PlausibleObj(n)) { return true; }                       // node stays 0: dead
+        s->node = n;
+        s->owner = at(n, 0x20);
+        s->id = *reinterpret_cast<const int*>(n + 0x50);
+        if (s->owner != s->gso) { return true; }                     // memory with something else in it: its links are not followed
+        s->level = at(n, 0x48);
+        s->flags = at(n, 0x40);
+        s->prev = at(n, 0x28);
+        s->next = at(n, 0x30);
+        if ((s->prev && !PlausibleObj(s->prev)) || (s->next && !PlausibleObj(s->next))) { s->node = 0; return true; }
+        if (s->prev) { s->prevNext = at(s->prev, 0x30); }
+        if (s->prevNext != n && PlausibleObj(s->prevNext)) { s->prevNextNext = at(s->prevNext, 0x30); }
+        if (s->next) { s->nextPrev = at(s->next, 0x28); }
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+struct AliveCount { volatile LONG own = 0, asked = 0, worstUs = 0; volatile LONG64 us = 0; } g_aliveN;
+alive::Trust g_aliveTrust;
+SRWLOCK g_aliveLock = SRWLOCK_INIT;
+bool NodeKnown()   // the exported GetID reads node = +20, id = node +50, as seen: another build of the engine is asked as before
+{
+    static const int s_ok = [] {
+        static const unsigned char k[] = { 0x48, 0x8B, 0x41, 0x20, 0x8B, 0x40, 0x50, 0xC3 };
+        const bool ok = g_getId && std::memcmp(reinterpret_cast<const void*>(g_getId), k, sizeof(k)) == 0;
+        LOG("bodygrab: [ALIVE] is an object still there: %s", ok ? "asked of its own place in the engine's list; the first answers are checked with the engine" : "*** asked of the engine each time (its id is kept elsewhere in this build) ***");
+        return ok ? 1 : 0;
+    }();
+    return s_ok != 0;
+}
+void AliveLine()
+{
+    static volatile LONG64 s_at = 0;
+    static volatile LONG s_lines = 0;
+    const LONG64 now = static_cast<LONG64>(GetTickCount64()), was = InterlockedCompareExchange64(&s_at, 0, 0);
+    if (now - was < 60000 || InterlockedCompareExchange64(&s_at, now, was) != was) { return; }
+    const LONG own = InterlockedExchange(&g_aliveN.own, 0), asked = InterlockedExchange(&g_aliveN.asked, 0), worst = InterlockedExchange(&g_aliveN.worstUs, 0);
+    const LONG64 us = InterlockedExchange64(&g_aliveN.us, 0);
+    if (was && own + asked && InterlockedIncrement(&s_lines) <= 120) {
+        LOG("bodygrab: [ALIVE] 60 s: %ld objects answered by their own place in the list, the engine asked %ld times: %.1f us each, the worst %ld us", own, asked, asked ? static_cast<double>(us) / asked : 0.0, worst);
+    }
+}
 bool StillInEngine(void* gso, int id)
 {
-    void* pl = g_player;
-    void* found = nullptr;
-    return pl && gso && CallFindById(static_cast<char*>(pl) + kGsoOff, id, &found) && found == gso;
+    if (!g_player || !gso) { return false; }
+    AliveLine();
+    alive::Say say = alive::Say::Ask;
+    bool prove = false;
+    if (NodeKnown() && !g_aliveTrust.off) {
+        alive::Seen s;
+        say = !PlausibleObj(reinterpret_cast<uintptr_t>(gso)) || !SeeNode(gso, &s) ? alive::Say::Dead : alive::Judge(s, id);
+        AcquireSRWLockShared(&g_aliveLock);
+        prove = g_aliveTrust.Prove(say);
+        ReleaseSRWLockShared(&g_aliveLock);
+        if (say != alive::Say::Ask && !prove) { InterlockedIncrement(&g_aliveN.own); return say == alive::Say::Alive; }
+    }
+    LARGE_INTEGER f, a, b;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&a);
+    const bool is = AskEngine(gso, id);
+    QueryPerformanceCounter(&b);
+    const LONG us = static_cast<LONG>((b.QuadPart - a.QuadPart) * 1000000 / f.QuadPart);
+    InterlockedIncrement(&g_aliveN.asked);
+    InterlockedAdd64(&g_aliveN.us, us);
+    if (us > g_aliveN.worstUs) { InterlockedExchange(&g_aliveN.worstUs, us); }
+    if (prove) {
+        AcquireSRWLockExclusive(&g_aliveLock);
+        const bool was = g_aliveTrust.off, fits = g_aliveTrust.Take(say, is);
+        const int na = g_aliveTrust.alive, nd = g_aliveTrust.dead;
+        ReleaseSRWLockExclusive(&g_aliveLock);
+        if (!fits && !was) { LOG("bodygrab: [ALIVE] *** the object %p, id %d: its place says %s, the engine %s - the engine is asked each time from now on (after %d + %d that agreed) ***", gso, id, say == alive::Say::Alive ? "alive" : "dead", is ? "alive" : "dead", na, nd); }
+        else if (fits && ((say == alive::Say::Alive && na == alive::kProveAlive) || (say == alive::Say::Dead && nd == alive::kProveDead))) { LOG("bodygrab: [ALIVE] %d live and %d dead objects: the engine said the same each time (the last question took %ld us)", na, nd, us); }
+    }
+    return is;
 }
 // The hand's distance to a severed limb: its own hitbox's surface when readable, else its skeleton when it has bones, else its
 // nearest ragdoll body centre (-1 = unreadable).
@@ -2567,12 +2652,12 @@ bool BodyGrabBegin(int hand, void* ai, const float handWorld[3])
     return true;
 }
 
-bool BodyGrabBeginLive(int hand, void* ai, const float handWorld[3])
+bool BodyGrabBeginLive(int hand, void* ai, const float handWorld[3], bool limp)
 {
     if (!BodyGrab || hand < 0 || hand > 1 || !ai || !handWorld || !Finite3(handWorld)) { return false; }
     g_cmdAi[hand] = ai;
     for (int k = 0; k < 3; ++k) { g_cmdPt[hand][k] = handWorld[k]; }
-    InterlockedExchange(&g_cmd[hand], 3);
+    InterlockedExchange(&g_cmd[hand], limp ? 4 : 3);
     return true;
 }
 
@@ -3163,11 +3248,12 @@ void BodyGrabTick()
         if (c == 2) {
             g_rr[h].pending = false;
             Finish(h, g_cmdWhy[h]);
-        } else if (c == 1 || c == 3) {
+        } else if (c == 1 || c == 3 || c == 4) {
             if (g_g[h].active) { Finish(h, "replaced by a new grab"); }
             g_rr[h].pending = false;   // a new press: its own single restart
             float pt[3] = { g_cmdPt[h][0], g_cmdPt[h][1], g_cmdPt[h][2] };
-            Start(h, g_cmdAi[h], pt, now, c == 3);   // 3 = BodyGrabBeginLive (a knocked-down live enemy)
+            g_limp[h] = c == 4;
+            Start(h, g_cmdAi[h], pt, now, c >= 3);   // 3, 4 (limp) = BodyGrabBeginLive (a knocked-down live enemy)
         } else if (g_rr[h].pending && !g_g[h].active) {
             // a queued restart: try the grab again at the hand's current point (the press point if no fresh sample)
             float pt[3] = { g_rr[h].pt[0], g_rr[h].pt[1], g_rr[h].pt[2] };

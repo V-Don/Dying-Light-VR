@@ -203,6 +203,8 @@ RULES = [
      "prop", ""),
     (r"_(tent|umbrella|baldachain|parachutes?|foldable)_", "prop", ""),
     # ---- plants
+    # LP1 (round 22): they stand in a pot of their own, drawn in the same mesh, and lift off with it (their pieces were read: mesh_geom.py)
+    (r"^_(plant_[ab]|roof_bush_[ab]|dead_flower_a)_$", "prop", "potted plant"),
     (r"_(trees?|bush\w*|grass|ivy\d*\w*|fern|flower(?!pot)\w*|foliage_(grass|plant|shortsb_x)|cocopalm|thuja|chaparral|weeds?|reed|hedge|algae|vegetation|mushrooms?"
      r"|plants?|dead_(flower|branch)|branch|lavender|juniperus|wheat|corn|stump|mashroom|roof_(plants|leafs)|herb_(base|top)|leaves)_", "plant", ""),
     # ---- vehicles

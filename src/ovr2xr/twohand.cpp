@@ -1291,8 +1291,22 @@ void TwoHandNoteShot()
     InterlockedIncrement(&g_shotsL);
 }
 
+namespace {
+// GP1: the class of each slot's item: the left gun is classified while the right hand still holds something, and the other way round.
+struct ClassRec { uintptr_t item = 0; LONG kind = 0, rifle = 0; int row = -1, forend = -1, shot = -1, butt = -1, grip = -1; };
+ClassRec  g_classOf[2];
+uintptr_t g_slotNow[2] = {};   // HookTail thread
+void ClassSave(int s) { g_classOf[s] = { g_classItem, g_classKind, g_classRifle, g_classRow, g_classForend, g_classShot, g_classButt, g_classGrip }; }
+void ClassLoad(int s)
+{
+    const ClassRec& c = g_classOf[s];
+    g_classItem = c.item; g_classKind = c.kind; g_classRifle = c.rifle; g_classRow = c.row;
+    g_classForend = c.forend; g_classShot = c.shot; g_classButt = c.butt; g_classGrip = c.grip;
+}
+}  // namespace
+
 void TwoHandClassifyItem(uintptr_t item, const char* cls, const char* meshRaw, bool descOk, bool descTwoHanded, bool typeOk,
-                         int itemType)
+                         int itemType, int slot)
 {
     char norm[96] = {};
     const bool haveMesh = twohand::NormMesh(meshRaw, norm, sizeof(norm));
@@ -1327,13 +1341,14 @@ void TwoHandClassifyItem(uintptr_t item, const char* cls, const char* meshRaw, b
     for (unsigned i = 0; haveMesh && c.kind == Kind::Melee && i < kMeleeGripsN; ++i) {
         if (std::strcmp(norm, kMeleeGrips[i].mesh) == 0) { g_classGrip = static_cast<int>(i); break; }
     }
+    ClassSave(slot ? 1 : 0);
     if (!RigTwoHandGrip) { return; }
     // [PROBE: TWOHAND] gate=rig_two_hand_grip  site=HEADSET  log-only=yes
     // S1's open part (INV-498): the desc flag logged beside the mesh table's answer, per item.
     // INV-644: the ItemType beside the flag, per item - 15..17 = the game's two-handed set; -1 with UNREADABLE = the read faulted.
-    LOG("twohand: [TWOHAND] right item %p class '%s' mesh '%s' -> '%s' -> %s (%s) | desc TwoHanded flag (slot 176): %s | "
+    LOG("twohand: [TWOHAND] %s item %p class '%s' mesh '%s' -> '%s' -> %s (%s) | desc TwoHanded flag (slot 176): %s | "
         "ItemType (slot 56): %d %s | the mesh table alone says %s (%s). Table: %u two-handed meshes, %u ambiguous.",
-        reinterpret_cast<void*>(item), cls ? cls : "?", meshRaw && meshRaw[0] ? meshRaw : "(unreadable)", haveMesh ? norm : "(none)",
+        slot ? "left" : "right", reinterpret_cast<void*>(item), cls ? cls : "?", meshRaw && meshRaw[0] ? meshRaw : "(unreadable)", haveMesh ? norm : "(none)",
         KindName(c.kind), c.why, descOk ? (descTwoHanded ? "SET" : "clear") : "UNREADABLE", typeOk ? itemType : -1,
         typeOk ? (twohand::IsTwoHandedItemType(itemType) ? "(two-handed)" : "(not two-handed)") : "UNREADABLE",
         KindName(table.kind), table.why, kTwoHandedMeshesN, kTwoHandedAmbiguousN);
@@ -1362,9 +1377,11 @@ void TwoHandNoteItemReplaced()
     InterlockedIncrement(&g_itemReplaced);
 }
 
-void TwoHandNoteHeld(uintptr_t item)
+namespace {
+void NoteServed(uintptr_t item, int slot)
 {
     if (item == g_heldItem) { return; }
+    ClassLoad(slot);
     g_heldItem = item;
     InterlockedExchange64(&g_heldItemV, static_cast<LONG64>(item));
     const LONG k = (item && item == g_classItem) ? g_classKind : 0;
@@ -1384,6 +1401,23 @@ void TwoHandNoteHeld(uintptr_t item)
             row >= 0 ? kRifleGrips[row].body : "-", row >= 0 ? kRifleGrips[row].palm[0] * 1000.0f : RigTwoHandRiflePalmXCm * 10.0f,
             row >= 0 ? kRifleGrips[row].palm[1] * 1000.0f : RigTwoHandRiflePalmYCm * 10.0f, RigTwoHandRiflePose ? "ON" : "OFF - not applied");
     }
+}
+void Settle() { const int s = !g_slotNow[0] && g_slotNow[1] ? 1 : 0; NoteServed(g_slotNow[s], s); }
+}  // namespace
+
+void TwoHandNoteHeld(uintptr_t item) { g_slotNow[0] = item; Settle(); }
+void TwoHandNoteLeft(uintptr_t item) { g_slotNow[1] = item; Settle(); }
+bool TwoHandLeftSlot() { return g_heldItem != 0 && !g_slotNow[0] && g_slotNow[1] == g_heldItem; }
+bool TwoHandServesLeft(uintptr_t item)
+{
+    return RigTwoHandGrip && item && TwoHandLeftSlot() && item == g_heldItem && InterlockedCompareExchange(&g_kind, 0, 0) == static_cast<LONG>(Kind::Firearm) &&
+           (InterlockedCompareExchange(&g_gripping, 0, 0) || (InterlockedCompareExchange(&g_mirOk, 0, 0) && InterlockedCompareExchange(&g_zoneValid, 0, 0)));
+}
+bool TwoHandGripOn(int hand) { return TwoHandGripping() && TwoHandSupportArm() == 1 - hand; }
+bool TwoHandGuardNearer(float magM)
+{
+    return RigTwoHandGrip && InterlockedCompareExchange(&g_kind, 0, 0) == static_cast<LONG>(Kind::Firearm) && InterlockedCompareExchange(&g_zoneValid, 0, 0) &&
+           handpass::GuardBeforeMag(InterlockedCompareExchange(&g_zoneIn, 0, 0) != 0, static_cast<float>(InterlockedCompareExchange(&g_zoneDistMm, 0, 0)) / 1000.0f, magM);
 }
 
 bool TwoHandPoll(bool vrGripOn, bool holsterBusyL, bool reloadOwnsL)
@@ -1488,8 +1522,8 @@ bool TwoHandPoll(bool vrGripOn, bool holsterBusyL, bool reloadOwnsL)
     // weapon, so the AIM-ray fallback cannot grab it without a pin. COST: one load. (Its once-per-wield TWO-HAND FLIPPED line cut for 1.2,
     // trace 20261213_2130; FLIP REFUSED still names a missing plane.)
     if (sr && !InterlockedCompareExchange(&g_mirOk, 0, 0)) { in.kind = Kind::None; }
-    if (HandPassKept(0)) { in.kind = Kind::None; }   // M4: the right hand itself holds it there - the main grip is what the left can take
-    in.again = !sr && HandPassPressAgain(1);
+    if (HandPassKept(sr ? 1 : 0)) { in.kind = Kind::None; }   // M4: the gun's hand itself holds it there - the main grip is what the left can take
+    in.again = HandPassPressAgain(sr ? 0 : 1);
     in.now = NowS();
     in.slideS = RigTwoHandSlideS;
     in.meleeOn = RigTwoHandMelee;
@@ -1546,7 +1580,8 @@ bool TwoHandPoll(bool vrGripOn, bool holsterBusyL, bool reloadOwnsL)
         const twohand::V3 fwd = twohand::QRotate(ToPose(ra).q, twohand::V3{ 0.0f, 0.0f, -1.0f });
         z = twohand::GunZone(ToPose(rg).p, fwd, ToPose(lg).p, RigTwoHandGunMin, RigTwoHandGunMax, RigTwoHandGunRadius);
     }
-    in.inZone = in.kind == Kind::Firearm && pinZone ? handpass::Stays(z.in, in.again, z.off) : z.in;   // HP2: the hand that kept the gun stays its support
+    // HP2: the hand that kept the gun stays its support. GP1: a hand closing anywhere on it goes to the handguard.
+    in.inZone = in.kind == Kind::Firearm && pinZone ? handpass::GuardTakes(z.in, in.again, z.off, HandPassOnGun(sr ? 0 : 1)) : z.in;
     // Near-grab hint (Jay): a faint pulse when the left hand ENTERS the zone around a two-handed gun, not while gripping.
     static bool s_wasIn = false;
     if (z.in && !s_wasIn && (in.kind == Kind::Firearm || pistol || (melee && RigTwoHandMelee)) && g_machine.state() == State::Free &&
@@ -1581,7 +1616,14 @@ bool TwoHandPoll(bool vrGripOn, bool holsterBusyL, bool reloadOwnsL)
         ReleaseSRWLockExclusive(&g_lock);
         if (RigTwoHandHaptic > 0.0f) { PulseController(support, RigTwoHandHaptic, 40); }
     } else if (st.grab) {
-        if (!twohand::LatchGun(ToPose(rg), ToPose(lg), &latch)) {
+        const bool far_ = pinZone && !z.in;   // GP1: not at the handguard itself
+        if (far_ || !twohand::LatchGun(ToPose(rg), ToPose(lg), &latch)) {
+            LOG("twohand: [TWOHAND] GRIP BY AIM - the %s hand closed %.3f m from the handguard: drawn on it, the barrel's line stands in until the hand is there",
+                sr ? "RIGHT" : "LEFT", z.off);
+            latch = twohand::GunLatch{};
+        }
+        if (latch.lineLocal.x == 0.0f && latch.lineLocal.y == 0.0f && latch.lineLocal.z == 0.0f &&
+            !twohand::LatchGunByAim(ToPose(rg), ToPose(lg), twohand::QRotate(ToPose(ra).q, twohand::V3{ 0.0f, 0.0f, -1.0f }), &latch)) {
             g_machine.Reset();
             Publish(false, latch);
             ++g_latchFail;

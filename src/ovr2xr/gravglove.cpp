@@ -8,7 +8,7 @@
 #include "bodycombat.h"     // HandFree
 #include "bodygrab.h"
 #include "boneblend.h"      // RigGripWorldRead
-#include "leapassist.h"     // LeapInAir
+#include "leapassist.h"     // LeapAirborne
 #include "climbing.h"       // ClimbOwnsArms
 #include "camhook.h"        // CamHookGetRenderedViewMatrix: the eyes
 #include "controllers.h"
@@ -521,7 +521,7 @@ void HandTick(uintptr_t player, int h, V3 feet, V3 handVel, double now, ULONGLON
             return;
         }
         const bool mag = IsMag(s.t.obj);
-        s.stuck = !mag && StabStickHolds(s.t.obj);
+        s.stuck = !mag && (StabStickHolds(s.t.obj) || StabStickGameLodged(s.t.obj));
         if (s.stuck && !StabStickFree(s.t.obj)) { End(h, "*** it is stuck and does not come out ***"); return; }
         const char* woke = "";
         if (!mag) {
@@ -597,7 +597,7 @@ void HandTick(uintptr_t player, int h, V3 feet, V3 handVel, double now, ULONGLON
         if (InterlockedIncrement(&s_slotN) <= 60) { LOG("[GLOVE] %s hand at a full slot: the lock on '%s' STAYS, a press inside the slot's radius is the slot's", Name(h), s.t.mesh); }
     }
     const char* offWhy = hv > (s.t.obj ? glove::kKeepMps : glove::kCalmMps) ? "the hand moves fast" : restNow ? "the arm is down" : slot && !s.t.obj ? "at a holster"
-                       : !RigLegsRead(&legs) || !legs.onFoot ? "not on foot" : LeapInAir() ? "in the air" : ClimbOwnsArms() ? "climbing" : nullptr;
+                       : !RigLegsRead(&legs) || !legs.onFoot ? "not on foot" : LeapAirborne() ? "in the air" : ClimbOwnsArms() ? "climbing" : nullptr;
     for (int k = 0; k < nf && !offWhy; ++k) { if (glove::HandAtFoe(palm, foes[k].chest)) { offWhy = "the hand is at an enemy"; } }
     float foeM = 99.0f;
     for (int k = 0; k < nf; ++k) { foeM = std::fmin(foeM, foes[k].m); }

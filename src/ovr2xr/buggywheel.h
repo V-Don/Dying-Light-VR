@@ -28,7 +28,7 @@ void BuggyWheelInstall();
 // solve takes cWorld by kPinHand's route (StandardCWorld, INV-506) and the position by kPinRim's step-back.
 // kPinShaft (offhand.cpp, two-hand test 5): the off hand on a left-held weapon's shaft - pos = the shaft point (the palm's grip centre goes
 // on it, as kPinRim), the rotation stays the controller's, the fingers take the wheel grip.
-enum BuggyPinMode { kPinKey = 0, kPinGrip = 1, kPinHand = 2, kPinRim = 3, kPinRimHold = 4, kPinShaft = 5 };
+enum BuggyPinMode { kPinKey = 0, kPinGrip = 1, kPinHand = 2, kPinRim = 3, kPinRimHold = 4, kPinShaft = 5, kPinHead = 6 };   // kPinHead: pushgrab.cpp, a hand on an enemy's head: the palm's place, the DRAWN hand's basis, blended by PushGrabHeadPin
 bool BuggyHandPin(int side, float pos[3], float cWorld[9], int* mode);
 
 // RUN BK10 (Jay: "Yes, add it"), LOG-ONLY: the arm solve's DRAWN grip point (achieved wrist + drawn basis x handholder) and drawn hand

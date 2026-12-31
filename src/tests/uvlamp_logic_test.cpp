@@ -72,8 +72,8 @@ int main()
         CHECK(Near(hand, mine) && !Near(hand, theirs) && !Near(hand, bad));
     }
     // today's takes, and the pull at 12:35:51.998: at most 2 cm of hand movement from a take at 0.101 m = at most 0.121 m away
-    for (float m : { 0.101f, 0.090f, 0.033f, 0.109f, 0.121f, 0.139f }) { CHECK(Decide(L(m)) == Take::Yes); }
-    CHECK(Decide(L(0.141f)) == Take::TooFar && Decide(L(-1.0f)) == Take::TooFar);
+    for (float m : { 0.101f, 0.090f, 0.033f, 0.109f, 0.121f, 0.139f, 0.145f, 0.199f }) { CHECK(Decide(L(m)) == Take::Yes); }
+    CHECK(Decide(L(0.201f)) == Take::TooFar && Decide(L(-1.0f)) == Take::TooFar);
     // the right hand's trigger is the punch: no ring
     Pull r = L(0.121f);
     r.left = false;
@@ -84,6 +84,10 @@ int main()
     Pull p = L(0.125f);
     p.temple = true;
     CHECK(Decide(p) == Take::Temple);
+    // test 26: the nearer of the lamp and the headlamp
+    p.templeM = 0.10f; CHECK(Decide(p) == Take::Temple);
+    p.templeM = 0.14f; CHECK(Decide(p) == Take::Yes);
+    CHECK(LampFirst(0.12f, -1.0f) && !LampFirst(-1.0f, 0.1f) && !LampFirst(0.2f, 0.1f));
     p = L(0.125f); p.gripDown = true;                                 // a shoulder weapon, a vest item
     CHECK(Decide(p) == Take::Gripping);
     p = L(0.125f); p.inSlot = true; p.slotM = 0.06f;

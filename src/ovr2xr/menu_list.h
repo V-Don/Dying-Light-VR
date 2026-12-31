@@ -18,6 +18,7 @@ constexpr Row kRows[] = {
     { "comfort_body_follows_head", kComfort, "Moving", false, "Walk where you look", "Your character turns with your head, so pushing the stick forward walks where you look." },
     { "roomscale_enable", kComfort, "Moving", false, "Real steps move you", "Walk around your room and your character walks too. Off: only the stick moves you." },
     { "physical_crouch_enable", kComfort, "Moving", false, "Crouch with your body", "Crouch for real to sneak, or duck while sprinting to slide. Bending over to pick something up does not count." },
+    { "height_offset_cm", kComfort, "Moving", false, "Your height", "Centimetres. Minus makes you shorter, so your hands reach the ground more easily. Moves at once. 0 is your real height." },
     { "climbing_enable", kComfort, "Moving", false, "Climb with your hands", "Grip a ledge or a wall with an empty hand and pull yourself up." },
     { "leap_help", kComfort, "Moving", false, "Parkour help", "Helps you jump to, grab and climb onto pole tops, signs and street lamps. Off: the game's own jumps." },
     { "grapple_aim_hand", kComfort, "Moving", false, "Grappling hook hand", "The hand that aims the grappling hook." },
@@ -36,6 +37,7 @@ constexpr Row kRows[] = {
 
     { "physics_system", kComfort, "Fighting and physics", false, "Real physics", "Weight, real weapon contact, grabbing and throwing things, dragging bodies. Off: the game's own fighting and props." },
     { "physical_damage_scale", kComfort, "Fighting and physics", false, "Melee damage", "How much your hits hurt. 1 is normal, 2 is double." },
+    { "parry_easy", kComfort, "Fighting and physics", false, "Parrying: hard to easy", "1 is hard, 10 is easy. Higher: your weapon or hand may be further from the enemy's arm, and a little earlier. A quick move just before the hit parries it." },
     { "fist_xray_rate", kComfort, "Fighting and physics", false, "Bone-breaking punches", "How often a hard punch shows the bones crack." },
     { "gun_recoil", kComfort, "Fighting and physics", false, "Gun recoil", "How hard guns kick in your hands. 0 is none, 1 is normal." },
     { "gun_throw_enable", kComfort, "Fighting and physics", false, "Throw guns", "Let go of a gun with a push to throw it. Off: guns never leave your hand by accident. Melee weapons still throw." },
@@ -44,6 +46,8 @@ constexpr Row kRows[] = {
     { "gravity_gloves", kComfort, "Fighting and physics", false, "Gravity gloves", "Reach out and point your open palm at a weapon on the ground until a halo rings it. Grip, yank your hand back, then let go and grip again to catch it." },
     { "gravity_glove_loot", kComfort, "Fighting and physics", false, "Gravity gloves pull loot", "The gloves also pull items out of an open chest or trunk, and pickups lying about." },
     { "gravity_glove_arc", kComfort, "Fighting and physics", false, "Gravity glove arc", "An arc of light from your open palm to the weapon the gravity gloves point at." },
+    { "prop_throw_arc", kComfort, "Fighting and physics", false, "Throwing arc for props", "Shows where the prop in your hand will go: a throw above your head, a toss when held low. Let go and it follows the arc. It leans toward enemies." },
+    { "prop_over_head", kComfort, "Fighting and physics", false, "Bucket head", "Put, throw or drop an upside-down bucket, basket, wash tub or open tool box onto an enemy's head. It cannot see until it falls over, but it still hears you. Your own head fits too." },
     { "loot_by_hand", kComfort, "Fighting and physics", false, "Search by hand", "Hold your hand on a body or a bag and grip to search it." },
     { "lid_by_hand", kComfort, "Fighting and physics", false, "Open lids by hand", "Grip the lid of a chest or a car boot and lift it." },
 
@@ -58,6 +62,7 @@ constexpr Row kRows[] = {
     { "video_button", kComfort, "Testing", false, "Record 10 s videos", "The button below records 10 seconds with the game's sound. A short buzz: it records. A long buzz: done. Then wait 2 seconds. No pictures while this is on. Folder: DyingLightVR_Videos, next to the game." },
     { "capture_button", kComfort, "Testing", false, "Picture and video button", "B is free while you walk. The sticks still kick and sprint on a short press. With Y, a short press takes the picture. Missing on your controllers: B is used." },
     { "prop_spiked_loose", kComfort, "Testing", false, "Spiked barrels can move", "Barrels with steel bars can be pushed, rolled and thrown, and their spikes hurt what they hit. Turn off if the game crashes near them, then load your save again." },
+    { "pallet_blocks", kComfort, "Testing", false, "Take blocks off pallets", "Squeeze on a loose block on top of a pallet to take one, six from each pallet. Save first: this is new, and it could crash the game." },
 
     // New or risky physics, each with its own off switch while we test. A row goes when its feature has held up.
     { "weapon_body_contact", kComfort, "If physics misbehaves", true, "Weapons stop on things", "Turn off if a weapon jumps or gets stuck on bodies." },
@@ -66,7 +71,6 @@ constexpr Row kRows[] = {
     { "prop_open_real", kComfort, "If physics misbehaves", true, "Things go into buckets", "Turn off if the game crashes near buckets or barrels, then load your save again." },
     { "prop_shape_fit", kComfort, "If physics misbehaves", true, "Objects have their true shape", "Turn off if the game crashes near chairs, tires or signs, then load your save again." },
     { "prop_box_limit", kComfort, "If physics misbehaves", true, "Limit big piles", "Far things in a big pile get a simpler shape, so the game stays smooth. Turn off if the game crashes near piles." },
-    { "prop_over_head", kComfort, "If physics misbehaves", true, "Buckets go on heads", "Turn off if the game crashes, or a bucket on your own head feels bad." },
     { "prop_impale", kComfort, "If physics misbehaves", true, "Things stay on spikes", "Turn off if the game crashes near steel bars, then load your save again." },
     { "prop_cart", kComfort, "If physics misbehaves", true, "Shopping carts roll", "Turn off if the game crashes near a cart, or carts behave badly." },
     { "weapon_own_body", kComfort, "If physics misbehaves", true, "Weapons rest on your body", "Turn off if your own body pushes a weapon away when you aim or swing." },
@@ -95,7 +99,7 @@ constexpr Row kRows[] = {
     { "holster_magnet", kHolsters, "Holster options", false, "Easy holstering", "A free holster catches your weapon from further away." },
     { "holster_rings", kHolsters, "Holster options", false, "Show holsters", "A faint ring shows a holster when your hand is near it." },
     { "grip_to_hold", kHolsters, "Holster options", false, "Let go to drop", "A weapon stays in your hand only while you grip it. Off: it stays until you put it away." },
-    { "gun_return_holster", kHolsters, "Holster options", false, "Dropped guns come back", "A gun you let go of returns to its holster." },
+    { "gun_return_holster", kHolsters, "Holster options", false, "Dropped guns come back", "A gun you let go of returns to the holster you drew it from, or to your backpack." },
     { "holster_release_speed", kHolsters, "Holster options", true, "Holster release", "How far you must open your hand to holster. 1 is the least." },
 
     // ---- HUD (the Wrist HUD section draws itself) ----
